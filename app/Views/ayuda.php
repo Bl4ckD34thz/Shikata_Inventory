@@ -59,7 +59,7 @@
 
 <h5 id="windows"><i class="bi bi-windows me-2"></i>Servidores Windows</h5>
 <p>Shikata recolecta Windows igual que Linux: las VMs Windows encendidas de VMware y los equipos de <b>Equipos por IP</b> marcados como Windows. En <b>Servidores</b> hay dos inventarios, <b>Linux</b> y <b>Windows</b>, cada uno con sus columnas y su CSV.</p>
-<ul><li><b>Cómo entra:</b> primero por <b>OpenSSH</b> (puerto 22, el servicio sshd de Windows Server 2019 o posterior). Si en esa IP el 22 está cerrado o no contesta, en la misma IP lo intenta por <b>WinRM</b> (puerto 5985, la administración remota que Windows trae de fábrica, con NTLM y el mensaje cifrado). Por las dos vías corre el mismo comando de PowerShell, de solo lectura, y no deja archivos en el servidor. En <b>Sin acceso</b>, el motivo dice qué pasó con cada vía, y el intento que entró dice «por WinRM».</li>
+<ul><li><b>Cómo entra:</b> primero por <b>OpenSSH</b> (puerto 22, el servicio sshd de Windows Server 2019 o posterior). Si en esa IP el 22 está cerrado o no contesta, en la misma IP lo intenta por <b>WinRM</b> (puerto 5985, la administración remota que Windows trae de fábrica, con NTLM y el mensaje cifrado). Por las dos vías corre el mismo comando de PowerShell, de solo lectura, y no deja archivos en el servidor. En <b>Sin acceso</b>, el motivo dice qué pasó con cada vía, y el intento que entró dice «por WinRM». Por las dos vías el script de PowerShell va <b>en pedazos</b> de menos de 8,000 caracteres: tanto OpenSSH (cmd.exe) como WinRM lo corren como «powershell -EncodedCommand …», que no acepta líneas de más de 8,191. Si un pedazo falla, el motivo dice cuál y con qué error (por ejemplo «pedazo 2 (rc 1): …»).</li>
 <li><b>WinRM por un salto:</b> si la credencial de Windows tiene <b>bastión</b>, WinRM pasa por un túnel SSH (SOCKS) a través de él, que se abre al empezar cada lote y se cierra al terminar. El bastión debe ser un alias o entrar con llave sin passphrase. El túnel respeta la configuración SSH del usuario de Shikata, así que si ese usuario sale por otro salto, el túnel también. Elige como bastión el servidor desde el que más Windows abren el 5985.</li>
 <li><b>Requisito de WinRM:</b> el Python de Ansible necesita <b>pywinrm</b> <span>(lo instala</span> <code>bin/instalar_ansible.sh</code><span>, también sin internet desde</span> <code>vendor/wheels/</code><span>). Si falta, Shikata solo usa OpenSSH y el registro de la corrida dice «WinRM no se intentó».</span></li>
 <li><b>Credencial de Windows:</b> en <a href="/conexiones">Conexiones</a> crea una credencial con <b>Sistema: Windows</b>. No lleva sudo. <span>El usuario puede ser local o de dominio, en cualquiera de estas formas:</span> <code>usuario</code> · <code>DOMINIO\usuario</code> · <code>usuario@dominio</code></li>
@@ -236,6 +236,19 @@
 <h5 id="tablero"><i class="bi bi-graph-up-arrow me-2"></i>Tablero y gráficas</h5>
 <p>El <b>Tablero</b> es la primera pantalla. Debajo de los contadores está el <b>Panorama</b>: gráficas que se calculan en vivo con lo que ya hay en Shikata. No hay que configurar nada; <b>se llenan solas</b> conforme agregas datos (cada barrido, recolección, medición o aplicación de CIS suma).</p>
 <p>Los contadores de arriba traen una <b>barra de proporción</b>: qué % de las VMs están encendidas, qué % de las encendidas son Linux candidatas, cuántas de esas ya están en inventario y cuántas siguen sin acceso.</p>
+<p><b>Linux o Windows.</b> Arriba está el selector <b>Linux | Windows</b> (el mismo de las demás secciones, con cuántos servidores hay en inventario de cada uno). <b>Todo el tablero</b> muestra un solo sistema a la vez: los contadores, el Pulso y cada gráfica se calculan solo con los servidores de ese sistema; nunca se suman Linux y Windows. Lo de VMware (cambios, VMs por datacenter, capacidad) y la actividad de Shikata son de toda la cuenta y salen igual en los dos.</p>
+<p>En <b>Windows</b> el tablero cambia así:</p>
+<ul>
+<li>Los contadores son de las VMs Windows: candidatas, en inventario y sin acceso.</li>
+<li><b>Cumplimiento</b> usa el CIS Windows Server · Nivel 1 (y «Los 10 más bajos» también, si en Cumplimiento tienes escogido un estándar de Linux).</li>
+<li><b>Versiones de Windows</b> de los servidores en inventario (Server 2012 R2, 2016, 2019, 2022…).</li>
+<li><b>Vulnerabilidades:</b> servidores por su actualización pendiente más grave y las <b>KB</b> críticas e importantes que faltan en más servidores (fuente de Microsoft, MSRC).</li>
+<li><b>Cuentas y administradores:</b> servidores por su peor hallazgo de cuentas (en Windows no hay SFIT) y las cuentas o grupos que están en el grupo Administradores de más servidores, sin contar el Administrador integrado (RID 500).</li>
+<li><b>Cobertura, versiones según VMware y datacenter</b> de todas las VMs Windows encendidas, recolectadas o no (en rojo las que ya no tienen soporte de Microsoft).</li>
+<li><b>Endurecimiento del acceso:</b> cuántos Windows tienen RDP sin NLA, no tienen LAPS, tienen UAC apagado, WDigest en texto claro o el token completo para administradores locales por red. Sale del último escaneo de Cuentas de cada servidor.</li>
+<li><b>Parches</b> es por días desde el último <b>hotfix</b>; Reinicios, Software descubierto, Healthcheck y Postcuántico son los mismos, con los Windows.</li>
+<li>OpenSCAP, Aplicar CIS y Clusters son de Linux y no salen en Windows (el healthcheck de Failover Cluster todavía no existe).</li>
+</ul>
 <p>Luego viene el <b>Pulso</b> de la cuenta: seis mosaicos con lo más importante de un vistazo. Clic en uno para ir al detalle.</p>
 <ul>
 <li><b>Cumplimiento:</b> promedio del estándar principal, con su tendencia (chispa) y cuántos puntos subió o bajó en los últimos 30 días.</li>

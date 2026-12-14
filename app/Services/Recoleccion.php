@@ -440,7 +440,7 @@ class Recoleccion
      * (UTF-16LE + base64) y, si es largo, en pedazos separados por «#--- parte» (un raw por pedazo; la salida se junta).
      * No se usa gzip + iex: es el patrón típico de malware y lo cortan EDR/AMSI. Por WinRM el script va completo.
      */
-    public static function partesPs(string $txt): array
+    public static function partesPs(string $txt, bool $texto = false): array
     {
         $r = [];
         // Salida en UTF-8 (sin BOM): con la página de códigos de la consola (850/437) una «ó» o «ñ» del servidor (textos legales, nombres
@@ -450,7 +450,9 @@ class Recoleccion
             if (trim($p) === '') continue;
             $b = base64_encode(mb_convert_encoding($utf8 . $p, 'UTF-16LE', 'UTF-8'));
             if (strlen($b) > 8000) throw new \RuntimeException('El pedazo ' . ($n + 1) . ' del script de PowerShell es demasiado largo para OpenSSH (' . strlen($b) . ' > 8000 caracteres codificado): pártelo con «#--- parte».');
-            $r[] = $b;
+            // WinRM: el pedazo va en texto (Ansible lo codifica igual, con el mismo tamaño) y sin el cambio de página de códigos,
+            // como siempre se mandó por WinRM
+            $r[] = $texto ? $p : $b;
         }
         return $r;
     }
@@ -483,7 +485,9 @@ class Recoleccion
         $wv = $winrm === null ? [] : ['ansible_connection' => 'winrm', 'ansible_port' => 5985, 'ansible_winrm_scheme' => 'http', 'ansible_winrm_transport' => 'ntlm',
             'ansible_winrm_message_encryption' => 'auto', 'ansible_winrm_server_cert_validation' => 'ignore',
             'ansible_winrm_operation_timeout_sec' => 20, 'ansible_winrm_read_timeout_sec' => 30,
-            'atalaya_ps' => $psTxt] + ($winrm !== '' ? ['ansible_winrm_proxy' => $winrm] : []);
+            // Por pedazos, igual que por OpenSSH: WinRM corre «powershell -EncodedCommand <script>» con el límite de 8191 caracteres
+            // de cmd.exe, y un script completo de más de ~6 KB fallaba con «The command line is too long» (healthcheck, cuentas…)
+            'atalaya_ps_textos' => self::partesPs($psTxt, true)] + ($winrm !== '' ? ['ansible_winrm_proxy' => $winrm] : []);
         $hosts = [];
         foreach ($lote as $vmId => $x) {
             $hosts["$pref$vmId"] = ['ansible_host' => $x['ips'][$i]] + $wv;

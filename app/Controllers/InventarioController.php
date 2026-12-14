@@ -35,7 +35,8 @@ class InventarioController extends Controller
             'corridas' => DB::all('SELECT * FROM corridas WHERE cuenta_id = ? ORDER BY id DESC LIMIT 5', [$id]),
             'ultCambios' => DB::all('SELECT tipo, COUNT(*) n FROM cambios_vmware WHERE corrida_id = (SELECT MAX(corrida_id) FROM cambios_vmware WHERE cuenta_id = ?) GROUP BY tipo ORDER BY n DESC', [$id]),
             'ultBarrido' => DB::val("SELECT MAX(ultimo_barrido) FROM vcenters WHERE cuenta_id = ?", [$id]),
-            'ansible' => Recoleccion::disponible(), 'graf' => \App\Services\Tablero::datos($id)]);
+            'ansible' => Recoleccion::disponible(), 'sis' => ($sis = \App\Services\Sistema::actual()), 'graf' => \App\Services\Tablero::datos($id, $sis),
+            'sisN' => \App\Services\Sistema::conteo(DB::all("SELECT id FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$id]), $id)]);
     }
 
     public function servidores(): void

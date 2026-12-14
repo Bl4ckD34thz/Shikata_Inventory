@@ -8,9 +8,10 @@
   tasks:
     - name: Datos del sistema (PowerShell, solo lectura)
       # OpenSSH: el shell es cmd.exe → PowerShell codificado, un raw por pedazo (la línea de cmd.exe aguanta 8191 caracteres).
-      # WinRM: Ansible ya lo corre en PowerShell → el script completo tal cual (atalaya_ps), una sola vez.
-      ansible.builtin.raw: "{{ atalaya_ps if ansible_connection | default('ssh') == 'winrm' else 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' ~ item }}"
-      loop: "{{ ['completo'] if ansible_connection | default('ssh') == 'winrm' else atalaya_ps_partes }}"
+      # WinRM: Ansible codifica cada pedazo y lo corre como «powershell -EncodedCommand …», que también pasa por el límite
+      # de 8191 caracteres → los mismos pedazos, en texto (atalaya_ps_textos). Con el script completo fallaba si pasaba de ~6 KB.
+      ansible.builtin.raw: "{{ item if ansible_connection | default('ssh') == 'winrm' else 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' ~ item }}"
+      loop: "{{ atalaya_ps_textos if ansible_connection | default('ssh') == 'winrm' else atalaya_ps_partes }}"
       loop_control:
         label: "{{ ansible_loop.index | default('') }}"
         extended: true

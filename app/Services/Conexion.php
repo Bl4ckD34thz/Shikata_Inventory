@@ -85,10 +85,11 @@ class Conexion
     public static function inventario(array $inv): string
     {
         $marcas = []; $n = 0;
-        $walk = function (&$x) use (&$walk, &$marcas, &$n) {
+        // $insegura: el arreglo es el valor de una variable insegura (p. ej. los pedazos del script): cada elemento va !unsafe
+        $walk = function (&$x, bool $insegura = false) use (&$walk, &$marcas, &$n) {
             foreach ($x as $k => &$v) {
-                if (is_array($v)) { $walk($v); continue; }
-                if (is_string($v) && in_array($k, self::INSEGURAS, true)) { $tok = "__ATL_UNSAFE_" . ($n++) . "__"; $marcas['"' . $tok . '"'] = '!unsafe ' . json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $v = $tok; }
+                if (is_array($v)) { $walk($v, in_array($k, self::INSEGURAS, true)); continue; }
+                if (is_string($v) && ($insegura || in_array($k, self::INSEGURAS, true))) { $tok = "__ATL_UNSAFE_" . ($n++) . "__"; $marcas['"' . $tok . '"'] = '!unsafe ' . json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $v = $tok; }
             }
         };
         $walk($inv);
@@ -96,7 +97,7 @@ class Conexion
     }
     /** Variables que pueden traer texto elegido por un usuario: se pasan a Ansible sin evaluar */
     private const INSEGURAS = ['ansible_password', 'ansible_become_password', 'ansible_ssh_pass', 'ansible_become_pass', 'ansible_user',
-        'ansible_become_user', 'ansible_ssh_private_key_passphrase', 'ansible_ssh_private_key_file', 'atalaya_ps', 'ansible_winrm_proxy'];
+        'ansible_become_user', 'ansible_ssh_private_key_passphrase', 'ansible_ssh_private_key_file', 'atalaya_ps', 'atalaya_ps_textos', 'ansible_winrm_proxy'];
 
     public static function python(): string
     {

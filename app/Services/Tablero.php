@@ -9,9 +9,23 @@ use App\Core\Database as DB;
  */
 class Tablero
 {
-    public static function datos(int $cuenta): array
+    /** Ids de los servidores del sistema que se está viendo (para IN (...)) y ese sistema: Linux y Windows nunca se mezclan */
+    private static string $in = '0';
+    private static string $sis = 'linux';
+
+    /** Ids (separados por coma) de los servidores de un sistema; '0' si no hay ninguno */
+    private static function ids(int $c, string $sis): string
     {
+        return implode(',', array_map('intval', array_keys(array_filter(Sistema::mapa($c), fn($x) => $x === $sis)))) ?: '0';
+    }
+
+    public static function datos(int $cuenta, string $sis = 'linux'): array
+    {
+        self::$sis = $sis = $sis === 'windows' ? 'windows' : 'linux';
+        self::$in = self::ids($cuenta, $sis);
+        $win = $sis === 'windows';
         return [
+            'sis' => $sis,
             'cumplimiento' => self::cumplimiento($cuenta),
             'evolucion' => self::evolucion($cuenta),
             'so' => self::so($cuenta),
@@ -19,17 +33,18 @@ class Tablero
             'cambios' => self::cambios($cuenta),
             'actividad' => self::actividad($cuenta),
             'peores' => self::peores($cuenta),
-            'oscap' => Oscap::resumen($cuenta),
-            'cis' => self::cis($cuenta),
+            'oscap' => $win ? null : Oscap::resumen($cuenta),   // OpenSCAP y Aplicar CIS son de Linux
+            'cis' => $win ? null : self::cis($cuenta),
             'cve' => self::cve($cuenta),
             'acc' => self::accesos($cuenta),
-            'parches' => self::antiguedad($cuenta, 'ultimo_parche'),
-            'reinicios' => self::antiguedad($cuenta, 'ultimo_reinicio'),
-            'win' => self::windows($cuenta),
+            'parches' => self::antiguedad($cuenta, 'ultimo_parche', $sis),
+            'reinicios' => self::antiguedad($cuenta, 'ultimo_reinicio', $sis),
+            'win' => $win ? self::windows($cuenta) : null,
+            'endurecimiento' => $win ? self::endurecimientoWin($cuenta) : null,
             'ambientes' => self::ambientes($cuenta),
             'dsc' => self::descubrimiento($cuenta),
             'salud' => self::salud($cuenta),
-            'clusters' => self::clusters($cuenta),
+            'clusters' => $win ? [] : self::clusters($cuenta),   // el healthcheck de Failover Cluster aún no existe
             'pqc' => self::postcuantico($cuenta),
             'vmware' => self::vmware($cuenta),
         ];
@@ -40,7 +55,7 @@ class Tablero
     {
         $r = [];
         foreach (DB::all("SELECT e.id, e.nombre, m.pct FROM csd_mediciones m JOIN estandares e ON e.id = m.estandar_id
-                JOIN (SELECT servidor_id, estandar_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estado = 'ok' GROUP BY servidor_id, estandar_id) u ON u.id = m.id
+                JOIN (SELECT servidor_id, estandar_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estado = 'ok' AND servidor_id IN (" . self::$in . ") GROUP BY servidor_id, estandar_id) u ON u.id = m.id
                 ORDER BY e.motor DESC, e.nombre", [$c]) as $x) {
             $e = &$r[$x['id']]; $e ??= ['nombre' => $x['nombre'], 'alto' => 0, 'medio' => 0, 'bajo' => 0, 'suma' => 0, 'n' => 0];
             $p = (float) $x['pct']; $e['n']++; $e['suma'] += $p; $e[$p >= 90 ? 'alto' : ($p >= 75 ? 'medio' : 'bajo')]++;
@@ -53,11 +68,11 @@ class Tablero
     /** Promedio diario de las mediciones ok de los 3 estándares con más mediciones (últimos 120 días) */
     private static function evolucion(int $c): array
     {
-        $top = DB::all("SELECT e.id, e.nombre FROM csd_mediciones m JOIN estandares e ON e.id = m.estandar_id WHERE m.cuenta_id = ? AND m.estado = 'ok'
+        $top = DB::all("SELECT e.id, e.nombre FROM csd_mediciones m JOIN estandares e ON e.id = m.estandar_id WHERE m.cuenta_id = ? AND m.estado = 'ok' AND m.servidor_id IN (" . self::$in . ")
                         GROUP BY e.id ORDER BY COUNT(*) DESC LIMIT 3", [$c]);
         $s = [];
         foreach ($top as $t) $s[] = ['nombre' => $t['nombre'], 'pts' => array_map(fn($x) => [$x['d'], round((float) $x['p'], 1), (int) $x['n']],
-            DB::all("SELECT substr(fecha,1,10) d, AVG(pct) p, COUNT(*) n FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? AND estado = 'ok'
+            DB::all("SELECT substr(fecha,1,10) d, AVG(pct) p, COUNT(*) n FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? AND estado = 'ok' AND servidor_id IN (" . self::$in . ")
                      AND fecha >= date('now','localtime','-120 days') GROUP BY d ORDER BY d", [$c, $t['id']]))];
         return $s;
     }
@@ -65,9 +80,11 @@ class Tablero
     private static function so(int $c): array
     {
         $r = [];
-        foreach (DB::all("SELECT so, so_version, COUNT(*) n FROM servidores WHERE cuenta_id = ? AND estado = 'activo' GROUP BY so, so_version", [$c]) as $x) {
-            $k = preg_match('/red hat|rhel/i', (string) $x['so']) && preg_match('/^(\d+)/', (string) $x['so_version'], $m) ? 'RHEL ' . $m[1]
-               : (trim((string) $x['so']) !== '' ? trim(preg_replace('/\s+release.*$/i', '', (string) $x['so'])) : 'Sin dato');
+        foreach (DB::all("SELECT so, so_version, COUNT(*) n FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND id IN (" . self::$in . ") GROUP BY so, so_version", [$c]) as $x) {
+            $k = preg_match('/Windows Server \d{4}( R2)?/i', (string) $x['so'], $w) ? $w[0]                                  // Windows: versión sin edición
+               : (preg_match('/windows/i', (string) $x['so']) ? trim(preg_replace('/^Microsoft\s+|\s+(Standard|Datacenter|Enterprise|Pro)\b.*$/i', '', (string) $x['so']))
+               : (preg_match('/red hat|rhel/i', (string) $x['so']) && preg_match('/^(\d+)/', (string) $x['so_version'], $m) ? 'RHEL ' . $m[1]
+               : (trim((string) $x['so']) !== '' ? trim(preg_replace('/\s+release.*$/i', '', (string) $x['so'])) : 'Sin dato')));
             $r[$k] = ($r[$k] ?? 0) + (int) $x['n'];
         }
         arsort($r);
@@ -76,9 +93,10 @@ class Tablero
 
     private static function sitios(int $c): array
     {
-        Csd::usar(DB::one("SELECT * FROM estandares WHERE clave = 'cis-l1'"));
-        $sp = Csd::sitiosProd($c); $r = [];
+        Csd::usar(DB::one("SELECT * FROM estandares WHERE clave = ?", [self::$sis === 'windows' ? 'cis-win-l1' : 'cis-l1']));
+        $sp = Csd::sitiosProd($c); $r = []; $m = Sistema::mapa($c);
         foreach (Csd::medibles($c) as $s) {
+            if (($m[(int) $s['id']] ?? 'linux') !== self::$sis) continue;
             $k = Csd::sitioClave($s);
             $r[$k] ??= ['label' => Csd::sitioNombre($k, $s), 'value' => 0, 'prod' => $k !== 'gcp' && $k !== 'fisicos' && in_array(Csd::normal($s['sitio_ef']), $sp, true)];
             $r[$k]['value']++;
@@ -119,10 +137,13 @@ class Tablero
     /** Los 10 servidores con el % más bajo en el estándar escogido en Cumplimiento */
     private static function peores(int $c): array
     {
-        $e = Estandar::actual($c);
+        $e = Estandar::actual($c); $win = self::$sis === 'windows';
+        // el estándar escogido en Cumplimiento, si es del sistema que se ve; si no, el de ese sistema
+        if (($e['motor'] === 'windows') !== $win) $e = $win ? DB::one("SELECT * FROM estandares WHERE clave = 'cis-win-l1'") : Estandar::defecto($c);
+        if (!$e) return ['estandar' => '', 'rows' => []];
         // nombre actual del servidor (el de la medición puede ser viejo); el de la medición solo si ya no existe
         $rows = DB::all("SELECT m.servidor_id id, COALESCE(NULLIF(s.hostname, ''), m.host) label, m.pct value FROM csd_mediciones m
-                JOIN (SELECT servidor_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? AND estado = 'ok' GROUP BY servidor_id) u ON u.id = m.id
+                JOIN (SELECT servidor_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? AND estado = 'ok' AND servidor_id IN (" . self::$in . ") GROUP BY servidor_id) u ON u.id = m.id
                 LEFT JOIN servidores s ON s.id = m.servidor_id
                 ORDER BY m.pct, label LIMIT 10", [$c, $e['id']]);
         return ['estandar' => $e['nombre'], 'rows' => array_map(fn($r) => ['label' => $r['label'], 'value' => (float) $r['value'], 'href' => '/csd/servidor?id=' . $r['id']], $rows)];
@@ -131,7 +152,7 @@ class Tablero
     /** Último escaneo de CVE por servidor: cada uno por su aviso más grave + los avisos que más servidores tienen */
     private static function cve(int $c): array
     {
-        $ult = array_filter(Cve::ultimos($c), fn($e) => $e['estado'] === 'ok');
+        $ult = array_filter(Sistema::filtrarLlaves(Cve::ultimos($c), $c, self::$sis), fn($e) => $e['estado'] === 'ok');
         $r = ['escaneados' => count($ult), 'crit' => 0, 'imp' => 0, 'mod' => 0, 'limpio' => 0, 'reinicio' => 0, 'top' => []];
         foreach ($ult as $e) { $r[$e['criticos'] ? 'crit' : ($e['importantes'] ? 'imp' : ($e['moderados'] || $e['bajos'] ? 'mod' : 'limpio'))]++; $r['reinicio'] += $e['reinicio'] ? 1 : 0; }
         if ($ult) $r['top'] = DB::all('SELECT aviso, severidad, titulo, COUNT(*) n FROM cve_hallazgos WHERE escaneo_id IN (' . implode(',', array_map('intval', array_column($ult, 'id'))) . ")
@@ -141,15 +162,20 @@ class Tablero
 
     private static function accesos(int $c): array
     {
-        $ult = array_filter(\App\Services\Accesos::ultimos($c), fn($e) => $e['estado'] === 'ok');
+        $ult = array_filter(Sistema::filtrarLlaves(\App\Services\Accesos::ultimos($c), $c, self::$sis), fn($e) => $e['estado'] === 'ok');
         $sf = array_count_values(array_map(fn($e) => $e['sfit_estado'] ?: 'no_corrido', $ult));
+        // Por su peor hallazgo (en Windows no hay SFIT: es lo que se grafica)
+        $sev = ['crit' => 0, 'alto' => 0, 'revisar' => 0, 'ok' => 0];
+        foreach ($ult as $e) $sev[$e['criticos'] ? 'crit' : ($e['altos'] ? 'alto' : ($e['revisar'] ? 'revisar' : 'ok'))]++;
+        // fuera la cuenta integrada: root en Linux; en Windows el Administrador local (RID 500, aunque esté renombrado)
+        $sinIntegrada = self::$sis === 'windows' ? "NOT (c.origen = 'local' AND c.uid LIKE 'S-1-5-21-%-500')" : "c.usuario <> 'root'";
         $top = [];
         if ($ult) $top = DB::all("SELECT c.usuario, COUNT(DISTINCT e.servidor_id) n, MIN(CASE c.severidad WHEN 'CRITICO' THEN 0 WHEN 'ALTO' THEN 1 WHEN 'MEDIO' THEN 2 WHEN 'REVISAR' THEN 3 ELSE 4 END) peor
                 FROM acc_cuentas c JOIN acc_escaneos e ON e.id = c.escaneo_id WHERE e.id IN (" . implode(',', array_map('intval', array_column($ult, 'id'))) . ")
-                AND c.usuario <> 'root' AND c.nivel IN ('TOTAL','UID0') GROUP BY c.usuario ORDER BY peor, n DESC, c.usuario LIMIT 8");
+                AND $sinIntegrada AND c.nivel IN ('TOTAL','UID0') GROUP BY c.usuario ORDER BY peor, n DESC, c.usuario LIMIT 8");
         return ['revisados' => count($ult), 'cumple' => $sf['cumple'] ?? 0, 'warnings' => $sf['warnings'] ?? 0, 'no_cumple' => $sf['no_cumple'] ?? 0,
             'sin' => ($sf['error'] ?? 0) + ($sf['no_corrido'] ?? 0), 'vencidas' => array_sum(array_column($ult, 'vencidas')), 'por_vencer' => array_sum(array_column($ult, 'por_vencer')),
-            'criticos' => array_sum(array_column($ult, 'criticos')), 'top' => $top];
+            'criticos' => array_sum(array_column($ult, 'criticos')), 'sev' => $sev, 'top' => $top];
     }
 
     private static function cis(int $c): array
@@ -165,8 +191,8 @@ class Tablero
         $col = in_array($col, ['ultimo_parche', 'ultimo_reinicio'], true) ? $col : 'ultimo_parche';
         $r = ['d30' => 0, 'd90' => 0, 'd180' => 0, 'viejo' => 0, 'sin' => 0, 'total' => 0];
         // Linux y Windows por separado: «último parche» no significa lo mismo (paquete RPM/DEB vs. hotfix de Windows)
-        $w = $sistema === 'windows' ? "AND so LIKE '%windows%'" : "AND COALESCE(so, '') NOT LIKE '%windows%'";
-        foreach (DB::all("SELECT CAST(julianday('now','localtime') - julianday($col) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo' $w", [$c]) as $x) {
+        $in = self::ids($c, $sistema === 'windows' ? 'windows' : 'linux');
+        foreach (DB::all("SELECT CAST(julianday('now','localtime') - julianday($col) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND id IN ($in)", [$c]) as $x) {
             $d = $x['d']; $r['total']++;
             $r[$d === null || $d < 0 ? 'sin' : ($d <= 30 ? 'd30' : ($d <= 90 ? 'd90' : ($d <= 180 ? 'd180' : 'viejo')))]++;
         }
@@ -193,14 +219,34 @@ class Tablero
         uksort($ver, fn($a, $b) => strnatcmp($b, $a));
         $sinSoporte = fn($k) => (bool) preg_match('/200[38]|2012|Windows [78] /', $k);
         ksort($dc);
-        $inv = (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND so LIKE '%windows%'", [$c]);
+        $inv = (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND id IN (" . self::ids($c, 'windows') . ")", [$c]);
         $pend = count(array_filter($cand, fn($v) => !isset($con[$v['id']])));
         return ['candidatas' => count($cand), 'inventario' => $inv, 'pendientes' => $pend,
             'creds' => (int) DB::val("SELECT COUNT(*) FROM credenciales WHERE cuenta_id = ? AND activo = 1 AND sistema = 'windows'", [$c]),
             'versiones' => array_map(fn($k, $n) => ['label' => $k, 'value' => $n, 'viejo' => $sinSoporte($k)], array_keys($ver), $ver),
             'sinSoporte' => array_sum(array_map(fn($k, $n) => $sinSoporte($k) ? $n : 0, array_keys($ver), $ver)),
-            'dc' => ['x' => array_keys($dc), 'inv' => array_column($dc, 'inv'), 'sin' => array_column($dc, 'sin')],
-            'parches' => self::antiguedad($c, 'ultimo_parche', 'windows'), 'reinicios' => self::antiguedad($c, 'ultimo_reinicio', 'windows')];
+            'dc' => ['x' => array_keys($dc), 'inv' => array_column($dc, 'inv'), 'sin' => array_column($dc, 'sin')]];
+    }
+
+    /**
+     * Windows: endurecimiento del acceso, del último escaneo de Cuentas de cada servidor (lo que la vista del servidor marca en rojo):
+     * UAC apagado, RDP sin NLA, sin LAPS, WDigest guarda la contraseña en texto claro y administrador local remoto con token completo.
+     */
+    private static function endurecimientoWin(int $c): array
+    {
+        $ult = array_filter(Sistema::filtrarLlaves(\App\Services\Accesos::ultimos($c), $c, 'windows'), fn($e) => $e['estado'] === 'ok');
+        $r = ['revisados' => 0, 'uac' => 0, 'nla' => 0, 'laps' => 0, 'wdigest' => 0, 'token' => 0, 'limpios' => 0];
+        if (!$ult) return $r;
+        foreach (DB::all('SELECT info FROM acc_escaneos WHERE id IN (' . implode(',', array_map('intval', array_column($ult, 'id'))) . ')') as $x) {
+            $i = json_decode((string) $x['info'], true) ?: [];
+            if (($i['sistema'] ?? '') !== 'windows') continue;
+            $r['revisados']++;
+            $f = ['uac' => isset($i['uac']) && $i['uac'] !== 'encendido', 'nla' => ($i['rdp'] ?? '') === 'habilitado' && ($i['rdp_nla'] ?? '') !== 'si',
+                  'laps' => ($i['laps'] ?? '') === 'no', 'wdigest' => ($i['wdigest_texto_claro'] ?? '') === 'si', 'token' => ($i['admin_remoto_token_completo'] ?? '') === 'si'];
+            foreach ($f as $k => $mal) $r[$k] += $mal ? 1 : 0;
+            if (!in_array(true, $f, true)) $r['limpios']++;
+        }
+        return $r;
     }
 
     /** Servidores activos por ambiente (Producción, Desarrollo…; los nombres los define cada cuenta) */
@@ -208,7 +254,7 @@ class Tablero
     {
         $nom = array_column(DB::all('SELECT clave, nombre FROM ambientes WHERE cuenta_id = ? ORDER BY orden, nombre', [$c]), 'nombre', 'clave');
         $r = [];
-        foreach (DB::all("SELECT COALESCE(NULLIF(ambiente,''),'') a, COUNT(*) n FROM servidores WHERE cuenta_id = ? AND estado = 'activo' GROUP BY a ORDER BY n DESC", [$c]) as $x)
+        foreach (DB::all("SELECT COALESCE(NULLIF(ambiente,''),'') a, COUNT(*) n FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND id IN (" . self::$in . ") GROUP BY a ORDER BY n DESC", [$c]) as $x)
             $r[] = ['label' => $x['a'] === '' ? 'Sin ambiente' : ($nom[$x['a']] ?? $x['a']), 'value' => (int) $x['n'], 'sin' => $x['a'] === ''];
         return $r;
     }
@@ -217,7 +263,7 @@ class Tablero
      *  Se dejan fuera agentes que están en casi todos (monitoreo, seguridad, gestión) y lo no clasificado. */
     private static function descubrimiento(int $c): array
     {
-        $ids = DB::all("SELECT MAX(id) id FROM dsc_escaneos WHERE cuenta_id = ? AND estado = 'ok' GROUP BY servidor_id", [$c]);
+        $ids = DB::all("SELECT MAX(id) id FROM dsc_escaneos WHERE cuenta_id = ? AND estado = 'ok' AND servidor_id IN (" . self::$in . ") GROUP BY servidor_id", [$c]);
         $r = ['escaneados' => count($ids), 'cat' => [], 'prod' => []];
         if (!$ids) return $r;
         $in = implode(',', array_map(fn($x) => (int) $x['id'], $ids));
@@ -233,7 +279,7 @@ class Tablero
     private static function salud(int $c): array
     {
         $r = ['CRIT' => 0, 'WARN' => 0, 'OK' => 0, 'ERROR' => 0];
-        foreach (Salud::ultimos($c) as $e) { $k = $e['estado'] !== 'ok' ? 'ERROR' : (in_array($e['peor'], ['CRIT', 'WARN'], true) ? $e['peor'] : 'OK'); $r[$k]++; }
+        foreach (Sistema::filtrarLlaves(Salud::ultimos($c), $c, self::$sis) as $e) { $k = $e['estado'] !== 'ok' ? 'ERROR' : (in_array($e['peor'], ['CRIT', 'WARN'], true) ? $e['peor'] : 'OK'); $r[$k]++; }
         return $r;
     }
 
@@ -249,7 +295,7 @@ class Tablero
     private static function postcuantico(int $c): array
     {
         $r = ['hibrido' => 0, 'clasico' => 0, 'error' => 0, 'debiles' => 0];
-        foreach (Postcuantico::ultimos($c) as $e) {
+        foreach (Sistema::filtrarLlaves(Postcuantico::ultimos($c), $c, self::$sis) as $e) {
             $r[isset($r[$e['nivel']]) && $e['estado'] === 'ok' ? $e['nivel'] : 'error']++;
             if ($e['estado'] === 'ok' && json_decode((string) $e['debiles'], true)) $r['debiles']++;
         }

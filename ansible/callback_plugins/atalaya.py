@@ -23,6 +23,14 @@ class CallbackModule(CallbackBase):
     def _msg(self, res):
         d = res._result or {}
         m = str(d.get('msg') or d.get('stderr') or d.get('module_stderr') or '')
+        # En un bucle el msg es solo «One or more items failed»: se agrega el error de cada pedazo que falló
+        det = []
+        for i, it in enumerate(d.get('results') or [], 1):
+            if isinstance(it, dict) and (it.get('failed') or it.get('unreachable')):
+                t = ' '.join(str(it.get('stderr') or it.get('msg') or it.get('module_stderr') or '').split())[:240]
+                det.append(f"pedazo {i}" + (f" (rc {it.get('rc')})" if it.get('rc') not in (None, 0) else '') + (f": {t}" if t else ''))
+        if det:
+            m = (m + ' · ' if m else '') + ' | '.join(det)
         lineas = [l for l in m.splitlines() if l.strip() and not any(c in l for c in '═║╔╚╗╝│─')]
         return '\n'.join(lineas)[-600:]
 
