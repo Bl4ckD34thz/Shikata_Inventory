@@ -34,7 +34,13 @@ if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').
 "P`t$($r -join ',')"
 Get-WmiObject Win32_NetworkAdapter -Filter 'PhysicalAdapter=True' | Where-Object { $_.NetConnectionID } | ForEach-Object { "N`t$(c $_.NetConnectionID)`t$($_.NetConnectionStatus)`t$(c $_.Name)`t$($_.Speed)" }
 $g=@(Get-WmiObject Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE' | Where-Object { $_.DefaultIPGateway } | ForEach-Object { $_.DefaultIPGateway[0] })[0]
-if ($g) { "GW`t$g`t$(@(Test-Connection $g -Count 3).Count)`t$(if (arp -a | Select-String ([regex]::Escape($g) + '\s')) { 1 } else { 0 })" } else { "GW`t`t0`t0" }
+# ¿El gateway está en la tabla ARP? Con Get-NetNeighbor (2012+): por WinRM, arp.exe seguido de Get-WinEvent tumbaba
+# PowerShell en algunos servidores (rc 0xC0400065 sin salida). arp.exe solo en Windows sin ese cmdlet.
+function arpgw($ip) {
+  if (Get-Command Get-NetNeighbor -ErrorAction SilentlyContinue) {
+    if (Get-NetNeighbor -IPAddress $ip -ErrorAction SilentlyContinue | Where-Object { "$($_.State)" -ne 'Unreachable' -and "$($_.State)" -ne 'Incomplete' }) { 1 } else { 0 }
+  } elseif (arp -a | Select-String ([regex]::Escape($ip) + '\s')) { 1 } else { 0 } }
+if ($g) { "GW`t$g`t$(@(Test-Connection $g -Count 3).Count)`t$(arpgw $g)" } else { "GW`t`t0`t0" }
 "DNS`t$env:COMPUTERNAME`t$(if ([Net.Dns]::GetHostEntry($env:COMPUTERNAME)) { 1 } else { 0 })"
 $t=(Get-Date).AddHours(-24)
 Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTime=$t} -MaxEvents 500 | ForEach-Object { "E`t$($_.Id)`t$(c $_.ProviderName)`t$($_.Level)`t$(c ((""+$_.Message).Split(""+[char]10)[0]))" }
