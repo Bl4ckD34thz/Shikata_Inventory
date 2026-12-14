@@ -10,7 +10,7 @@
   "devDependencies": {
     "@fontsource/inter": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "admin-lte": "^4.10.4",
+    "admin-lte": "^4.10.5",
     "bootstrap": "^5.3.9",
     "bootstrap-icons": "^1.13.2",
     "datatables.net": "^2.1.8",
