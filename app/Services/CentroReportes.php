@@ -15,7 +15,8 @@ class CentroReportes
 {
     /** clave => [título, ícono bootstrap, color, descripción] (el orden es el del reporte general) */
     public const MODULOS = [
-        'inventario' => ['Inventario de servidores', 'server', 'primary', 'Plataforma, sitio, ambiente, sistema operativo, recursos, parches y reinicios de cada servidor.'],
+        'inventario' => ['Inventario Linux', 'server', 'primary', 'Plataforma, sitio, ambiente, sistema operativo, recursos, parches y reinicios de cada servidor Linux.'],
+        'windows' => ['Servidores Windows', 'windows', 'info', 'Cobertura del inventario, versiones (y las que ya no tienen soporte de Microsoft), sitios, hotfix y reinicios de cada Windows.'],
         'cumplimiento' => ['Cumplimiento CSD / CIS', 'shield-check', 'success', 'Porcentaje por estándar, tramos, evolución, controles que más fallan y exclusiones vigentes.'],
         'vulnerabilidades' => ['Vulnerabilidades (CVE)', 'bug', 'danger', 'Avisos de seguridad por severidad, servidores más expuestos y los que requieren reinicio.'],
         'accesos' => ['Cuentas y sudo', 'person-lock', 'serio', 'Cuentas que llegan a root, vigencia de contraseñas y lineamientos de sudo (SFIT).'],
@@ -211,7 +212,8 @@ class CentroReportes
     // ------------------------------------------------------------------ 1. inventario
     private static function mInventario(int $cuenta): array
     {
-        $s = self::$srv; $n = count($s);
+        // Solo Linux: Windows tiene su propio módulo (mWindows)
+        $s = array_filter(self::$srv, fn($x) => !Recoleccion::esWindows($x['so'])); $n = count($s);
         if (!$n) return ['vacio' => true];
         $plat = array_count_values(array_column($s, 'plat')); arsort($plat);
         $so = []; foreach ($s as $x) { $k = preg_match('/red hat|rhel/i', (string) $x['so']) && preg_match('/^(\d+)/', (string) $x['so_version'], $mm) ? 'RHEL ' . $mm[1] : (trim(preg_replace('/\s+release.*$/i', '', (string) $x['so'])) ?: 'Sin dato'); $so[$k] = ($so[$k] ?? 0) + 1; }
@@ -255,6 +257,74 @@ class CentroReportes
                  'columnas' => self::COLS_FICHA, 'filas' => $filas],
             ]];
     }
+
+    // ------------------------------------------------------------------ 1b. Windows
+    private static function mWindows(int $cuenta): array
+    {
+        $s = array_filter(self::$srv, fn($x) => Recoleccion::esWindows($x['so'])); $n = count($s);
+        // Cobertura: las VMs Windows encendidas de VMware (toda la cuenta) contra las que ya están en el inventario
+        $cand = array_values(array_filter(Recoleccion::candidatas($cuenta), fn($v) => Recoleccion::sistemaVm($v) === 'windows'));
+        $con = array_flip(array_map('intval', array_column(DB::all('SELECT vm_id FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$cuenta]), 'vm_id')));
+        $sin = array_values(array_filter($cand, fn($v) => !isset($con[(int) $v['id']])));
+        if (!$n && !$cand) return ['vacio' => true];
+        $verDe = function (string $t): string {
+            if (preg_match('/20(0[38]|1[269]|2[25])( R2)?/', $t, $m)) return 'Windows Server ' . $m[0];
+            return preg_match('/Windows (1[01]|[78])\b/', $t, $m) ? 'Windows ' . $m[1] : 'Otra versión';
+        };
+        $sinSoporte = fn(string $k) => (bool) preg_match('/200[38]|2012|Windows [78]$/', $k);
+        $ver = []; foreach ($cand as $v) { $k = $verDe((string) ($v['os_vmware'] ?: $v['os_config'])); $ver[$k] = ($ver[$k] ?? 0) + 1; }
+        uksort($ver, fn($a, $b) => strnatcmp($b, $a));
+        $nSop = array_sum(array_map(fn($k, $c) => $sinSoporte($k) ? $c : 0, array_keys($ver), $ver));
+        $dc = []; foreach ($cand as $v) { $k = $v['datacenter'] ?: 'Sin datacenter'; $dc[$k] ??= [0, 0]; $dc[$k][isset($con[(int) $v['id']]) ? 0 : 1]++; }
+        ksort($dc);
+        $tramo = fn(?int $d) => $d === null ? 'Sin dato' : ($d <= 30 ? '≤ 30 días' : ($d <= 90 ? '31–90' : ($d <= 180 ? '91–180' : '> 180 días')));
+        $orden = ['≤ 30 días', '31–90', '91–180', '> 180 días', 'Sin dato']; $colT = ['≤ 30 días' => 'success', '31–90' => 'info', '91–180' => 'warning', '> 180 días' => 'danger', 'Sin dato' => 'secondary'];
+        $par = array_fill_keys($orden, 0); $rei = array_fill_keys($orden, 0);
+        foreach ($s as $x) { $par[$tramo(self::dias($x['ultimo_parche']))]++; $rei[$tramo(self::dias($x['ultimo_reinicio']))]++; }
+        $viejo = $par['> 180 días'] + $par['91–180'];
+        $prod = count(array_filter($s, fn($x) => $x['prod']));
+        $int = $sin ? array_column(DB::all('SELECT i.vm_id, i.fecha, i.ip, i.resultado, i.detalle, c.nombre cred FROM intentos i LEFT JOIN credenciales c ON c.id = i.credencial_id
+            JOIN (SELECT vm_id, MAX(id) m FROM intentos WHERE vm_id IN (' . implode(',', array_map(fn($v) => (int) $v['id'], $sin)) . ') GROUP BY vm_id) u ON u.m = i.id'), null, 'vm_id') : [];
+        $resTxt = ['auth' => 'Credencial rechazada', 'red' => 'Sin red / puerto 22', 'error' => 'Entró pero falló', 'fallo' => 'Sin respuesta', 'config' => 'Revisar credencial'];
+        $h = [];
+        if ($nSop) $h[] = [self::n($nSop) . ' VM(s) Windows con una versión sin soporte de Microsoft (2003, 2008 o 2012): no reciben parches de seguridad; planear migración o soporte extendido (ESU).', 'danger'];
+        if ($sin) $h[] = [self::n(count($sin)) . ' de ' . self::n(count($cand)) . ' VMs Windows encendidas aún no están en el inventario (' . self::pctDe(count($sin), count($cand)) . '): revisa «Sin acceso» › Windows (OpenSSH, credencial de Windows).', 'warning'];
+        if ($viejo) $h[] = [self::n($viejo) . ' Windows sin hotfix en más de 90 días.', 'warning'];
+        if (!(int) DB::val("SELECT COUNT(*) FROM credenciales WHERE cuenta_id = ? AND activo = 1 AND sistema = 'windows'", [$cuenta])) $h[] = ['No hay credencial de Windows activa: los Windows no se pueden recolectar.', 'danger'];
+        $h[] = ['Datos leídos por OpenSSH en solo lectura (PowerShell). De Windows solo se lee el inventario: CSD, CVE, cuentas, healthcheck y software son de Linux.', 'info'];
+        $fh = fn($f) => $f ? substr((string) $f, 0, 16) : null;
+        $filas = array_map(function ($x) use ($fh) {
+            $dom = str_contains((string) $x['fqdn'], '.') ? substr((string) $x['fqdn'], strpos((string) $x['fqdn'], '.') + 1) : '';
+            return [$x['hostname'], $dom, $x['ip_acceso'], $x['plat'], $x['sitio'], $x['amb'], $x['prod'] ? 'Sí' : 'No', preg_replace('/^Microsoft /', '', (string) $x['so']), $x['so_version'], $x['kernel'],
+                (int) $x['cpu'], self::gbx($x['ram_mb']), self::gbx($x['swap_mb']), $fh($x['ultimo_parche']), self::dias($x['ultimo_parche']), $fh($x['ultimo_reinicio']), self::dias($x['ultimo_reinicio']),
+                $x['aplicativo'], trim($x['fabricante'] . ' ' . $x['modelo']), $x['serie'], $x['zona_horaria'], $x['uuid'], $fh($x['ultima_recoleccion'])];
+        }, array_values($s));
+        $filasSin = array_map(fn($v) => [$v['nombre'], $v['datacenter'], $v['ip_primaria'], $v['os_vmware'], (int) $v['cpu'], self::gbx($v['ram_mb']),
+            isset($int[$v['id']]) ? ($resTxt[$int[$v['id']]['resultado']] ?? $int[$v['id']]['resultado']) : 'Sin intentar', isset($int[$v['id']]) ? mb_substr((string) $int[$v['id']]['detalle'], 0, 200) : '',
+            isset($int[$v['id']]) ? $fh($int[$v['id']]['fecha']) : null], $sin);
+        return [
+            'kpis' => [['VMs Windows encendidas', self::n(count($cand)), 'primary', 'según VMware'], ['En inventario', self::n($n), $n ? 'success' : 'secondary', self::pctDe($n, count($cand)) . ' de cobertura'],
+                ['Sin acceso', self::n(count($sin)), $sin ? 'warning' : 'success', 'no se pudieron recolectar'], ['Sin soporte de Microsoft', self::n($nSop), $nSop ? 'danger' : 'success', '2003 / 2008 / 2012'],
+                ['Sin hotfix > 90 días', self::n($viejo), $viejo ? 'warning' : 'success', 'de los recolectados'], ['De producción', self::n($prod), $prod ? 'danger' : 'secondary', 'de los recolectados']],
+            'graficas' => [
+                ['tipo' => 'dona', 'titulo' => 'Cobertura del inventario', 'items' => [['En inventario', $n, 'success'], ['Sin acceso', count($sin), 'warning']], 'centro' => [self::pctDe($n, count($cand)), 'cobertura']],
+                ['tipo' => 'barras', 'titulo' => 'Versiones de Windows', 'sub' => 'según VMware · rojo = sin soporte', 'items' => array_map(fn($k, $c) => [$k, $c, $sinSoporte($k) ? 'danger' : 'primary'], array_keys($ver), $ver)],
+                ['tipo' => 'columnas', 'titulo' => 'Por datacenter', 'sub' => 'en inventario y sin acceso', 'x' => array_keys($dc),
+                 'series' => [['nombre' => 'En inventario', 'vals' => array_column($dc, 0), 'color' => 'success'], ['nombre' => 'Sin acceso', 'vals' => array_column($dc, 1), 'color' => 'warning']]],
+                ['tipo' => 'barras', 'titulo' => 'Antigüedad del último hotfix', 'items' => array_map(fn($k) => [$k, $par[$k], $colT[$k]], $orden)],
+                ['tipo' => 'barras', 'titulo' => 'Tiempo desde el último reinicio', 'items' => array_map(fn($k) => [$k, $rei[$k], $colT[$k]], $orden)],
+            ],
+            'hallazgos' => $h,
+            'secciones' => [
+                ['titulo' => 'Servidores Windows en inventario', 'nota' => 'Una fila por Windows recolectado (datos del sistema operativo).',
+                 'columnas' => [['Servidor', 15], ['Dominio', 13], ['IP de acceso', 11, 'texto'], ['Plataforma', 7, null, 'x'], ['Sitio', 9], ['Ambiente', 8, null, 'x'], ['Prod.', 5, null, 'x'], ['Sistema operativo', 18], ['Versión', 6],
+                    ['Compilación', 11, 'texto'], ['vCPU', 5, 'num'], ['RAM (GB)', 6, 'num1'], ['Paginación (GB)', 7, 'num1', 'x'], ['Último hotfix', 10], ['Días', 5, 'num'], ['Último reinicio', 10], ['Días ', 5, 'num'],
+                    ['Aplicativo', 11], ['Fabricante / modelo', 16, null, 'x'], ['Serie', 18, 'texto', 'x'], ['Zona horaria', 14, null, 'x'], ['UUID', 22, 'texto', 'x'], ['Última recolección', 11, null, 'x']], 'filas' => $filas],
+                ['titulo' => 'Windows sin acceso', 'nota' => 'VMs Windows encendidas de VMware que aún no se recolectan y por qué (último intento).',
+                 'columnas' => [['VM', 14], ['Datacenter', 9], ['IP primaria', 10, 'texto'], ['SO según VMware', 20], ['vCPU', 5, 'num'], ['RAM (GB)', 6, 'num1'], ['Resultado', 11], ['Detalle', 30, null, 'x'], ['Fecha', 10]], 'filas' => $filasSin],
+            ]];
+    }
+    private static function gbx($mb): ?float { return $mb === null || $mb === '' ? null : round((int) $mb / 1024, 1); }
 
     // ------------------------------------------------------------------ 2. cumplimiento
     private static function mCumplimiento(int $cuenta): array

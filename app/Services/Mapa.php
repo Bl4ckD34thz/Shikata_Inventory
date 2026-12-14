@@ -96,12 +96,12 @@ class Mapa
     public static function servidoresBase(int $c): array
     {
         $cve = Cve::ultimos($c); $sal = Salud::ultimos($c); $sp = array_map([Csd::class, 'normal'], Csd::sitiosProd($c)); $r = [];
-        foreach (DB::all("SELECT s.id, s.hostname, s.sitio, s.so, s.so_version, s.fabricante, s.modelo, s.vm_id, s.entorno, s.ambiente, s.aplicativo, v.datacenter, v.cluster vcl, v.host_esx
+        foreach (DB::all("SELECT s.id, s.hostname, s.sitio, s.so, s.so_version, s.fabricante, s.modelo, s.vm_id, s.entorno, s.ambiente, s.aplicativo, v.datacenter, v.cluster vcl, v.host_esx, v.nombre vm_nombre, s.ip_acceso
                           FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE s.cuenta_id = ? AND s.estado = 'activo'", [$c]) as $s) {
             $pl = Plataforma::de($s['vm_id'] ? (int) $s['vm_id'] : null, $s['fabricante'], $s['modelo']);
             $st = Plataforma::sitio($s['datacenter'], $s['sitio'], $pl) ?? ($pl === 'Físico' ? 'Físicos' : 'Sin sitio');
             $e = $cve[$s['id']] ?? null; $h = $sal[$s['id']] ?? null;
-            $r[(int) $s['id']] = ['id' => (int) $s['id'], 'hostname' => $s['hostname'], 'sitio' => $st, 'so' => trim(preg_replace('/\s*\(.*\)$/', '', (string) $s['so'])),
+            $r[(int) $s['id']] = ['id' => (int) $s['id'], 'hostname' => (string) ($s['hostname'] ?: $s['vm_nombre'] ?: $s['ip_acceso'] ?: 'id ' . $s['id']), 'sitio' => $st, 'so' => trim(preg_replace('/\s*\(.*\)$/', '', (string) $s['so'])),
                 'esx' => (string) $s['host_esx'], 'vcl' => (string) $s['vcl'], 'aplic' => trim((string) $s['aplicativo']), 'amb' => (string) $s['ambiente'],
                 'prod' => in_array(Csd::normal($st), $sp, true) || stripos((string) $s['entorno'], 'prod') !== false,
                 'cve' => !$e || $e['estado'] !== 'ok' ? null : ($e['criticos'] ? 'crit' : ($e['importantes'] ? 'imp' : ($e['moderados'] || $e['bajos'] ? 'mod' : 'ok'))),

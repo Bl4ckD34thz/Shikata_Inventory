@@ -18,7 +18,7 @@ class InventarioController extends Controller
         if (!$cta) { $this->render('tablero', ['titulo' => 'Tablero', 'cta' => null]); return; }
         $id = (int) $cta['id'];
         $k = fn($sql, $p = []) => (int) DB::val($sql, [$id, ...$p]);
-        $linux = Recoleccion::candidatas($id);
+        $linux = array_values(array_filter(Recoleccion::candidatas($id), fn($v) => Recoleccion::sistemaVm($v) === 'linux'));   // Windows va en su propia sección
         $ids = array_column($linux, 'id');
         $conSrv = $ids ? array_column(DB::all('SELECT DISTINCT vm_id FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$id]), 'vm_id') : [];
         $this->render('tablero', ['titulo' => 'Tablero', 'cta' => $cta,
@@ -26,6 +26,7 @@ class InventarioController extends Controller
             'encendidas' => $k("SELECT COUNT(*) FROM vm_vmware WHERE cuenta_id = ? AND desaparecida_en IS NULL AND power = 'poweredOn'"),
             'linux' => count($linux), 'pendientes' => count(array_diff($ids, $conSrv)),
             'servidores' => $k("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'"),
+            'servidoresLinux' => $k("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND COALESCE(so, '') NOT LIKE '%windows%'"),
             'sinVm' => $k('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND vm_id IS NULL'),
             'vcenters' => DB::all('SELECT * FROM vcenters WHERE cuenta_id = ? ORDER BY nombre', [$id]),
             'creds' => $k('SELECT COUNT(*) FROM credenciales WHERE cuenta_id = ? AND activo = 1'),
@@ -58,6 +59,8 @@ class InventarioController extends Controller
             $f['gcp'] = $gcp[(int) $f['id']] ?? null;
             $f['plataforma'] = $f['gcp'] ? 'GCP' : Plataforma::de($f['vm_id'] ? (int) $f['vm_id'] : null, $f['fabricante'], $f['modelo']);
             $f['sitio_ef'] = Plataforma::sitio($f['datacenter'], $f['sitio'], $f['plataforma']);
+            // Dos inventarios: Linux y Windows (manda el SO recolectado; si no hay, lo que dice VMware)
+            $f['sistema'] = \App\Services\Recoleccion::esWindows($f['so'] ?: $f['os_vmware']) ? 'windows' : 'linux';
         }
         unset($f);
         // Apagadas (según VMware o GCP) se esconden por defecto; los físicos nunca. «Apagada desde» = último cambio a apagada/suspendida
@@ -69,6 +72,9 @@ class InventarioController extends Controller
         }
         unset($f);
         $fEst = $this->input('estado') === 'apagadas' ? 'apagadas' : '';
+        $fSis = $this->input('sistema') === 'windows' ? 'windows' : 'linux';
+        $porSistema = array_count_values(array_column($filas, 'sistema')) + ['linux' => 0, 'windows' => 0];
+        $filas = array_values(array_filter($filas, fn($f) => $f['sistema'] === $fSis));
         $todas = $filas;
         $filas = array_values(array_filter($filas, fn($f) => $fEst === 'apagadas' ? $f['apagada'] : !$f['apagada']));
         $fSitio = (string) $this->input('sitio', ''); $fPlat = (string) $this->input('plataforma', '');
@@ -85,6 +91,14 @@ class InventarioController extends Controller
                 array_map(fn($s) => [$s['hostname'], $s['gcp']['estado'] ?? '', substr((string) $s['ultimo_parche'], 0, 10), $s['gcp']['proyecto'] ?? '', $s['gcp']['nombre'] ?? '', $s['fqdn'],
                     $s['so'], $s['entorno'] ?: ($s['gcp']['ambiente'] ?? ''), $s['gcp'] ? Gcp::ipsTexto($s['gcp']['nics'], $s['gcp']['ip_primaria']) : $s['ip_acceso'], $s['kernel'],
                     $gb($s['ram_mb']), $s['swap_mb'] !== null ? $gb((int) $s['swap_mb']) ?: '0 GB' : '', $s['uuid'], $s['gcp']['zona'] ?? '', $s['gcp']['tipo_maquina'] ?? '', $s['ultima_recoleccion']], $filas));
+        }
+        if ($this->input('exportar') && $this->input('exportar') !== 'clusters' && $fSis === 'windows') {
+            $this->csv('shikata_servidores_windows_' . date('Ymd_His') . '.csv',
+                ['UUID', 'Plataforma', 'Sitio', 'Servidor (VMware)', 'Power', 'Hostname', 'FQDN', 'IPs SO', 'Sistema operativo', 'Versión', 'Compilación', 'Arquitectura', 'CPU', 'RAM MB', 'Archivo de paginación MB',
+                 'Último reinicio', 'Último parche', 'Zona horaria', 'Fabricante', 'Modelo', 'Serie', 'Entorno', 'Aplicativo', 'Responsable', 'Estado', 'Última recolección', 'Notas'],
+                array_map(fn($s) => [$s['uuid'], $s['plataforma'], $s['sitio_ef'], $s['vm'], $s['power'], $s['hostname'], $s['fqdn'], implode(' ', json_decode((string) $s['ips'], true) ?: []), $s['so'], $s['so_version'],
+                    $s['kernel'], $s['arquitectura'], $s['cpu'], $s['ram_mb'], $s['swap_mb'], $s['ultimo_reinicio'], $s['ultimo_parche'], $s['zona_horaria'], $s['fabricante'], $s['modelo'], $s['serie'],
+                    $s['entorno'], $s['aplicativo'], $s['responsable'], $s['estado'], $s['ultima_recoleccion'], $s['notas']], $filas));
         }
         if ($this->input('exportar') && $this->input('exportar') !== 'clusters') {
             $this->csv('shikata_servidores_' . date('Ymd_His') . '.csv',
@@ -109,7 +123,7 @@ class InventarioController extends Controller
             $this->csv('shikata_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
                 'VIPs en este nodo', 'VIPs del cluster', 'Servicios', 'Estado del cluster', 'Alertas del cluster'], $filasCsv);
         }
-        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fEst' => $fEst, 'porEstado' => $porEstado, 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
+        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'porEstado' => $porEstado, 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
             'vista' => in_array($this->input('vista'), ['clusters', 'appliances', 'templates'], true) ? $this->input('vista') : 'servidores',
             'marcadas' => array_map(fn($c) => Marcas::listar($id, $c), array_combine(array_keys(Marcas::CLASES), array_keys(Marcas::CLASES))),
             'sinDatoCluster' => (int) DB::val('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND cluster_info IS NULL AND ultima_recoleccion IS NOT NULL', [$id])]);
@@ -279,16 +293,21 @@ class InventarioController extends Controller
         $id = Cuenta::id();
         $vms = Recoleccion::candidatas($id);
         $con = array_flip(array_column(DB::all('SELECT vm_id FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$id]), 'vm_id'));
+        // Linux y Windows por separado: cada uno se reintenta con sus credenciales
+        $fSis = $this->input('sistema') === 'windows' ? 'windows' : 'linux';
+        $porSistema = ['linux' => 0, 'windows' => 0];
         $filas = [];
         foreach ($vms as $v) {
             if (isset($con[$v['id']])) continue;
+            $sis = Recoleccion::sistemaVm($v); $porSistema[$sis]++;
+            if ($sis !== $fSis) continue;
             $v['intentos'] = DB::all('SELECT i.ip, i.resultado, i.detalle, i.fecha, c.nombre cred FROM intentos i LEFT JOIN credenciales c ON c.id = i.credencial_id
                 WHERE i.vm_id = ? AND i.corrida_id = (SELECT MAX(corrida_id) FROM intentos WHERE vm_id = ?) ORDER BY i.id', [$v['id'], $v['id']]);
             $filas[] = $v;
         }
-        $this->render('vmware/sin_acceso', ['titulo' => 'Sin acceso', 'filas' => $filas,
+        $this->render('vmware/sin_acceso', ['titulo' => 'Sin acceso', 'filas' => $filas, 'fSis' => $fSis, 'porSistema' => $porSistema,
             'marcadas' => Marcas::conteo($id),
-            'creds' => DB::all('SELECT id, nombre, usuario, auth, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre', [$id])]);
+            'creds' => DB::all("SELECT id, nombre, usuario, auth, become, sistema FROM credenciales WHERE cuenta_id = ? AND activo = 1 AND COALESCE(sistema, 'linux') = ? ORDER BY prioridad, nombre", [$id, $fSis])]);
     }
 
     /** Clasifica VMs (appliance / template): salen de «Sin acceso» y ninguna recolección las vuelve a intentar */

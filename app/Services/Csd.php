@@ -379,6 +379,8 @@ class Csd
                 // Apagada según VMware o GCP: no se intenta (Ansible no llegaría y quedaría como error)
                 $s['g_id'] && in_array($s['g_estado'], ['TERMINATED', 'STOPPED', 'SUSPENDED'], true) => 'Apagada en GCP',
                 !$s['g_id'] && $s['vm_id'] && $s['vm'] && !$s['vm_fuera'] && $s['vm_power'] !== 'poweredOn' => 'Apagada en VMware',
+                // Windows: por ahora Shikata solo lee su inventario; los módulos de Linux (CSD, CVE, accesos, salud…) no lo tocan
+                Recoleccion::esWindows($s['so']) => 'Windows: este módulo es solo para Linux (de Windows se recolecta el inventario)',
                 !$s['ver'] => 'SO no soportado (' . ($s['so'] ?: 'desconocido') . ')',
                 $s['ver'] < 7 => 'RHEL ' . $s['ver'] . ': no soportado',
                 self::$est && !in_array($s['ver'], self::versiones(), true) => 'RHEL ' . $s['ver'] . ': ' . self::est()['nombre'] . ' no lo cubre',
@@ -483,8 +485,10 @@ class Csd
         // Un ansible-playbook por credencial (cada una tiene su usuario, sudo y bastión). GCP entra por su túnel IAP.
         // Credencial: la que escogió el usuario al medir o, si no, la que ya entró a cada servidor
         if ($credForzada) { $cf = DB::one('SELECT nombre, usuario FROM credenciales WHERE id = ? AND cuenta_id = ?', [$credForzada, $cuenta]); $log("Credencial escogida para todos: «{$cf['nombre']}» ({$cf['usuario']})"); }
-        $grupos = []; foreach ($sel as $id => $s) $grupos[$credForzada ?: (int) $s['credencial_id']][$id] = $s;
+        // Red de seguridad: ningún playbook de Linux se manda a un Windows aunque llegue en la selección
         $fallos = [];
+        foreach ($sel as $id => $s) if (Recoleccion::esWindows($s['so'] ?? '')) { $fallos[$id] = 'Windows: este módulo es solo para Linux'; unset($sel[$id]); }
+        $grupos = []; foreach ($sel as $id => $s) $grupos[$credForzada ?: (int) $s['credencial_id']][$id] = $s;
         $sesiones = [];
         try {
             foreach ($grupos as $credId => $lista) {

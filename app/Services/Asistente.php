@@ -39,7 +39,7 @@ class Asistente
         if (!DB::val('SELECT 1 FROM servidores WHERE cuenta_id = ? LIMIT 1', [$id]))
             return $p(5, 'Recolecta los datos del sistema operativo', 'Shikata entra a cada VM Linux encendida (probando cada IP con el usuario que elijas) y arma el inventario por UUID. Te sugerimos empezar con pocas VMs desde «Sin acceso».', '/sin-acceso', 'Elegir VMs');
         $pend = count(Recoleccion::candidatas($id)) - (int) DB::val('SELECT COUNT(DISTINCT vm_id) FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$id]);
-        if ($pend > 0) return $p(6, "$pend VMs Linux aún sin inventario", 'Revisa por qué no entró (sin red o credencial rechazada) y reintenta.', '/sin-acceso', 'Ver sin acceso');
+        if ($pend > 0) return $p(6, "$pend VMs (Linux o Windows) aún sin inventario", 'Revisa por qué no entró (sin red o credencial rechazada) y reintenta.', '/sin-acceso', 'Ver sin acceso');
         return null;
     }
 }

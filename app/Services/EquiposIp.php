@@ -65,8 +65,11 @@ class EquiposIp
      * Da de alta los que no estén ya. No agrega una IP que ya es de una VM de VMware (esa se recolecta por el barrido).
      * @return array{agregados: array, omitidos: array<int,string>}
      */
-    public static function agregar(int $cuenta, array $lista, ?int $cred, ?string $notaGeneral, string $origen, ?string $sitioGeneral = null): array
+    public static function agregar(int $cuenta, array $lista, ?int $cred, ?string $notaGeneral, string $origen, ?string $sitioGeneral = null, string $sistema = 'linux'): array
     {
+        // La credencial elegida manda: si es de Windows, el equipo es Windows
+        if ($cred) $sistema = Recoleccion::sistema(DB::val('SELECT sistema FROM credenciales WHERE id = ?', [$cred]));
+        $sistema = Recoleccion::sistema($sistema);
         $u = Auth::usuario()['usuario'] ?? null;
         $agregados = []; $omitidos = []; $vistos = [];
         foreach ($lista as $q) {
@@ -85,7 +88,7 @@ class EquiposIp
             $id = DB::insert('equipos_ip', ['cuenta_id' => $cuenta, 'ip' => $ip, 'nombre' => $q['nombre'] ? mb_substr($q['nombre'], 0, 80) : null,
                 'entorno' => $q['entorno'] ? mb_substr($q['entorno'], 0, 40) : null,
                 'sitio' => ($s = $q['sitio'] ?? null ?: $sitioGeneral) ? mb_substr($s, 0, 40) : null, 'nota' => $nota ? mb_substr($nota, 0, 300) : null,
-                'credencial_id' => $cred, 'origen' => $origen, 'creado_por' => $u]);
+                'credencial_id' => $cred, 'sistema' => $sistema, 'origen' => $origen, 'creado_por' => $u]);
             $agregados[] = ['id' => $id] + $q;
         }
         if ($agregados) Auth::evento('equipos_ip_alta', count($agregados) . " por $origen: " . implode(', ', array_slice(array_map(fn($a) => $a['nombre'] ?: $a['ip'], $agregados), 0, 20)));

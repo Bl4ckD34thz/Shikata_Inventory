@@ -45,7 +45,13 @@ $selBastion = function () use ($bastiones, $r) {
     <?php endif ?></div>
   <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="activo" id="ac" <?= ($r['activo'] ?? 1) ? 'checked' : '' ?>><label class="form-check-label" for="ac">Activo (se incluye en los barridos)</label></div>
 
-<?php elseif ($tipo === 'credencial'): $auth = $r['auth'] ?? 'password'; ?>
+<?php elseif ($tipo === 'credencial'): $auth = $r['auth'] ?? 'password'; $sis = $r['sistema'] ?? (($_GET['sistema'] ?? '') === 'windows' ? 'windows' : 'linux'); ?>
+  <div class="mb-3"><label class="form-label d-block">Sistema</label>
+    <div class="btn-group" role="group">
+      <input type="radio" class="btn-check" name="sistema" id="sL" value="linux" <?= $sis !== 'windows' ? 'checked' : '' ?>><label class="btn btn-outline-primary" for="sL"><i class="bi bi-tux me-1"></i>Linux</label>
+      <input type="radio" class="btn-check" name="sistema" id="sW" value="windows" <?= $sis === 'windows' ? 'checked' : '' ?>><label class="btn btn-outline-primary" for="sW"><i class="bi bi-windows me-1"></i>Windows</label>
+    </div>
+    <div class="form-text"><span>Una credencial solo se prueba en equipos de su sistema: así una cuenta de dominio no se bloquea probándose en Linux (ni al revés). Windows entra por OpenSSH (puerto 22) o, si está cerrado, por WinRM (5985; con bastión, por un túnel a través de él), sin sudo; el usuario puede ser local o de dominio:</span> <code>usuario</code> · <code>DOMINIO\usuario</code> · <code>usuario@dominio</code></div></div>
   <div class="row g-3"><div class="col-md-8 mb-3"><label class="form-label">Usuario SSH</label><input class="form-control" name="usuario" value="<?= $v('usuario') ?>" required autocomplete="off"></div>
     <div class="col-md-4 mb-3"><label class="form-label">Prioridad</label><input class="form-control" type="number" name="prioridad" value="<?= $v('prioridad', 10) ?>"><div class="form-text">Menor = se prueba primero</div></div></div>
   <div class="mb-3"><label class="form-label d-block">Autenticación</label>
@@ -59,7 +65,7 @@ $selBastion = function () use ($bastiones, $r) {
     <input type="file" class="form-control mb-3" name="llave_archivo">
     <?= $secreto('passphrase', 'Passphrase de la llave', 'Solo si la llave está protegida.') ?>
   </div>
-  <div class="row g-3"><div class="col-md-5 mb-3"><label class="form-label">Escalar privilegio</label><select class="form-select" name="become">
+  <div class="row g-3" data-sistema="linux"><div class="col-md-5 mb-3"><label class="form-label">Escalar privilegio</label><select class="form-select" name="become">
       <?php foreach (['sudo' => 'sudo', 'su' => 'su', 'ninguno' => 'Ninguno'] as $k => $t): ?><option value="<?= $k ?>" <?= ($r['become'] ?? 'sudo') === $k ? 'selected' : '' ?>><?= $t ?></option><?php endforeach ?></select>
       <div class="form-text">Solo para leer el UUID y el último parche. Si falla, el UUID se toma de VMware.</div></div>
     <div class="col-md-7"><?= $secreto('become_pass', 'Contraseña de sudo/su', 'Vacío = la misma contraseña SSH (o sudo sin contraseña).') ?></div></div>
@@ -94,5 +100,7 @@ function sync(nombre, attr) {
 }
 ['auth', 'modo'].forEach(n => document.querySelectorAll('input[name="' + n + '"]').forEach(i => i.addEventListener('change', () => sync(n, 'data-' + n))));
 sync('auth', 'data-auth'); sync('modo', 'data-modo');
+// Windows: sin sudo (se oculta «Escalar privilegio»)
+document.querySelectorAll('input[name="sistema"]').forEach(i => i.addEventListener('change', () => sync('sistema', 'data-sistema'))); sync('sistema', 'data-sistema');
 </script>
 <?php $scripts = ob_get_clean() ?>

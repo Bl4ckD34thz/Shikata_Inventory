@@ -35,6 +35,41 @@ class Conexion
         return $o;
     }
 
+    /** Túneles SOCKS abiertos por esta conexión (proceso ssh): se cierran al destruirse */
+    private array $tuneles = [];
+
+    /**
+     * Túnel SOCKS (ssh -N -D) por un bastión, para protocolos que no son SSH (WinRM de Windows). Devuelve el puerto local.
+     * Respeta la configuración SSH del usuario de Shikata (~/.ssh/config): si ese usuario sale por otro salto, el túnel también.
+     * No reutiliza conexiones maestras (ControlMaster=no): al cerrar el proceso se cierra el túnel. Tunnel=no: hay ssh_config
+     * del sistema con «Tunnel yes» (pide un dispositivo tun, que no se puede sin root).
+     */
+    public function socks(array $b): int
+    {
+        if ($b['modo'] === 'manual' && ($b['auth'] !== 'llave' || !empty($b['passphrase'])))
+            throw new \RuntimeException('WinRM por bastión: el bastión debe ser un alias o entrar con llave sin passphrase.');
+        $s = @stream_socket_server('tcp://127.0.0.1:0', $en, $es);
+        if (!$s) throw new \RuntimeException("No hay puerto local libre para el túnel ($es).");
+        $puerto = (int) substr(strrchr(stream_socket_get_name($s, false), ':'), 1); fclose($s);
+        $cmd = ['ssh', '-N', '-D', "127.0.0.1:$puerto", '-o', 'ExitOnForwardFailure=yes', '-o', 'BatchMode=yes', '-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-o', 'Tunnel=no',
+                '-o', 'ConnectTimeout=' . (int) \App\Core\Config::get('timeout_ssh', 15), '-o', 'ServerAliveInterval=15'];
+        if ($b['modo'] === 'alias') $cmd[] = $b['alias'];
+        else array_push($cmd, '-i', $b['llave_path'], '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=accept-new',
+            '-o', 'UserKnownHostsFile=' . BASE_PATH . '/storage/known_hosts', '-p', (string) $b['puerto'], $b['usuario'] . '@' . $b['host']);
+        $p = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'a'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($p)) throw new \RuntimeException('No se pudo abrir el túnel al bastión.');
+        stream_set_blocking($pipes[2], false);
+        for ($t = 0; $t < 100; $t++) {   // hasta ~25 s: que el puerto escuche o que ssh termine con error
+            if ($c = @fsockopen('127.0.0.1', $puerto, $en, $es, 0.2)) { fclose($c); $this->tuneles[] = [$p, $pipes[2]]; return $puerto; }
+            if (!proc_get_status($p)['running']) break;
+            usleep(250000);
+        }
+        $err = (string) stream_get_contents($pipes[2]); fclose($pipes[2]); proc_terminate($p); proc_close($p);
+        // Sin el aviso legal (banner) del bastión: solo las líneas del error, y las últimas, que son las que dicen por qué
+        $err = trim(implode(' ', array_filter(array_map('trim', explode("\n", $err)), fn($l) => $l !== '' && !preg_match('/^[║╔╚═╗╝|*#-]/u', $l))));
+        throw new \RuntimeException('No se pudo abrir el túnel al bastión: ' . (mb_substr(preg_replace('/\s+/', ' ', $err), -240) ?: 'no contestó a tiempo'));
+    }
+
     public function vcenter(array $v, bool $soloProbar = false): array
     {
         return ['host' => $v['host'], 'puerto' => (int) $v['puerto'], 'usuario' => $v['usuario'], 'password' => Secreto::descifrar($v['secreto']),
@@ -61,7 +96,7 @@ class Conexion
     }
     /** Variables que pueden traer texto elegido por un usuario: se pasan a Ansible sin evaluar */
     private const INSEGURAS = ['ansible_password', 'ansible_become_password', 'ansible_ssh_pass', 'ansible_become_pass', 'ansible_user',
-        'ansible_become_user', 'ansible_ssh_private_key_passphrase', 'ansible_ssh_private_key_file'];
+        'ansible_become_user', 'ansible_ssh_private_key_passphrase', 'ansible_ssh_private_key_file', 'atalaya_ps', 'ansible_winrm_proxy'];
 
     public static function python(): string
     {
@@ -71,6 +106,7 @@ class Conexion
 
     public function __destruct()
     {
+        foreach ($this->tuneles as [$p, $e]) { if (is_resource($e)) fclose($e); if (is_resource($p)) { proc_terminate($p); proc_close($p); } }
         foreach ($this->temporales as $f) if (is_file($f)) { @file_put_contents($f, str_repeat("\0", (int) filesize($f))); @unlink($f); }
     }
 }

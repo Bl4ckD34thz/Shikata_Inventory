@@ -13,8 +13,10 @@ use App\Core\Database as DB;
 class Reportes
 {
     public const TIPOS = [
-        'vmware-ssh'    => ['VMware', 'Servidores VMware conectados por SSH', 'Solo VMs en las que ya entró un usuario SSH: datos reales del sistema operativo.'],
-        'vmware-global' => ['VMware', 'Inventario global VMware', 'Todas las VMs vigentes de los vCenter, con su estado de inventario y el motivo.'],
+        'vmware-ssh'    => ['VMware', 'Servidores Linux VMware conectados por SSH', 'Solo VMs Linux en las que ya entró un usuario SSH: datos reales del sistema operativo.'],
+        'vmware-global' => ['VMware', 'Inventario global VMware', 'Todas las VMs vigentes de los vCenter (Linux, Windows y otras), con su estado de inventario y el motivo.'],
+        'windows-ssh'    => ['Windows', 'Servidores Windows conectados', 'Solo los Windows en los que ya entró una credencial de Windows (OpenSSH): datos reales del sistema operativo.'],
+        'windows-global' => ['Windows', 'Inventario global Windows', 'Todas las VMs Windows vigentes de los vCenter, con su versión, si tiene soporte de Microsoft y su estado de inventario.'],
         'gcp-ssh'       => ['GCP', 'Linux GCP conectadas por SSH', 'Solo VMs de GCP en las que ya entró un usuario SSH por IAP: datos reales del sistema operativo.'],
         'gcp-global'    => ['GCP', 'Inventario global GCP', 'Todas las VMs vigentes de GCP (sin nodos GKE), con su estado de inventario y el motivo.'],
     ];
@@ -43,6 +45,8 @@ class Reportes
             'vmware-global' => self::vmwareGlobal($x, $cuenta, $base),
             'gcp-ssh' => self::gcpSsh($x, $cuenta, $base),
             'gcp-global' => self::gcpGlobal($x, $cuenta, $base),
+            'windows-ssh' => self::windowsSsh($x, $cuenta, $base),
+            'windows-global' => self::windowsGlobal($x, $cuenta, $base),
         };
     }
 
@@ -77,7 +81,7 @@ class Reportes
     {
         $rows = DB::all("SELECT s.*, v.nombre vm, v.power, v.datacenter, v.cluster, v.host_esx, v.os_vmware, v.bios_uuid, c.nombre vcenter, cr.nombre cred
             FROM servidores s JOIN vm_vmware v ON v.id = s.vm_id JOIN vcenters c ON c.id = v.vcenter_id LEFT JOIN credenciales cr ON cr.id = s.credencial_id
-            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND v.desaparecida_en IS NULL ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
+            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND v.desaparecida_en IS NULL AND COALESCE(s.so, '') NOT LIKE '%windows%' ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
         $filas = [];
         foreach ($rows as $s) {
             $s['sitio_ef'] = Plataforma::sitio($s['datacenter'], $s['sitio'], 'VMware');
@@ -97,24 +101,94 @@ class Reportes
         $int = self::ultimosIntentos($cuenta); $filas = [];
         foreach ($vms as $v) {
             $s = $srv[$v['id']] ?? null; $i = $int[$v['id']] ?? null; $det = ''; $fi = null;
-            $linux = preg_match(Recoleccion::LINUX, $v['os_vmware'] . ' ' . $v['os_config']);
+            $sisVm = Recoleccion::sistemaVm($v);
             if ($v['es_template']) $est = 'Template de VMware';
             elseif ($v['marca']) { $est = (Marcas::CLASES[$v['marca']][0] ?? $v['marca']) . ' (clasificada)'; $det = trim(($v['marca_tipo'] ?? '') . ($v['marca_nota'] ? ' · ' . $v['marca_nota'] : '')); $fi = $v['marca_en']; }
             elseif ($s && $s['ultima_recoleccion']) { $est = 'Conectada por SSH'; $fi = $s['ultima_recoleccion']; }
             elseif ($v['power'] !== 'poweredOn') $est = 'Apagada';
-            elseif (!$linux) $est = 'No Linux (fuera de alcance)';
+            elseif (!$sisVm) $est = 'Otro SO (fuera de alcance)';
             elseif (!json_decode((string) $v['ips'], true)) $est = 'Sin IP en VMware Tools';
             elseif ($i) { $est = ['auth' => 'Credencial rechazada', 'red' => 'Sin conexión de red'][$i['resultado']] ?? 'Error al recolectar'; $det = ($i['cred'] ? "«{$i['cred']}»: " : '') . $i['detalle']; $fi = $i['fecha']; }
             else $est = 'Sin intentar';
-            $filas[] = [$v['nombre'], $est, mb_substr((string) $det, 0, 500), self::f($fi), $v['power'] === 'poweredOn' ? 'Encendida' : 'Apagada', $v['vcenter'], $v['datacenter'], $v['cluster'], $v['host_esx'],
+            $filas[] = [$v['nombre'], $est, $sisVm ? Recoleccion::SISTEMAS[$sisVm] : 'Otro', mb_substr((string) $det, 0, 500), self::f($fi), $v['power'] === 'poweredOn' ? 'Encendida' : 'Apagada', $v['vcenter'], $v['datacenter'], $v['cluster'], $v['host_esx'],
                 $v['dns_name'], $v['ip_primaria'], self::ips($v['ips']), $v['os_vmware'], $v['cpu'], self::gb($v['ram_mb']), $v['bios_uuid'],
                 $s['hostname'] ?? null, $s['so'] ?? null, $s['kernel'] ?? null, self::f($s['ultimo_parche'] ?? null), $s['entorno'] ?? null, $s['aplicativo'] ?? null];
         }
-        $enc = ['VM', 'Estado de inventario', 'Detalle', 'Fecha', 'Power', 'vCenter', 'Datacenter', 'Cluster', 'Host ESXi', 'DNS Name', 'IP primaria', 'IPs (VMware)', 'SO según VMware', 'vCPU', 'Memoria RAM (GB)', 'BIOS UUID',
+        $enc = ['VM', 'Estado de inventario', 'Sistema', 'Detalle', 'Fecha', 'Power', 'vCenter', 'Datacenter', 'Cluster', 'Host ESXi', 'DNS Name', 'IP primaria', 'IPs (VMware)', 'SO según VMware', 'vCPU', 'Memoria RAM (GB)', 'BIOS UUID',
             'Servidor (SO)', 'Sistema operativo (SO)', 'Kernel', 'Último parche', 'Entorno', 'Aplicativo'];
         $x->resumen('Resumen', [...$base, ['VMs vigentes', count($filas)], ['Conectadas por SSH', count(array_filter($filas, fn($f) => $f[1] === 'Conectada por SSH'))]],
             ['Estado de inventario', 'VMs'], self::conteo($filas, 1));
+        $x->hoja('Por sistema', ['Sistema', 'VMs'], self::conteo($filas, 2), ['VMs' => 'num']);
         return $x->hoja('VMs', $enc, $filas, self::TIPOS_SSH);
+    }
+
+    // ---------------------------------------------------------------- Windows
+
+    /** Versión de Windows desde el texto de VMware o del SO, y si ya no tiene soporte de Microsoft */
+    public static function versionWindows(string $t): array
+    {
+        $k = preg_match('/20(0[38]|1[269]|2[25])( R2)?/', $t, $m) ? 'Windows Server ' . $m[0] : (preg_match('/Windows (1[01]|[78])\b/', $t, $m) ? 'Windows ' . $m[1] : 'Otra versión');
+        return [$k, (bool) preg_match('/200[38]|2012|Windows [78]$/', $k)];
+    }
+
+    private const WIN_ENC = ['Servidor', 'Dominio', 'FQDN', 'Sitio', 'Entorno', 'Aplicativo', 'Responsable', 'Sistema operativo', 'Versión', 'Compilación', '¿Con soporte de Microsoft?', 'Arquitectura', 'vCPU',
+        'Memoria RAM (GB)', 'Archivo de paginación (GB)', 'IP de acceso', 'IPs del SO', 'Último reinicio', 'Días sin reiniciar', 'Último hotfix', 'Días sin hotfix', 'Zona horaria', 'Fabricante', 'Modelo', 'Serie', 'UUID'];
+    private const TIPOS_WIN = ['vCPU' => 'num', 'Memoria RAM (GB)' => 'num1', 'Archivo de paginación (GB)' => 'num1', 'IP de acceso' => 'texto', 'IPs del SO' => 'texto', 'UUID' => 'texto', 'Compilación' => 'texto',
+        'Serie' => 'texto', 'BIOS UUID' => 'texto', 'IP primaria' => 'texto', 'IPs (VMware)' => 'texto', 'Días sin reiniciar' => 'num', 'Días sin hotfix' => 'num', 'Servidor' => 'texto'];
+
+    private static function dias($f): ?int { return $f ? (int) floor((time() - strtotime((string) $f)) / 86400) : null; }
+
+    private static function windowsSsh(Xlsx $x, int $cuenta, array $base): Xlsx
+    {
+        $rows = DB::all("SELECT s.*, v.nombre vm, v.power, v.datacenter, v.cluster, v.host_esx, v.os_vmware, v.bios_uuid, c.nombre vcenter, cr.nombre cred
+            FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id LEFT JOIN vcenters c ON c.id = v.vcenter_id LEFT JOIN credenciales cr ON cr.id = s.credencial_id
+            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND s.so LIKE '%windows%' AND (v.id IS NULL OR v.desaparecida_en IS NULL) ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
+        $filas = [];
+        foreach ($rows as $s) {
+            $sitio = Plataforma::sitio($s['datacenter'], $s['sitio'], $s['vm_id'] ? 'VMware' : 'Físico');
+            [$ver, $viejo] = self::versionWindows((string) $s['so']);
+            $dom = str_contains((string) $s['fqdn'], '.') ? substr((string) $s['fqdn'], strpos((string) $s['fqdn'], '.') + 1) : null;
+            $filas[] = [$s['hostname'], $dom, $s['fqdn'], $sitio, $s['entorno'], $s['aplicativo'], $s['responsable'], $s['so'], $s['so_version'], $s['kernel'], $viejo ? 'No' : 'Sí', $s['arquitectura'], $s['cpu'],
+                self::gb($s['ram_mb']), self::gb($s['swap_mb']), $s['ip_acceso'], self::ips($s['ips']), self::f($s['ultimo_reinicio']), self::dias($s['ultimo_reinicio']), self::f($s['ultimo_parche']), self::dias($s['ultimo_parche']),
+                $s['zona_horaria'], $s['fabricante'], $s['modelo'], $s['serie'], $s['uuid'],
+                $s['vm'], $s['power'] ? ($s['power'] === 'poweredOn' ? 'Encendida' : 'Apagada') : null, $s['vcenter'], $s['datacenter'], $s['cluster'], $s['host_esx'], $s['os_vmware'], $s['bios_uuid'], $s['cred'], self::f($s['ultima_recoleccion'])];
+        }
+        $enc = [...self::WIN_ENC, 'VM (VMware)', 'Power', 'vCenter', 'Datacenter', 'Cluster', 'Host ESXi', 'SO según VMware', 'BIOS UUID', 'Credencial que entró', 'Última recolección'];
+        $tramo = fn($d) => $d === null ? 'Sin dato' : ($d <= 30 ? '≤ 30 días' : ($d <= 90 ? '31–90 días' : ($d <= 180 ? '91–180 días' : 'Más de 180 días')));
+        $x->resumen('Resumen', [...$base, ['Servidores Windows', count($filas)], ['Sin soporte de Microsoft', count(array_filter($filas, fn($f) => $f[10] === 'No'))]], ['Sitio', 'Servidores'], self::conteo($filas, 3));
+        $x->hoja('Por versión', ['Sistema operativo', 'Servidores'], self::conteo($filas, 7), ['Servidores' => 'num']);
+        $x->hoja('Antigüedad del hotfix', ['Días desde el último hotfix', 'Servidores'], self::conteo(array_map(fn($f) => [$tramo($f[20])], $filas), 0), ['Servidores' => 'num']);
+        return $x->hoja('Servidores Windows', $enc, $filas, self::TIPOS_WIN);
+    }
+
+    private static function windowsGlobal(Xlsx $x, int $cuenta, array $base): Xlsx
+    {
+        $vms = array_filter(DB::all("SELECT v.*, c.nombre vcenter FROM vm_vmware v JOIN vcenters c ON c.id = v.vcenter_id WHERE v.cuenta_id = ? AND v.desaparecida_en IS NULL ORDER BY v.nombre COLLATE NOCASE", [$cuenta]),
+            fn($v) => Recoleccion::sistemaVm($v) === 'windows');
+        $srv = []; foreach (DB::all('SELECT * FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$cuenta]) as $s) $srv[$s['vm_id']] = $s;
+        $int = self::ultimosIntentos($cuenta); $filas = [];
+        $comp = Recoleccion::ipsCompartidas($cuenta);
+        foreach ($vms as $v) {
+            $s = $srv[$v['id']] ?? null; $i = $int[$v['id']] ?? null; $det = ''; $fi = null;
+            if ($v['es_template']) $est = 'Template de VMware';
+            elseif ($v['marca']) { $est = (Marcas::CLASES[$v['marca']][0] ?? $v['marca']) . ' (clasificada)'; $det = trim(($v['marca_tipo'] ?? '') . ($v['marca_nota'] ? ' · ' . $v['marca_nota'] : '')); $fi = $v['marca_en']; }
+            elseif ($s && $s['ultima_recoleccion']) { $est = 'Conectada (OpenSSH)'; $fi = $s['ultima_recoleccion']; }
+            elseif ($v['power'] !== 'poweredOn') $est = 'Apagada';
+            elseif (!Recoleccion::ipsPropias($v['ips'], $comp)) $est = 'Sin IP propia en VMware Tools';
+            elseif ($i) { $est = ['auth' => 'Credencial rechazada', 'red' => 'Sin conexión (puerto 22)'][$i['resultado']] ?? 'Error al recolectar'; $det = ($i['cred'] ? "«{$i['cred']}»: " : '') . $i['detalle']; $fi = $i['fecha']; }
+            else $est = 'Sin intentar';
+            [$ver, $viejo] = self::versionWindows((string) ($s['so'] ?? '') ?: (string) ($v['os_vmware'] ?: $v['os_config']));
+            $filas[] = [$v['nombre'], $est, mb_substr((string) $det, 0, 500), self::f($fi), $ver, $viejo ? 'No' : 'Sí', $v['power'] === 'poweredOn' ? 'Encendida' : 'Apagada', $v['vcenter'], $v['datacenter'], $v['cluster'],
+                $v['host_esx'], $v['dns_name'], $v['ip_primaria'], self::ips($v['ips']), $v['os_vmware'], $v['cpu'], self::gb($v['ram_mb']), $v['tools'], $v['bios_uuid'],
+                $s['hostname'] ?? null, $s['so'] ?? null, $s['kernel'] ?? null, self::f($s['ultimo_parche'] ?? null), self::f($s['ultimo_reinicio'] ?? null), $s['entorno'] ?? null, $s['aplicativo'] ?? null];
+        }
+        $enc = ['VM', 'Estado de inventario', 'Detalle', 'Fecha', 'Versión de Windows', '¿Con soporte de Microsoft?', 'Power', 'vCenter', 'Datacenter', 'Cluster', 'Host ESXi', 'DNS Name', 'IP primaria', 'IPs (VMware)',
+            'SO según VMware', 'vCPU', 'Memoria RAM (GB)', 'VMware Tools', 'BIOS UUID', 'Servidor (SO)', 'Sistema operativo (SO)', 'Compilación', 'Último hotfix', 'Último reinicio', 'Entorno', 'Aplicativo'];
+        $x->resumen('Resumen', [...$base, ['VMs Windows vigentes', count($filas)], ['Conectadas', count(array_filter($filas, fn($f) => $f[1] === 'Conectada (OpenSSH)'))],
+            ['Sin soporte de Microsoft', count(array_filter($filas, fn($f) => $f[5] === 'No'))]], ['Estado de inventario', 'VMs'], self::conteo($filas, 1));
+        $x->hoja('Por versión', ['Versión de Windows', 'VMs'], self::conteo($filas, 4), ['VMs' => 'num']);
+        $x->hoja('Por datacenter', ['Datacenter', 'VMs'], self::conteo($filas, 8), ['VMs' => 'num']);
+        return $x->hoja('VMs Windows', $enc, $filas, self::TIPOS_WIN + ['Compilación' => 'texto']);
     }
 
     // ---------------------------------------------------------------- GCP

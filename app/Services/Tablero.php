@@ -25,6 +25,7 @@ class Tablero
             'acc' => self::accesos($cuenta),
             'parches' => self::antiguedad($cuenta, 'ultimo_parche'),
             'reinicios' => self::antiguedad($cuenta, 'ultimo_reinicio'),
+            'win' => self::windows($cuenta),
             'ambientes' => self::ambientes($cuenta),
             'dsc' => self::descubrimiento($cuenta),
             'salud' => self::salud($cuenta),
@@ -159,15 +160,47 @@ class Tablero
         return ['sims' => (int) $a['sims'], 'apl' => (int) $a['apl'], 'srv' => (int) $a['srv'], 'reglas' => $reglas];
     }
     /** Servidores activos por días desde una fecha (último parche o último reinicio): ≤30 / 31–90 / 91–180 / >180 / sin dato */
-    private static function antiguedad(int $c, string $col): array
+    private static function antiguedad(int $c, string $col, string $sistema = 'linux'): array
     {
         $col = in_array($col, ['ultimo_parche', 'ultimo_reinicio'], true) ? $col : 'ultimo_parche';
         $r = ['d30' => 0, 'd90' => 0, 'd180' => 0, 'viejo' => 0, 'sin' => 0, 'total' => 0];
-        foreach (DB::all("SELECT CAST(julianday('now','localtime') - julianday($col) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$c]) as $x) {
+        // Linux y Windows por separado: «último parche» no significa lo mismo (paquete RPM/DEB vs. hotfix de Windows)
+        $w = $sistema === 'windows' ? "AND so LIKE '%windows%'" : "AND COALESCE(so, '') NOT LIKE '%windows%'";
+        foreach (DB::all("SELECT CAST(julianday('now','localtime') - julianday($col) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo' $w", [$c]) as $x) {
             $d = $x['d']; $r['total']++;
             $r[$d === null || $d < 0 ? 'sin' : ($d <= 30 ? 'd30' : ($d <= 90 ? 'd90' : ($d <= 180 ? 'd180' : 'viejo')))]++;
         }
         return $r;
+    }
+
+    /**
+     * Windows: cobertura (VMs Windows encendidas de VMware vs. en inventario vs. sin acceso), versiones según VMware
+     * (todas, aunque no se hayan recolectado), por datacenter y antigüedad de hotfix y de reinicio de las recolectadas.
+     */
+    private static function windows(int $c): array
+    {
+        $cand = array_values(array_filter(Recoleccion::candidatas($c), fn($v) => Recoleccion::sistemaVm($v) === 'windows'));
+        $con = array_flip(array_column(DB::all('SELECT vm_id FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$c]), 'vm_id'));
+        $ver = []; $dc = [];
+        foreach ($cand as $v) {
+            $t = (string) $v['os_vmware'] ?: (string) $v['os_config'];
+            $k = preg_match('/20(0[38]|1[269]|2[25])( R2)?/', $t, $m) ? 'Windows Server ' . $m[0] : (preg_match('/Windows (1[01]|[78])/', $t, $m) ? 'Windows ' . $m[1] . ' (escritorio)' : 'Otra versión');
+            $ver[$k] = ($ver[$k] ?? 0) + 1;
+            $d = $v['datacenter'] ?: 'Sin datacenter'; $dc[$d] ??= ['inv' => 0, 'sin' => 0];
+            $dc[$d][isset($con[$v['id']]) ? 'inv' : 'sin']++;
+        }
+        // Ordena las versiones de la más nueva a la más vieja; las que ya no tienen soporte de Microsoft se marcan
+        uksort($ver, fn($a, $b) => strnatcmp($b, $a));
+        $sinSoporte = fn($k) => (bool) preg_match('/200[38]|2012|Windows [78] /', $k);
+        ksort($dc);
+        $inv = (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND so LIKE '%windows%'", [$c]);
+        $pend = count(array_filter($cand, fn($v) => !isset($con[$v['id']])));
+        return ['candidatas' => count($cand), 'inventario' => $inv, 'pendientes' => $pend,
+            'creds' => (int) DB::val("SELECT COUNT(*) FROM credenciales WHERE cuenta_id = ? AND activo = 1 AND sistema = 'windows'", [$c]),
+            'versiones' => array_map(fn($k, $n) => ['label' => $k, 'value' => $n, 'viejo' => $sinSoporte($k)], array_keys($ver), $ver),
+            'sinSoporte' => array_sum(array_map(fn($k, $n) => $sinSoporte($k) ? $n : 0, array_keys($ver), $ver)),
+            'dc' => ['x' => array_keys($dc), 'inv' => array_column($dc, 'inv'), 'sin' => array_column($dc, 'sin')],
+            'parches' => self::antiguedad($c, 'ultimo_parche', 'windows'), 'reinicios' => self::antiguedad($c, 'ultimo_reinicio', 'windows')];
     }
 
     /** Servidores activos por ambiente (Producción, Desarrollo…; los nombres los define cada cuenta) */

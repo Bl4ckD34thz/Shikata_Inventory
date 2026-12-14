@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS credenciales (
     auth TEXT NOT NULL CHECK (auth IN ('password','llave')),
     secreto TEXT, llave TEXT, passphrase TEXT,
     become TEXT DEFAULT 'sudo' CHECK (become IN ('sudo','su','ninguno')),
+    sistema TEXT DEFAULT 'linux',     -- linux | windows: una credencial solo se prueba en equipos de su sistema
     become_pass TEXT,
     bastion_id INTEGER REFERENCES bastiones(id) ON DELETE SET NULL,
     prioridad INTEGER DEFAULT 10,
@@ -230,6 +231,7 @@ CREATE TABLE IF NOT EXISTS equipos_ip (
     entorno TEXT,                     -- se copia al servidor la primera vez (si no tiene)
     sitio TEXT,                       -- ídem (p. ej. DC-Principal, GCP…); en VMs manda el datacenter
     nota TEXT,
+    sistema TEXT DEFAULT 'linux',     -- linux | windows: qué credenciales se le prueban
     credencial_id INTEGER REFERENCES credenciales(id) ON DELETE SET NULL,   -- NULL = probar todas por prioridad
     servidor_id INTEGER REFERENCES servidores(id) ON DELETE SET NULL,
     ultimo_resultado TEXT, ultimo_detalle TEXT, ultimo_intento TEXT,

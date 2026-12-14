@@ -4,7 +4,7 @@ $res = ['ok' => ['Recolectado', 'success'], 'red' => ['Sin red / puerto 22', 'se
 $credSelect = function (string $nombre, bool $todas = true) use ($creds) {
     $h = '<select name="' . $nombre . '" class="form-select form-select-sm">';
     if ($todas) $h .= '<option value="">Probar todas por prioridad</option>';
-    foreach ($creds as $c) $h .= '<option value="' . (int) $c['id'] . '"' . ($c['activo'] ? '' : ' disabled') . '>' . e($c['nombre']) . ' (' . e($c['usuario']) . ')' . ($c['activo'] ? '' : ' · inactiva') . '</option>';
+    foreach ($creds as $c) $h .= '<option value="' . (int) $c['id'] . '"' . ($c['activo'] ? '' : ' disabled') . '>' . e($c['nombre']) . ' (' . e($c['usuario']) . ')' . (($c['sistema'] ?? 'linux') === 'windows' ? ' · Windows' : '') . ($c['activo'] ? '' : ' · inactiva') . '</option>';
     return $h . '</select>';
 };
 $nOk = count(array_filter($equipos, fn($q) => $q['ultimo_resultado'] === 'ok'));
@@ -34,11 +34,12 @@ $nFalla = count(array_filter($equipos, fn($q) => $q['ultimo_resultado'] && $q['u
       <div class="card-header"><i class="bi bi-clipboard-plus me-2"></i>Pegar IPs</div>
       <div class="card-body p-3">
         <textarea name="lineas" rows="6" class="form-control form-control-sm font-monospace mb-2" required placeholder="192.0.2.10 web01&#10;192.0.2.11 db01&#10;198.51.100.20"></textarea>
-        <div class="form-text mt-0 mb-2">Una por línea: <code>IP</code>, <code>IP nombre</code> o <code>nombre IP</code>. El nombre es opcional; el hostname real lo dice el servidor al escanearlo.</div>
+        <div class="form-text mt-0 mb-2">Una por línea: <code>IP</code>, <code>IP nombre</code> o <code>nombre IP</code>. El nombre es opcional; el hostname real lo dice el servidor al escanearlo. Si elige una credencial, el sistema lo pone ella.</div>
         <div class="row g-2">
+          <div class="col-sm-3"><label class="form-label small fw-semibold mb-1">Sistema</label><select name="sistema" class="form-select form-select-sm"><option value="linux">Linux</option><option value="windows">Windows</option></select></div>
           <div class="col-sm-5"><label class="form-label small fw-semibold mb-1">Escanear con</label><?= $credSelect('credencial_id') ?></div>
-          <div class="col-sm-3"><label class="form-label small fw-semibold mb-1">Sitio</label><input name="sitio" list="sitiosEq" maxlength="40" class="form-control form-control-sm" placeholder="DC-Principal…"></div>
-          <div class="col-sm-4"><label class="form-label small fw-semibold mb-1">Nota <span class="fw-normal text-body-secondary">(opcional)</span></label><input name="nota" maxlength="200" class="form-control form-control-sm" placeholder="Físicos HANA Qro, ticket…"></div>
+          <div class="col-sm-4"><label class="form-label small fw-semibold mb-1">Sitio</label><input name="sitio" list="sitiosEq" maxlength="40" class="form-control form-control-sm" placeholder="DC-Principal…"></div>
+          <div class="col-sm-12"><label class="form-label small fw-semibold mb-1">Nota <span class="fw-normal text-body-secondary">(opcional)</span></label><input name="nota" maxlength="200" class="form-control form-control-sm" placeholder="Físicos HANA Qro, ticket…"></div>
         </div>
       </div>
       <div class="text-end px-3 pb-3"><button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Agregar</button></div>
@@ -56,7 +57,8 @@ $nFalla = count(array_filter($equipos, fn($q) => $q['ultimo_resultado'] && $q['u
   sitio: DC-Principal
 srv-db01 ansible_host=10.0.20.15 entorno=Produccion</pre>
         <div class="row g-2">
-          <div class="col-sm-7"><label class="form-label small fw-semibold mb-1">Escanear con</label><?= $credSelect('credencial_id') ?></div>
+          <div class="col-sm-3"><label class="form-label small fw-semibold mb-1">Sistema</label><select name="sistema" class="form-select form-select-sm"><option value="linux">Linux</option><option value="windows">Windows</option></select></div>
+          <div class="col-sm-9"><label class="form-label small fw-semibold mb-1">Escanear con</label><?= $credSelect('credencial_id') ?></div>
           <div class="col-sm-5"><label class="form-label small fw-semibold mb-1">Sitio <span class="fw-normal text-body-secondary">(si el host no trae <code>sitio</code>)</span></label><input name="sitio" list="sitiosEq" maxlength="40" class="form-control form-control-sm" placeholder="DC-Principal…"></div>
         </div>
       </div>
@@ -89,7 +91,7 @@ srv-db01 ansible_host=10.0.20.15 entorno=Produccion</pre>
         <td><?php if ($q['servidor_id']): ?><a href="/servidores/ver?id=<?= (int) $q['servidor_id'] ?>" class="fw-bold"><?= e($q['hostname'] ?: $q['nombre'] ?: $q['ip']) ?></a>
             <?= $q['nombre'] && $q['hostname'] && strcasecmp(explode('.', $q['hostname'])[0], $q['nombre']) ? ' <small class="text-body-secondary" title="Nombre con el que se dio de alta">(' . e($q['nombre']) . ')</small>' : '' ?>
           <?php else: ?><b><?= e($q['nombre'] ?: '—') ?></b><?php endif ?></td>
-        <td><code><?= e($q['ip']) ?></code></td>
+        <td><code><?= e($q['ip']) ?></code><?php if (($q['sistema'] ?? 'linux') === 'windows'): ?> <span class="badge text-bg-info-subtle text-info-emphasis border border-info-subtle" title="Windows: se le prueban solo credenciales de Windows"><i class="bi bi-windows"></i></span><?php endif ?></td>
         <td><?= $q['cred'] ? e($q['cred']) . ' <small class="text-body-secondary">(' . e($q['cred_usuario']) . ')</small>' : '<span class="text-body-secondary">Todas por prioridad</span>' ?></td>
         <td data-order="<?= e($q['ultimo_resultado'] ?? 'zz') ?>"><span class="badge text-bg-<?= $rc ?>" title="<?= e($q['ultimo_detalle']) ?>"><?= $rt ?></span>
           <?php if ($q['ultimo_intento']): ?><small class="text-body-secondary ms-1"><?= fecha($q['ultimo_intento'], true) ?></small><?php endif ?>

@@ -18,9 +18,9 @@ $pasos = [
 <div class="row g-3 mb-3">
   <?php // [título, número, ícono, liga, [parte, total, texto de la proporción]]
   foreach ([['VMs en VMware', $vms, 'boxes', '/vmware', null], ['Encendidas', $encendidas, 'power', '/vmware', [$encendidas, $vms, 'de las VMs']],
-            ['Linux candidatas', $linux, 'ubuntu', '/vmware?f=linux', [$linux, $encendidas, 'de las encendidas']],
-            ['Servidores en inventario', $servidores, 'server', '/servidores', [$servidores, $linux, 'de las Linux candidatas']],
-            ['Sin acceso / pendientes', $pendientes, 'shield-lock', '/sin-acceso', [$pendientes, $linux, 'de las Linux candidatas']]] as [$t, $n, $i, $u, $prop]):
+            ['Linux candidatas', $linux, 'tux', '/vmware?f=linux', [$linux, $encendidas, 'de las encendidas']],
+            ['Linux en inventario', $servidoresLinux, 'server', '/servidores', [$servidoresLinux, $linux, 'de las Linux candidatas']],
+            ['Linux sin acceso', $pendientes, 'shield-lock', '/sin-acceso', [$pendientes, $linux, 'de las Linux candidatas']]] as [$t, $n, $i, $u, $prop]):
     $pc = $prop && $prop[1] ? min(100, round($prop[0] / $prop[1] * 100)) : null; ?>
   <div class="col-6 col-lg">
     <a href="<?= $u ?>" class="text-decoration-none"><div class="small-box text-bg-<?= $i === 'shield-lock' && $n ? 'warning' : 'primary' ?> mb-0">
@@ -114,6 +114,21 @@ $charts['gPqc'] = ['dona', ['titulo' => 'SSH postcuántico', 'centro' => ['valor
 $vm = $g['vmware'];
 $charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x'], 'series' => [['nombre' => 'Encendidas', 'vals' => $vm['series'][0]['vals'], 'color' => 'var(--sg-1)'],
   ['nombre' => 'Apagadas', 'vals' => $vm['series'][1]['vals'], 'color' => 'var(--sg-neutro)']], 'vacio' => 'Se llena con el barrido de VMware.']];
+/* ---------- Windows: su propia sección (cobertura, versiones, datacenter, hotfix y reinicios) ---------- */
+$w = $g['win']; $wCob = $w['candidatas'] ? round($w['inventario'] / $w['candidatas'] * 100) : 0;
+$charts['gWinCob'] = ['dona', ['titulo' => 'Windows en inventario', 'centro' => ['valor' => $wCob . ' %', 'texto' => 'en inventario'], 'items' => $w['candidatas'] ? [
+  ['label' => 'En inventario', 'value' => $w['inventario'], 'color' => 'var(--sg-ok)', 'href' => '/servidores?sistema=windows'],
+  ['label' => 'Sin acceso', 'value' => $w['pendientes'], 'color' => 'var(--sg-warn)', 'href' => '/sin-acceso?sistema=windows']] : [],
+  'vacio' => 'Se llena con el barrido de VMware: aquí salen las VMs Windows encendidas.']];
+$charts['gWinVer'] = ['barrasH', ['titulo' => 'Versiones de Windows', 'serie' => 'VMs', 'items' => array_map(fn($x) => ['label' => preg_replace('/^Windows (?=Server)/', '', $x['label']), 'value' => $x['value'],
+  'color' => $x['viejo'] ? 'var(--sg-crit)' : 'var(--sg-1)', 'nota' => $x['viejo'] ? \App\Core\I18n::t('Sin soporte de Microsoft') : null], $w['versiones']),
+  'vacio' => 'Se llena con el barrido de VMware.']];
+$charts['gWinDc'] = ['columnas', ['titulo' => 'Windows por datacenter', 'x' => $w['dc']['x'], 'series' => [['nombre' => 'En inventario', 'vals' => $w['dc']['inv'], 'color' => 'var(--sg-ok)'],
+  ['nombre' => 'Sin acceso', 'vals' => $w['dc']['sin'], 'color' => 'var(--sg-warn)']], 'vacio' => 'Se llena con el barrido de VMware.']];
+$wpa = $w['parches']; $wpa90 = $wpa['total'] ? round(($wpa['d30'] + $wpa['d90']) / $wpa['total'] * 100) : 0;
+$charts['gWinPar'] = ['dona', ['titulo' => 'Días desde el último hotfix', 'centro' => ['valor' => $wpa90 . ' %', 'texto' => 'en 90 días'], 'items' => $wpa['total'] ? $tramosEdad($wpa, 'Sin dato') : [],
+  'vacio' => 'Se llena al recolectar Windows (fecha del hotfix más reciente).']];
+$charts['gWinReb'] = ['tramos', ['titulo' => 'Días desde el último reinicio', 'segs' => $w['reinicios']['total'] ? $tramosEdad($w['reinicios'], 'Sin dato') : [], 'vacio' => 'Se llena al recolectar Windows.']];
 /* ---------- Pulso de la flota: mosaicos con tendencia ---------- */
 $estPct = fn($p) => $p === null ? 'info' : ($p >= 90 ? 'ok' : ($p >= 75 ? 'warn' : 'crit'));
 $estTxt = ['ok' => 'Cumple la meta', 'warn' => 'Cerca de la meta', 'crit' => 'Lejos de la meta', 'info' => ''];
@@ -201,11 +216,29 @@ foreach ($pulso as $k => $d) {
   <div class="col-lg-5"><div class="atl-card h-100"><?= $card('gAcc', 'person-lock', 'Cuentas y sudo', ($a['vencidas'] || $a['por_vencer'] ? $a['vencidas'] . ' vencidas · ' . $a['por_vencer'] . ' por vencer' : 'último escaneo de cada servidor')) ?><div class="p-3" id="gAcc"></div></div></div>
   <div class="col-lg-7"><div class="atl-card h-100"><?= $card('gAccTop', 'person-exclamation', 'Cuentas con root en la flota', 'sin contar root · color = peor hallazgo contra su rol') ?><div class="p-3" id="gAccTop"></div></div></div>
 </div>
+<div class="d-flex align-items-center mt-4 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-windows me-1"></i>Windows</h6>
+  <small class="ms-auto text-body-secondary">Inventario de los servidores Windows: lo que dice VMware y lo que se recolectó por OpenSSH (solo lectura)</small></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gWinCob', 'windows', 'Cobertura de Windows', 'VMs Windows encendidas') ?><div class="p-3"><div id="gWinCob"></div>
+    <div class="row g-3 mt-1">
+      <?php foreach ([['windows', $w['candidatas'], 'VMs Windows encendidas', '/vmware'], ['shield-lock', $w['pendientes'], 'sin acceso', '/sin-acceso?sistema=windows'], ['key', $w['creds'], 'credenciales de Windows', '/conexiones'], ['exclamation-octagon', $w['sinSoporte'], 'sin soporte de Microsoft', '/sin-acceso?sistema=windows']] as [$i, $n, $t, $u]): ?>
+      <div class="col-6"><a href="<?= $u ?>" class="text-decoration-none text-reset"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $n ?>"><?= number_format((int) $n) ?></div><div class="t"><?= $t ?></div></div></div></a></div>
+      <?php endforeach ?></div>
+    <?php if (!$w['creds'] && $w['candidatas']): ?><p class="small text-warning-emphasis mb-0 mt-3"><i class="bi bi-key me-1"></i>No hay credencial de Windows: agrégala en <a href="/conexiones">Conexiones</a> con «Sistema: Windows».</p><?php endif ?>
+  </div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gWinVer', 'layers-half', 'Versiones de Windows', 'rojo = sin soporte') ?><div class="p-3" id="gWinVer"></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gWinDc', 'building', 'Por datacenter', 'VMs Windows encendidas') ?><div class="p-3" id="gWinDc"></div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="atl-card h-100"><?= $card('gWinPar', 'bandaid', 'Parches Windows', 'días desde el último hotfix') ?><div class="p-3" id="gWinPar"></div></div></div>
+  <div class="col-lg-6"><div class="atl-card h-100"><?= $card('gWinReb', 'arrow-repeat', 'Reinicios Windows', 'días desde el último arranque') ?><div class="p-3"><div id="gWinReb"></div>
+    <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Un Windows con hotfix instalado y sin reiniciar no lo aplica hasta el siguiente arranque.</p></div></div></div>
+</div>
 <div class="d-flex align-items-center mt-4 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-hdd-stack me-1"></i>Operación de la flota</h6>
   <small class="ms-auto text-body-secondary">Lo que juntan Servidores, Software descubierto, Healthcheck, Postcuántico y VMware</small></div>
 <div class="row g-3 mb-3">
-  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gPar', 'bandaid', 'Parches', 'días desde el último paquete instalado') ?><div class="p-3" id="gPar"></div></div></div>
-  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gReb', 'arrow-repeat', 'Reinicios', 'días desde el último arranque') ?><div class="p-3"><div id="gReb"></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gPar', 'bandaid', 'Parches Linux', 'días desde el último paquete instalado') ?><div class="p-3" id="gPar"></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gReb', 'arrow-repeat', 'Reinicios Linux', 'días desde el último arranque') ?><div class="p-3"><div id="gReb"></div>
     <div class="row g-3 mt-1"><div class="col-6"><div class="sg-kpi"><i class="bi bi-hourglass-split ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $re['viejo'] ?>"><?= number_format($re['viejo']) ?></div><div class="t">más de 180 días sin reiniciar</div></div></div></div>
       <div class="col-6"><div class="sg-kpi"><i class="bi bi-bug ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $v['reinicio'] ?>"><?= number_format($v['reinicio']) ?></div><div class="t">con kernel nuevo sin reiniciar (CVE)</div></div></div></div></div>
     <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Un servidor sin reiniciar en meses suele tener un kernel parchado que aún no corre.</p></div></div></div>

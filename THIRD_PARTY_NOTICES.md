@@ -18,6 +18,6 @@ Shikata bundles the following components so it can run without internet access. 
 
 Exact versions of the web libraries: `public/vendor/VERSIONES.json`.
 
-Installed separately (not bundled), from PyPI or `vendor/wheels/`: ansible-core (GPL-3.0), fpdf2 (LGPL-3.0), PyYAML, Jinja2, cryptography and their dependencies (see `requirements/`).
+Installed separately (not bundled), from PyPI or `vendor/wheels/`: ansible-core (GPL-3.0), fpdf2 (LGPL-3.0), PyYAML, Jinja2, cryptography, pywinrm (MIT), requests (Apache-2.0), requests-ntlm (ISC), pyspnego (MIT), PySocks (BSD) and their dependencies (see `requirements/`).
 
 GTFOBins: © its authors, <https://github.com/GTFOBins/GTFOBins.github.io>. Only the list of programs and their function categories is used; exploitation examples are not copied.

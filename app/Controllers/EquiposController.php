@@ -14,7 +14,7 @@ class EquiposController extends Controller
             FROM equipos_ip e LEFT JOIN credenciales c ON c.id = e.credencial_id LEFT JOIN servidores s ON s.id = e.servidor_id
             WHERE e.cuenta_id = ? ORDER BY e.servidor_id IS NOT NULL, e.nombre COLLATE NOCASE, e.ip", [$id]);
         $this->render('equipos/index', ['titulo' => 'Equipos por IP', 'equipos' => $equipos, 'reporte' => $reporte,
-            'creds' => DB::all('SELECT id, nombre, usuario, activo FROM credenciales WHERE cuenta_id = ? ORDER BY prioridad, id', [$id]),
+            'creds' => DB::all('SELECT id, nombre, usuario, activo, sistema FROM credenciales WHERE cuenta_id = ? ORDER BY prioridad, id', [$id]),
             'ansible' => Recoleccion::disponible(),
             'sitios' => self::sitios($id)]);
     }
@@ -32,6 +32,8 @@ class EquiposController extends Controller
         return $c && DB::val('SELECT 1 FROM credenciales WHERE id = ? AND cuenta_id = ?', [$c, Cuenta::id()]) ? $c : null;
     }
 
+    private function sistema(): string { return Recoleccion::sistema((string) $this->input('sistema')); }
+
     private function sitio(): ?string { return mb_substr(trim((string) $this->input('sitio', '')), 0, 40) ?: null; }
 
     /** Alta pegando IPs (una por línea) */
@@ -39,7 +41,7 @@ class EquiposController extends Controller
     {
         [$lista, $malas] = EquiposIp::desdeTexto((string) $this->input('lineas', ''));
         if (!$lista && !$malas) { flash('Pega al menos una IP.', 'error'); $this->redirect('/equipos'); }
-        $r = EquiposIp::agregar(Cuenta::id(), $lista, $this->credElegida(), trim((string) $this->input('nota', '')) ?: null, 'manual', $this->sitio());
+        $r = EquiposIp::agregar(Cuenta::id(), $lista, $this->credElegida(), trim((string) $this->input('nota', '')) ?: null, 'manual', $this->sitio(), $this->sistema());
         $this->index($r + ['malas' => $malas, 'fuente' => 'lo que pegaste']);
     }
 
@@ -52,7 +54,7 @@ class EquiposController extends Controller
         if (!mb_check_encoding($txt, 'UTF-8') || str_contains($txt, "\0")) { flash('El archivo no es texto (¿es un Excel?). Sube el .yml o .ini del inventario.', 'error'); $this->redirect('/equipos'); }
         [$lista, $sin] = EquiposIp::desdeInventario($txt);
         if (!$lista) { flash('No encontré hosts con ansible_host en ' . basename((string) $f['name']) . '.', 'error'); $this->redirect('/equipos'); }
-        $r = EquiposIp::agregar(Cuenta::id(), $lista, $this->credElegida(), null, 'inventario Ansible', $this->sitio());
+        $r = EquiposIp::agregar(Cuenta::id(), $lista, $this->credElegida(), null, 'inventario Ansible', $this->sitio(), $this->sistema());
         $this->index($r + ['malas' => array_map(fn($h) => "$h: sin ansible_host", $sin), 'fuente' => basename((string) $f['name'])]);
     }
 
@@ -71,6 +73,8 @@ class EquiposController extends Controller
             case 'credencial':
                 $c = $this->credElegida();
                 DB::run("UPDATE equipos_ip SET credencial_id = ? WHERE id IN ($in)", [$c]);
+                // Una credencial de Windows vuelve Windows a los equipos (y una de Linux, Linux): así solo se prueban credenciales de su sistema
+                if ($c) DB::run("UPDATE equipos_ip SET sistema = ? WHERE id IN ($in)", [Recoleccion::sistema(DB::val('SELECT sistema FROM credenciales WHERE id = ?', [$c]))]);
                 $nom = $c ? DB::val('SELECT nombre FROM credenciales WHERE id = ?', [$c]) : 'todas por prioridad';
                 Auth::evento('equipos_ip_credencial', count($ids) . " equipo(s) → $nom");
                 flash(count($ids) . " equipo(s) ahora se escanean con «{$nom}».");

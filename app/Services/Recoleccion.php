@@ -14,6 +14,24 @@ class Recoleccion
     public const CAMPOS_SO = ['hostname', 'fqdn', 'ips', 'so', 'so_version', 'kernel', 'arquitectura', 'cpu', 'ram_mb', 'swap_mb',
                               'ultimo_reinicio', 'ultimo_parche', 'python', 'selinux', 'zona_horaria', 'fabricante', 'modelo', 'serie'];
     public const LINUX = '/linux|red ?hat|rhel|centos|rocky|alma|oracle|suse|sles|ubuntu|debian|fedora|photon/i';
+    public const WINDOWS = '/windows/i';
+    /** Sistema de una credencial o de un equipo: linux (por omisión) o windows */
+    public const SISTEMAS = ['linux' => 'Linux', 'windows' => 'Windows'];
+
+    public static function sistema(?string $s): string { return $s === 'windows' ? 'windows' : 'linux'; }
+
+    /** ¿El SO guardado de un servidor es Windows? (los módulos de Linux lo saltan) */
+    public static function esWindows(?string $so): bool { return (bool) preg_match(self::WINDOWS, (string) $so); }
+
+    /** Sistema de una VM según VMware (null si no es Linux ni Windows: no se intenta) */
+    public static function sistemaVm(array $v): ?string
+    {
+        $t = (string) $v['os_vmware'] . ' ' . (string) $v['os_config'];
+        return preg_match(self::WINDOWS, $t) ? 'windows' : (preg_match(self::LINUX, $t) ? 'linux' : null);
+    }
+
+    /** ¿Esta credencial se usa en este pendiente? Linux con Linux, Windows con Windows (así una cuenta de dominio no se bloquea probándose en Linux) */
+    private static function casa(array $c, array $x): bool { return self::sistema($c['sistema'] ?? null) === ($x['sis'] ?? 'linux'); }
 
     public static function disponible(): ?string
     {
@@ -21,14 +39,34 @@ class Recoleccion
         return is_executable($ap) ? null : 'Ansible no está instalado en el servidor de Shikata (falta ' . $ap . ').';
     }
 
-    /** VMs candidatas: encendidas, Linux según VMware, con IP y no plantillas */
+    /** VMs candidatas: encendidas, Linux o Windows según VMware, con IP y no plantillas */
     public static function candidatas(int $cuenta, array $soloVm = []): array
     {
         // Las clasificadas a mano (appliance, template…: ver Marcas) nunca se intentan; así tampoco gastan intentos de faillock
         $w = "cuenta_id = ? AND desaparecida_en IS NULL AND es_template = 0 AND power = 'poweredOn' AND marca IS NULL"; $p = [$cuenta];
         if ($soloVm) { $w .= ' AND id IN (' . implode(',', array_fill(0, count($soloVm), '?')) . ')'; array_push($p, ...$soloVm); }
-        return array_values(array_filter(DB::all("SELECT * FROM vm_vmware WHERE $w ORDER BY nombre", $p),
-            fn($v) => preg_match(self::LINUX, (string) $v['os_vmware'] . ' ' . (string) $v['os_config']) && json_decode((string) $v['ips'], true)));
+        $comp = self::ipsCompartidas($cuenta);
+        $vms = array_map(function ($v) use ($comp) { $v['ips'] = json_encode(self::ipsPropias($v['ips'], $comp)); return $v; }, DB::all("SELECT * FROM vm_vmware WHERE $w ORDER BY nombre", $p));
+        return array_values(array_filter($vms, fn($v) => self::sistemaVm($v) && json_decode((string) $v['ips'], true)));
+    }
+
+    /**
+     * IPs que VMware reporta en 3 o más VMs: no son de ninguna (DNS o controladores de dominio que VMware Tools
+     * lista en todas las Windows, VIPs, redes aisladas de clones). Entrar por ahí llega a OTRO equipo, así que no se usan.
+     */
+    public static function ipsCompartidas(int $cuenta): array
+    {
+        static $cache = [];
+        if (isset($cache[$cuenta])) return $cache[$cuenta];
+        $n = [];
+        foreach (DB::all('SELECT ips FROM vm_vmware WHERE cuenta_id = ? AND desaparecida_en IS NULL AND es_template = 0', [$cuenta]) as $v)
+            foreach (array_unique(json_decode((string) $v['ips'], true) ?: []) as $ip) $n[$ip] = ($n[$ip] ?? 0) + 1;
+        return $cache[$cuenta] = array_fill_keys(array_keys(array_filter($n, fn($c) => $c >= 3)), true);
+    }
+
+    public static function ipsPropias(?string $ipsJson, array $compartidas): array
+    {
+        return array_values(array_filter(json_decode((string) $ipsJson, true) ?: [], fn($ip) => !isset($compartidas[$ip])));
     }
 
     /** Por qué una credencial no se puede usar (o null si está completa) */
@@ -51,8 +89,9 @@ class Recoleccion
             if (!$creds) throw new \RuntimeException('La credencial elegida no existe o está inactiva.');
             $log("Usuario elegido: «{$creds[0]['nombre']}» ({$creds[0]['usuario']}); no se prueban las demás credenciales.");
         }
-        $log(count($vms) . ' VMs Linux encendidas con IP; ' . count($creds) . ' credencial(es).');
-        $pend = []; foreach ($vms as $v) $pend[$v['id']] = ['vm' => $v, 'ips' => json_decode($v['ips'], true)];
+        $nWin = count(array_filter($vms, fn($v) => self::sistemaVm($v) === 'windows'));
+        $log((count($vms) - $nWin) . ' VMs Linux y ' . $nWin . ' Windows encendidas con IP; ' . count($creds) . ' credencial(es).');
+        $pend = []; foreach ($vms as $v) $pend[$v['id']] = ['vm' => $v, 'ips' => json_decode($v['ips'], true), 'sis' => self::sistemaVm($v)];
         $ok = 0; $dir = BASE_PATH . "/storage/corridas/$corrida"; @mkdir($dir, 0700, true);
         $total = count($vms);
         $prog = function (string $fase, ?string $tag = null, int $loteN = 0) use ($corrida, &$ok, &$pend, $total, $dir) {
@@ -63,9 +102,11 @@ class Recoleccion
         foreach ($creds as $c) {
             if (!$pend) break;
             if ($falta = self::incompleta($c)) { $log("✖ Se salta: $falta"); continue; }
+            $suyas = array_filter($pend, fn($x) => self::casa($c, $x));
+            if (!$suyas) continue;
             // Canario: antes de usar la credencial en todas, se prueba en 3. Si las 3 la rechazan, no se usa:
-            // así una contraseña equivocada no suma intentos fallidos (faillock) en toda la flota.
-            $muestra = count($pend) > 3 ? array_slice($pend, 0, 3, true) : [];
+            // así una contraseña equivocada no suma intentos fallidos (faillock / bloqueo de cuenta de dominio) en toda la flota.
+            $muestra = count($suyas) > 3 ? array_slice($suyas, 0, 3, true) : [];
             if ($muestra) {
                 $log("Credencial «{$c['nombre']}»: probando primero en " . count($muestra) . ' VMs (canario)…');
                 $prog("Canario de «{$c['nombre']}»", "c{$c['id']}_canario", count($muestra));
@@ -77,15 +118,19 @@ class Recoleccion
                     continue;
                 }
             }
-            $maxIps = max(array_map(fn($x) => count($x['ips']), $pend) ?: [0]);
+            $maxIps = max(array_map(fn($x) => count($x['ips']), array_filter($pend, fn($x) => self::casa($c, $x))) ?: [0]);
+            // Si una VM rechaza la credencial en una IP, no se prueba en sus otras IPs: es el mismo equipo y cada intento
+            // fallido suma al bloqueo de la cuenta (faillock en Linux, bloqueo de la cuenta de dominio en Windows)
+            $rechazo = $muestra ? array_filter(array_intersect_key($res['tipo'], $muestra), fn($t) => $t === 'auth') : [];
             for ($i = 0; $i < $maxIps && $pend; $i++) {
-                $lote = array_filter($pend, fn($x) => isset($x['ips'][$i]));
+                $lote = array_diff_key(array_filter($pend, fn($x) => isset($x['ips'][$i]) && self::casa($c, $x)), $rechazo);
                 if ($i === 0) $lote = array_diff_key($lote, $muestra);
                 if (!$lote) continue;
                 $log("Credencial «{$c['nombre']}» ({$c['usuario']}), IP #" . ($i + 1) . ': ' . count($lote) . ' VMs…');
                 $prog("«{$c['nombre']}» · IP #" . ($i + 1), "c{$c['id']}_ip$i", count($lote));
                 $res = self::correrLote($dir, "c{$c['id']}_ip$i", $lote, $i, $c, $log);
                 foreach ($lote as $vmId => $x) self::anotar($corrida, $cuenta, $vmId, $x, $i, $c, $res, $pend, $ok);
+                $rechazo += array_filter(array_intersect_key($res['tipo'], $lote), fn($t) => $t === 'auth');
             }
         }
         $prog('Terminado');
@@ -93,6 +138,10 @@ class Recoleccion
         $ncl = Clusters::reconstruir($cuenta);
         if ($ncl) $log("Clusters detectados: $ncl");
         foreach (glob("$dir/*") ?: [] as $f) @unlink($f); @rmdir($dir);
+        // Windows o Linux sin ninguna credencial activa de su sistema: se avisa (no es que la credencial fallara)
+        foreach (self::SISTEMAS as $sk => $sn)
+            if (($n = count(array_filter($pend, fn($x) => ($x['sis'] ?? 'linux') === $sk))) && !array_filter($creds, fn($c) => self::sistema($c['sistema'] ?? null) === $sk))
+                $log("ⓘ $n VM(s) $sn sin credencial activa de $sn: agrega una en Conexiones (Sistema: $sn).");
         return "$ok de " . count($vms) . ' VMs recolectadas' . ($pend ? '; ' . count($pend) . ' sin acceso (ver «Sin acceso»)' : '');
     }
 
@@ -116,7 +165,7 @@ class Recoleccion
         $creds = DB::all('SELECT * FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, id', [$cuenta]);
         if (!$creds) throw new \RuntimeException('La cuenta no tiene credenciales SSH activas.');
         $log(count($eqs) . ' equipo(s) por IP; ' . count($creds) . ' credencial(es).');
-        $pend = []; foreach ($eqs as $q) $pend[(int) $q['id']] = ['vm' => ['id' => null, 'nombre' => $q['nombre'] ?: $q['ip'], 'bios_uuid' => null], 'ips' => [$q['ip']], 'eq' => $q];
+        $pend = []; foreach ($eqs as $q) $pend[(int) $q['id']] = ['vm' => ['id' => null, 'nombre' => $q['nombre'] ?: $q['ip'], 'bios_uuid' => null], 'ips' => [$q['ip']], 'eq' => $q, 'sis' => self::sistema($q['sistema'] ?? null)];
         $ok = 0; $total = count($pend); $dir = BASE_PATH . "/storage/corridas/{$corrida}_eq"; @mkdir($dir, 0700, true);
         $prog = function (string $fase, ?string $tag = null, int $n = 0) use ($corrida, &$ok, &$pend, $total, $dir) {
             Progreso::escribir($corrida, ['tipo' => 'recoleccion', 'total' => $total, 'ok' => $ok, 'pendientes' => count($pend), 'fase' => $fase,
@@ -125,7 +174,7 @@ class Recoleccion
         $prog('Equipos por IP');
         try {
             foreach ($creds as $c) {
-                $lote = array_filter($pend, fn($x) => !$x['eq']['credencial_id'] || (int) $x['eq']['credencial_id'] === (int) $c['id']);
+                $lote = array_filter($pend, fn($x) => (!$x['eq']['credencial_id'] || (int) $x['eq']['credencial_id'] === (int) $c['id']) && self::casa($c, $x));
                 if (!$lote) continue;
                 if ($falta = self::incompleta($c)) { $log("✖ Se salta: $falta"); continue; }
                 $muestra = count($lote) > 3 ? array_slice($lote, 0, 3, true) : [];
@@ -266,18 +315,26 @@ class Recoleccion
         $vm = DB::one('SELECT * FROM vm_vmware WHERE id = ? AND cuenta_id = ?', [$vmId, $cuenta]);
         if (!$c || !$vm) return ['ok' => false, 'msg' => 'No existe la credencial o la VM en esta cuenta.', 'intentos' => []];
         if ($falta = self::incompleta($c)) return ['ok' => false, 'tipo' => 'config', 'msg' => $falta . ' Edítala antes de probar.', 'intentos' => []];
-        $ips = json_decode((string) $vm['ips'], true) ?: [];
-        if (!$ips) return ['ok' => false, 'msg' => 'VMware no reporta IP para esa VM.', 'intentos' => []];
+        $ips = self::ipsPropias($vm['ips'], self::ipsCompartidas($cuenta));
+        if (!$ips) return ['ok' => false, 'msg' => 'VMware no reporta IP propia para esa VM (las que trae están en 3 o más VMs: son de DNS, dominio o VIPs).', 'intentos' => []];
+        $sisVm = self::sistemaVm($vm);
+        if ($sisVm && $sisVm !== self::sistema($c['sistema'] ?? null))
+            return ['ok' => false, 'tipo' => 'config', 'msg' => 'La credencial es de ' . self::SISTEMAS[self::sistema($c['sistema'] ?? null)] . ' y la VM es ' . self::SISTEMAS[$sisVm] . ' según VMware: no se prueba (evita bloquear la cuenta).', 'intentos' => []];
         $dir = BASE_PATH . '/storage/corridas/prueba_' . bin2hex(random_bytes(4)); @mkdir($dir, 0700, true);
         $intentos = []; $r = ['ok' => false, 'ip' => null, 'tipo' => null, 'msg' => '', 'servidor' => null];
         try {
             foreach ($ips as $i => $ip) {
-                $res = self::correrLote($dir, "p$i", [$vmId => ['vm' => $vm, 'ips' => $ips]], $i, $c, fn() => null);
+                $res = self::correrLote($dir, "p$i", [$vmId => ['vm' => $vm, 'ips' => $ips, 'sis' => $sisVm ?? 'linux']], $i, $c, fn() => null);
                 if (isset($res['ok'][$vmId])) {
-                    $sid = self::guardar($cuenta, $vm, $res['ok'][$vmId], (int) $c['id'], $ip);
+                    try { $sid = self::guardar($cuenta, $vm, $res['ok'][$vmId], (int) $c['id'], $ip); }
+                    catch (\RuntimeException $e) {
+                        DB::insert('intentos', ['cuenta_id' => $cuenta, 'vm_id' => $vmId, 'ip' => $ip, 'credencial_id' => $c['id'], 'resultado' => 'error', 'detalle' => 'prueba manual: ' . $e->getMessage()]);
+                        $intentos[] = ['ip' => $ip, 'resultado' => 'error', 'detalle' => $e->getMessage()]; $r = ['ok' => false, 'ip' => $ip, 'tipo' => 'error', 'msg' => $e->getMessage(), 'servidor' => null];
+                        continue;
+                    }
                     Clusters::reconstruir($cuenta);
-                    DB::insert('intentos', ['cuenta_id' => $cuenta, 'vm_id' => $vmId, 'ip' => $ip, 'credencial_id' => $c['id'], 'resultado' => 'ok', 'detalle' => "prueba manual, servidor $sid"]);
-                    $intentos[] = ['ip' => $ip, 'resultado' => 'ok', 'detalle' => 'Entró'];
+                    DB::insert('intentos', ['cuenta_id' => $cuenta, 'vm_id' => $vmId, 'ip' => $ip, 'credencial_id' => $c['id'], 'resultado' => 'ok', 'detalle' => "prueba manual, servidor $sid" . (($res['ok'][$vmId]['via'] ?? '') === 'winrm' ? ' · por WinRM' : '')]);
+                    $intentos[] = ['ip' => $ip, 'resultado' => 'ok', 'detalle' => ($res['ok'][$vmId]['via'] ?? '') === 'winrm' ? 'Entró por WinRM' : 'Entró'];
                     $s = DB::one('SELECT id, hostname, so, kernel, uuid, uuid_fuente, ultimo_error FROM servidores WHERE id = ?', [$sid]);
                     return ['ok' => true, 'ip' => $ip, 'tipo' => 'ok', 'msg' => 'Entró', 'servidor' => $s, 'intentos' => $intentos];
                 }
@@ -301,7 +358,7 @@ class Recoleccion
         if (isset($res['ok'][$vmId])) {
             try {
                 $sid = self::guardar($cuenta, $x['vm'], $res['ok'][$vmId], (int) $c['id'], $ip);
-                DB::insert('intentos', ['corrida_id' => $corrida, 'cuenta_id' => $cuenta, 'vm_id' => $vmId, 'ip' => $ip, 'credencial_id' => $c['id'], 'resultado' => 'ok', 'detalle' => "servidor $sid"]);
+                DB::insert('intentos', ['corrida_id' => $corrida, 'cuenta_id' => $cuenta, 'vm_id' => $vmId, 'ip' => $ip, 'credencial_id' => $c['id'], 'resultado' => 'ok', 'detalle' => "servidor $sid" . (($res['ok'][$vmId]['via'] ?? '') === 'winrm' ? ' · por WinRM' : '')]);
                 unset($pend[$vmId]); $ok++; return;
             } catch (\RuntimeException $e) { $res['tipo'][$vmId] = 'error'; $res['msg'][$vmId] = $e->getMessage(); }
         }
@@ -330,7 +387,7 @@ class Recoleccion
             $vars['ansible_password'] = Secreto::descifrar($c['secreto']);
             $vars['ansible_ssh_password_mechanism'] = 'ssh_askpass';
         }
-        if ($c['become'] !== 'ninguno') {
+        if ($c['become'] !== 'ninguno' && self::sistema($c['sistema'] ?? null) === 'linux') {
             $vars['atalaya_become'] = true; $vars['ansible_become_method'] = $c['become'];
             $bp = Secreto::descifrar($c['become_pass']) ?: ($c['auth'] === 'password' ? Secreto::descifrar($c['secreto']) : null);
             if ($bp) $vars['ansible_become_password'] = $bp;
@@ -338,24 +395,75 @@ class Recoleccion
         if ($c['bastion_id']) {
             $b = $cx->bastion((int) $c['bastion_id']);
             if ($b['modo'] === 'alias') $vars['ansible_ssh_common_args'] .= ' -o ProxyJump=' . $b['alias'];
+            // Windows: el salto respeta ~/.ssh/config del usuario de Shikata (igual que el túnel de WinRM), por si ese usuario sale por otro salto
             elseif ($b['auth'] === 'llave' && empty($b['passphrase']))
-                $vars['ansible_ssh_common_args'] .= " -o ProxyCommand=\"ssh -F /dev/null -i {$b['llave_path']} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" . BASE_PATH . "/storage/known_hosts -p {$b['puerto']} -W %h:%p {$b['usuario']}@{$b['host']}\"";
+                $vars['ansible_ssh_common_args'] .= " -o ProxyCommand=\"ssh " . (self::sistema($c['sistema'] ?? null) === 'windows' ? '-o Tunnel=no -o ControlMaster=no -o ControlPath=none ' : '-F /dev/null ') . "-i {$b['llave_path']} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" . BASE_PATH . "/storage/known_hosts -p {$b['puerto']} -W %h:%p {$b['usuario']}@{$b['host']}\"";
             else throw new \RuntimeException('Bastión manual con contraseña o passphrase: por ahora solo se soporta para el barrido de VMware. Usa un bastión con llave sin passphrase o un alias.');
         }
         return [$vars, $extraEnv + $env];
     }
 
-    /** Un ansible-playbook para un lote con una credencial y la IP #i de cada VM */
+    /**
+     * Un ansible-playbook para un lote con una credencial y la IP #i de cada VM.
+     * Windows: primero por OpenSSH; las que quedan «sin red» (puerto 22 cerrado o sin OpenSSH) se reintentan en la misma IP
+     * por WinRM (5985, NTLM con cifrado de mensaje), si el Python de Ansible tiene pywinrm. Con bastión, WinRM va por un túnel
+     * SOCKS (ssh -D) a través de él. Es el mismo script de PowerShell de solo lectura y los mismos candados al guardar.
+     */
     public static function correrLote(string $dir, string $tag, array $lote, int $i, array $c, callable $log, string $pref = 'vm'): array
+    {
+        $cx = new Conexion();
+        $win = self::sistema($c['sistema'] ?? null) === 'windows';
+        $r = self::correrAnsible($dir, $tag, $lote, $i, $c, $cx, $pref, null);
+        $msgWinrm = '';
+        if ($win && ($rojas = array_intersect_key($lote, array_filter($r['tipo'], fn($t) => $t === 'red')))) {
+            if ($e = self::winrmDisponible()) $msgWinrm = " (WinRM no se intentó: $e)";
+            else {
+                $proxy = null;
+                try { if ($c['bastion_id'] && ($b = $cx->bastion((int) $c['bastion_id']))) $proxy = 'socks5h://127.0.0.1:' . $cx->socks($b); }
+                catch (\RuntimeException $e) { $msgWinrm = ' (WinRM no se intentó: ' . $e->getMessage() . ')'; $rojas = []; }
+                if ($rojas) {
+                    $w = self::correrAnsible($dir, "{$tag}_w", $rojas, $i, $c, $cx, $pref, $proxy ?? '');
+                    foreach ($rojas as $vmId => $x) {
+                        if (isset($w['ok'][$vmId])) { $r['ok'][$vmId] = $w['ok'][$vmId] + ['via' => 'winrm']; unset($r['tipo'][$vmId], $r['msg'][$vmId]); }
+                        elseif (isset($w['tipo'][$vmId])) { $r['tipo'][$vmId] = $w['tipo'][$vmId]; $r['msg'][$vmId] = 'SSH: ' . mb_substr((string) $r['msg'][$vmId], -200) . ' · WinRM: ' . $w['msg'][$vmId]; }
+                    }
+                    $msgWinrm = ' (' . count($w['ok']) . ' de ' . count($rojas) . ' por WinRM)';
+                }
+            }
+        }
+        $log('  → ' . count($r['ok']) . ' ok, ' . count(array_filter($r['tipo'], fn($t) => $t === 'red')) . ' sin red, ' . count(array_filter($r['tipo'], fn($t) => $t === 'auth')) . ' credencial rechazada' . $msgWinrm);
+        return $r;
+    }
+
+    /** ¿El Python de Ansible puede hablar WinRM? (pywinrm + PySocks). null si sí; si no, el motivo. Se revisa una vez por proceso. */
+    public static function winrmDisponible(): ?string
+    {
+        static $r = false;
+        if ($r !== false) return $r;
+        $py = dirname((string) Config::get('ansible_playbook')) . '/python';
+        if (!is_executable($py)) return $r = 'no se encontró el Python de Ansible';
+        exec(escapeshellarg($py) . ' -c ' . escapeshellarg('import winrm, requests_ntlm, socks') . ' 2>/dev/null', $o, $rc);
+        return $r = $rc === 0 ? null : 'falta pywinrm en el Python de Ansible (bin/instalar_ansible.sh)';
+    }
+
+    /** Corre el playbook sobre un lote. $winrm: null = SSH; '' = WinRM directo; 'socks5h://…' = WinRM por el túnel del bastión */
+    private static function correrAnsible(string $dir, string $tag, array $lote, int $i, array $c, Conexion $cx, string $pref, ?string $winrm): array
     {
         $out = "$dir/$tag"; @mkdir($out, 0700, true);
         $resf = "$dir/$tag.res.json";
-        $cx = new Conexion();
         [$vars, $env] = self::conexionAnsible($c, $cx, ['ATALAYA_RESULTADO' => $resf, 'ATALAYA_PROGRESO' => "$dir/$tag.hechos"]);
         $vars['atalaya_salida'] = $out;
+        $win = self::sistema($c['sistema'] ?? null) === 'windows';
+        // Windows: el shell de OpenSSH es cmd.exe; el script va como PowerShell codificado (UTF-16LE + base64) y sin sudo
+        if ($win) $vars['atalaya_ps_b64'] = base64_encode(mb_convert_encoding((string) file_get_contents(BASE_PATH . '/ansible/recolectar_windows.ps1'), 'UTF-16LE', 'UTF-8'));
+        // WinRM: variables por host (no en «all»: la entrega de resultados va delegada a localhost y debe seguir siendo local)
+        $wv = $winrm === null ? [] : ['ansible_connection' => 'winrm', 'ansible_port' => 5985, 'ansible_winrm_scheme' => 'http', 'ansible_winrm_transport' => 'ntlm',
+            'ansible_winrm_message_encryption' => 'auto', 'ansible_winrm_server_cert_validation' => 'ignore',
+            'ansible_winrm_operation_timeout_sec' => 20, 'ansible_winrm_read_timeout_sec' => 30,
+            'atalaya_ps' => (string) file_get_contents(BASE_PATH . '/ansible/recolectar_windows.ps1')] + ($winrm !== '' ? ['ansible_winrm_proxy' => $winrm] : []);
         $hosts = [];
         foreach ($lote as $vmId => $x) {
-            $hosts["$pref$vmId"] = ['ansible_host' => $x['ips'][$i]];
+            $hosts["$pref$vmId"] = ['ansible_host' => $x['ips'][$i]] + $wv;
             // GCP: cada host llega por su propio túnel IAP (ProxyCommand), en lugar del bastión de la credencial.
             // Un solo intento de contraseña por conexión (ssh reintenta 3 por defecto: cuidaría mal el faillock).
             if (!empty($x['proxy'])) $hosts["$pref$vmId"]['ansible_ssh_common_args'] = preg_replace('/ -o Proxy(Jump|Command)=.*$/', '', $vars['ansible_ssh_common_args'])
@@ -365,7 +473,7 @@ class Recoleccion
         $old = umask(0077);
         file_put_contents($inv, Conexion::inventario(['all' => ['hosts' => $hosts, 'vars' => $vars]]));
         umask($old);
-        $cmd = [Config::get('ansible_playbook'), '-i', $inv, BASE_PATH . '/ansible/recolectar.yml'];
+        $cmd = [Config::get('ansible_playbook'), '-i', $inv, BASE_PATH . '/ansible/' . ($win ? 'recolectar_windows.yml' : 'recolectar.yml')];
         $dbg = getenv('ATALAYA_DEBUG');   // ruta de un archivo: guarda la salida de Ansible con -vvvv (diagnóstico)
         if ($dbg) $env['ANSIBLE_VERBOSITY'] = '4';
         $p = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', $dbg ?: '/dev/null', 'a'], 2 => ['pipe', 'w']], $pipes, BASE_PATH, $env);
@@ -388,10 +496,11 @@ class Recoleccion
             $vmId = (int) substr($h, strlen($pref));
             if (isset($r['ok'][$vmId])) continue;
             $m = (string) ($hr['msg'] ?? '');
-            $r['tipo'][$vmId] = $hr['tipo'] === 'unreachable' ? (preg_match('/Permission denied|Authentication|password|Invalid\/incorrect/i', $m) ? 'auth' : 'red') : 'error';
+            $auth = '/Permission denied|Authentication|password|Invalid\/incorrect|credentials were rejected|401|Unauthorized|logon failure/i';
+            $r['tipo'][$vmId] = $hr['tipo'] === 'unreachable' ? (preg_match($auth, $m) ? 'auth' : 'red')
+                : ($winrm !== null && preg_match('/credentials were rejected|401 |Unauthorized/i', $m) ? 'auth' : ($winrm !== null && preg_match('/timed out|Max retries|refused|SOCKS|NewConnectionError|ConnectTimeout/i', $m) ? 'red' : 'error'));
             $r['msg'][$vmId] = $m;
         }
-        $log('  → ' . count($r['ok']) . ' ok, ' . count(array_filter($r['tipo'], fn($t) => $t === 'red')) . ' sin red, ' . count(array_filter($r['tipo'], fn($t) => $t === 'auth')) . ' credencial rechazada');
         return $r;
     }
 
@@ -417,7 +526,9 @@ class Recoleccion
     private static function guardar(int $cuenta, array $vm, array $d, int $cred, string $ip, ?array $eq = null): int
     {
         $h = [];
-        foreach (preg_split('/\r?\n/', (string) ($d['salida'] ?? '')) as $l)
+        // conhost de Windows antepone códigos de terminal (ESC[…) a la primera línea: se quitan antes de leer
+        $sal = preg_replace('/\e\[[0-9;?]*[A-Za-z]|\e\][^\a\e]*(\a|\e\\\\)/', '', (string) ($d['salida'] ?? ''));
+        foreach (preg_split('/\r?\n/', $sal) as $l)
             if (preg_match('/^ATL_([a-z_]+)=(.*)$/', trim($l), $m)) $h[$m[1]] = trim($m[2]);
         if (empty($h['fin'])) throw new \RuntimeException('Salida incompleta de ' . $vm['nombre']);
         $sudoFallo = !empty($d['become_error']);
@@ -428,10 +539,14 @@ class Recoleccion
             $uuid = substr($mid, 0, 8) . '-' . substr($mid, 8, 4) . '-' . substr($mid, 12, 4) . '-' . substr($mid, 16, 4) . '-' . substr($mid, 20); $fuente = 'machine-id';
         }
         if (!$uuid) throw new \RuntimeException("Sin UUID para {$vm['nombre']} (sin sudo no se lee product_uuid y no hay /etc/machine-id)");
+        // Candado: el equipo que contestó en esa IP debe ser ESA VM. Si su UUID no es el de VMware, la IP es de otro (DNS, clon, VIP): no se guarda nada
+        if ($fuente === 'so' && !empty($vm['bios_uuid']) && !in_array(strtolower($uuid), [strtolower($vm['bios_uuid']), strtolower((string) Uuid::invertido($vm['bios_uuid']))], true))
+            throw new \RuntimeException("En $ip contestó otro equipo (" . ($h['hostname'] ?? '?') . "): su UUID no es el de la VM «{$vm['nombre']}» en VMware. No se guardó nada.");
         $n = fn($k) => isset($h[$k]) && $h[$k] !== '' ? $h[$k] : null;
         $so = $n('redhat_release') ?: $n('so');
         $parche = $n('ultimo_parche');
-        $datos = ['hostname' => $n('hostname'), 'fqdn' => $n('fqdn'), 'ips' => json_encode(array_values(array_filter(explode(' ', (string) $n('ips'))))),
+        // Windows viejos (2008 R2, PowerShell 2) pueden no regresar el nombre: se usa el de la VM para no dejar el servidor sin hostname
+        $datos = ['hostname' => $n('hostname') ?? (!empty($vm['nombre']) ? strtok((string) $vm['nombre'], '.') : null), 'fqdn' => $n('fqdn'), 'ips' => json_encode(array_values(array_filter(explode(' ', (string) $n('ips'))))),
                   'so' => $so, 'so_version' => $n('version'), 'kernel' => $n('kernel'), 'arquitectura' => $n('arquitectura'),
                   'cpu' => (int) $n('cpu') ?: null, 'ram_mb' => (int) $n('ram_mb') ?: null, 'swap_mb' => $n('swap_mb') !== null ? (int) $n('swap_mb') : null,
                   'ultimo_reinicio' => $n('arranque'), 'ultimo_parche' => $parche && ctype_digit($parche) ? date('Y-m-d H:i:s', (int) $parche) : null,

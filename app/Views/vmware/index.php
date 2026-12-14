@@ -8,7 +8,7 @@
     <form class="d-flex gap-2 ms-auto"><input type="hidden" name="f" value="<?= e($f) ?>"><input class="form-control form-control-sm" name="q" value="<?= e($q) ?>" placeholder="Nombre, IP, SO, UUID…" style="width:220px">
       <button class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
       <a data-tour="csv" class="btn btn-sm btn-outline-success" href="/vmware?<?= e(http_build_query(['f' => $f, 'q' => $q, 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a></form>
-    <?php $repPlat = 'vmware'; require __DIR__ . '/../layout/_reportes.php'; ?>
+    <?php $repPlat = ['vmware', 'windows']; require __DIR__ . '/../layout/_reportes.php'; ?>
   </div>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
     <thead class="table-light"><tr><th>Servidor</th><th>Power</th><th>VM</th><th>Powerstate</th><th>DNS Name</th><th>Primary IP Address</th><th>Otras IPs</th><th>Datacenter</th><th>Cluster</th><th>OS according to VMware</th><th>BIOS UUID</th><th>Último barrido</th></tr></thead><tbody>

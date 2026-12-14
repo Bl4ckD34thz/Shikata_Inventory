@@ -63,7 +63,7 @@
         </div>
         <div class="small mt-2 d-flex flex-wrap gap-1">
           <span class="badge text-bg-light border"><?= $c['auth'] === 'llave' ? '<i class="bi bi-key-fill"></i> llave' . ($c['passphrase'] ? ' + passphrase' : '') : '<i class="bi bi-asterisk"></i> contraseña' ?> <?= $sec(!empty($c['secreto']) || !empty($c['llave'])) ?></span>
-          <span class="badge text-bg-light border"><?= e($c['become']) ?></span>
+          <?php if (($c['sistema'] ?? 'linux') === 'windows'): ?><span class="badge text-bg-info-subtle border border-info-subtle text-info-emphasis"><i class="bi bi-windows"></i> Windows</span><?php else: ?><span class="badge text-bg-light border"><i class="bi bi-tux"></i> Linux</span><span class="badge text-bg-light border"><?= e($c['become']) ?></span><?php endif ?>
           <span class="badge text-bg-light border"><i class="bi bi-signpost"></i> <?= e($c['bastion'] ?? 'directo') ?></span>
           <?php if (!$c['activo']): ?><span class="badge text-bg-secondary">inactivo</span><?php endif ?>
         </div>
