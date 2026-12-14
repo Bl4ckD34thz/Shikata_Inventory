@@ -54,7 +54,7 @@ class Postcuantico
 
     public static function version(?string $banner): ?string
     {
-        return $banner && preg_match('/OpenSSH[_-]([\d.]+(p\d+)?)/i', $banner, $m) ? $m[1] : null;
+        return $banner && preg_match('/OpenSSH[_-](?:for_Windows_)?([\d.]+(p\d+)?)/i', $banner, $m) ? $m[1] : null;
     }
 
     public static function clasificar(array $r): array
@@ -75,14 +75,17 @@ class Postcuantico
         if ($e['estado'] !== 'ok') return 'Revisa que el puerto SSH responda desde el bastión.';
         $v = (string) $e['version']; $deb = json_decode((string) $e['debiles'], true) ?: [];
         $t = [];
-        if ($e['nivel'] === 'clasico') {
+        $win = stripos((string) ($e['banner'] ?? ''), 'for_Windows') !== false;
+        if ($e['nivel'] === 'clasico' && $win) {
+            $t[] = "OpenSSH for Windows $v no ofrece intercambio postcuántico. Las versiones basadas en OpenSSH 9.9 o superior traen ML-KEM: actualiza el componente OpenSSH del servidor (Win32-OpenSSH) y agrega mlkem768x25519-sha256 al inicio de KexAlgorithms en C:\\ProgramData\\ssh\\sshd_config.";
+        } elseif ($e['nivel'] === 'clasico') {
             if ($v !== '' && version_compare(preg_replace('/p\d+$/', '', $v), '9.0', '<'))
                 $t[] = "OpenSSH $v no soporta intercambio postcuántico: hace falta una versión del sistema operativo que traiga OpenSSH 9.9 o superior (ML-KEM).";
             else $t[] = "OpenSSH $v sí lo soporta pero está apagado por configuración: agrega mlkem768x25519-sha256 (y sntrup761x25519-sha512) al inicio de KexAlgorithms o en la política criptográfica del sistema.";
         } elseif (!in_array($e['negociado'], ['mlkem768x25519-sha256', 'mlkem768nistp256-sha256', 'mlkem1024nistp384-sha384'], true)) {
             $t[] = 'Ya es híbrido. Cuando se pueda, prefiere ML-KEM (estándar NIST) sobre sntrup761.';
         }
-        if ($deb) $t[] = 'Quita ' . count($deb) . ' algoritmo(s) débil(es) de sshd_config o de la política criptográfica: ' . implode(', ', array_unique(array_column($deb, 1))) . '.';
+        if ($deb) $t[] = 'Quita ' . count($deb) . ' algoritmo(s) débil(es) de ' . ($win ? 'C:\\ProgramData\\ssh\\sshd_config (KexAlgorithms, Ciphers, MACs)' : 'sshd_config o de la política criptográfica') . ': ' . implode(', ', array_unique(array_column($deb, 1))) . '.';
         return $t ? implode(' ', $t) : 'Bien: intercambio híbrido postcuántico y sin algoritmos débiles.';
     }
 
@@ -178,9 +181,9 @@ class Postcuantico
 
     // ------------------------------------------------------------------ reporte
 
-    public static function reporte(int $cuenta): array
+    public static function reporte(int $cuenta, ?string $sis = null): array
     {
-        $ult = self::ultimos($cuenta);
+        $ult = $sis ? Sistema::filtrarLlaves(self::ultimos($cuenta), $cuenta, $sis) : self::ultimos($cuenta);   // Linux y Windows por separado
         $map = Descubrimiento::mapa($cuenta);
         $cand = array_column(self::candidatos($cuenta), null, 'id');
         $n = ['hibrido' => 0, 'clasico' => 0, 'error' => 0]; $conDeb = 0;
@@ -198,7 +201,7 @@ class Postcuantico
         $orden = [self::NIVELES['clasico'][0] => 0, self::NIVELES['error'][0] => 1, self::NIVELES['hibrido'][0] => 2];   // primero lo que hay que atender
         usort($fil, fn($a, $b) => [$orden[$a[4]['t']], $a[0]] <=> [$orden[$b[4]['t']], $b[0]]);
         $f = array_column($ult, 'fecha');
-        return ['titulo' => 'Preparación postcuántica del SSH',
+        return ['titulo' => 'Preparación postcuántica del SSH' . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
             'subtitulo' => count($ult) . ' servidor(es) · ' . ($f ? substr(min($f), 0, 16) . ' al ' . substr(max($f), 0, 16) : '—') . ' · solo lectura, sin iniciar sesión',
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Híbrido postcuántico', (string) $n['hibrido'], 'success'], ['Solo clásico', (string) $n['clasico'], 'warning'],
                           ['Con algoritmos débiles', (string) $conDeb, 'danger'], ['Sin respuesta', (string) $n['error'], 'secondary']],

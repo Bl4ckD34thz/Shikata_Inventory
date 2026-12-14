@@ -1,6 +1,6 @@
 <?php
 use App\Services\Accesos;
-$tab = 'vigencias'; $repTipo = 'vigencias'; $repQs = '&dias=' . (int) $dias; require __DIR__ . '/_tabs.php';
+$tab = 'vigencias'; $conSis = true; $repTipo = 'vigencias'; $repQs = '&dias=' . (int) $dias; require __DIR__ . '/_tabs.php';
 $cnt = array_count_values(array_column($rows, 'vig'));
 $dd = fn($d) => $d === null ? '' : ($d < 0 ? 'hace ' . -$d . ' d' : ($d === 0 ? 'hoy' : "en $d d"));
 ?>

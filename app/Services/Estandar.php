@@ -69,7 +69,7 @@ class Estandar
             if (!is_array($m)) throw new \InvalidArgumentException('El zip no trae «estandar.json» (o no es JSON válido).');
             $clave = strtolower(trim((string) ($m['clave'] ?? '')));
             if (!preg_match(self::RE_CLAVE, $clave)) throw new \InvalidArgumentException('«clave» en estandar.json: solo minúsculas, números, punto, guion y guion bajo (p. ej. «sabadell-csd-v3.0»).');
-            if (in_array($clave, ['cis-l1', 'cis-l2'], true)) throw new \InvalidArgumentException('«' . $clave . '» está reservada para los CIS incluidos.');
+            if (in_array($clave, ['cis-l1', 'cis-l2', 'cis-win-l1'], true)) throw new \InvalidArgumentException('«' . $clave . '» está reservada para los CIS incluidos.');
             $nom = trim((string) ($m['nombre'] ?? '')) ?: throw new \InvalidArgumentException('Falta «nombre» en estandar.json.');
             $vers = array_values(array_unique(array_map('intval', (array) ($m['versiones'] ?? []))));
             if (!$vers || array_filter($vers, fn($v) => $v < 6 || $v > 12)) throw new \InvalidArgumentException('«versiones» en estandar.json: lista de versiones de RHEL, p. ej. [8, 9].');

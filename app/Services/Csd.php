@@ -379,7 +379,9 @@ class Csd
                 // Apagada según VMware o GCP: no se intenta (Ansible no llegaría y quedaría como error)
                 $s['g_id'] && in_array($s['g_estado'], ['TERMINATED', 'STOPPED', 'SUSPENDED'], true) => 'Apagada en GCP',
                 !$s['g_id'] && $s['vm_id'] && $s['vm'] && !$s['vm_fuera'] && $s['vm_power'] !== 'poweredOn' => 'Apagada en VMware',
-                // Windows: por ahora Shikata solo lee su inventario; los módulos de Linux (CSD, CVE, accesos, salud…) no lo tocan
+                // Estándar de Windows (CIS Windows Server): solo Windows; los Linux se saltan
+                self::$est && self::est()['motor'] === 'windows' => Recoleccion::esWindows($s['so']) ? null : 'Linux: este estándar es solo para Windows',
+                // Windows: los módulos de Linux (CSD, CIS con OpenSCAP…) no lo tocan; los que ya lo soportan quitan este motivo con WinModulo::habilitar
                 Recoleccion::esWindows($s['so']) => 'Windows: este módulo es solo para Linux (de Windows se recolecta el inventario)',
                 !$s['ver'] => 'SO no soportado (' . ($s['so'] ?: 'desconocido') . ')',
                 $s['ver'] < 7 => 'RHEL ' . $s['ver'] . ': no soportado',
@@ -387,6 +389,7 @@ class Csd
                 default => null,
             };
             $s['sin_cred'] = !$s['credencial_id'] || !$s['cred'];
+            $s['windows'] = Recoleccion::esWindows($s['so']);
             // sudo «ALL salvo shells» (muy común en cuentas de operación): Ansible eleva con /bin/sh, así que con esa credencial no se puede medir
             $s['sudo_sin_shell'] = str_starts_with((string) $s['ultimo_error'], 'sudo no permite ejecutar un shell');
             $r[] = $s;
@@ -405,6 +408,7 @@ class Csd
         if (!$sel) return 'CSD: ningún servidor para medir' . ($saltados ? ' (' . count($saltados) . ' saltados)' : '');
 
         if ($est['motor'] === 'openscap') return Oscap::medir($corrida, $cuenta, $sel, $saltados, $log, $credForzada);
+        if ($est['motor'] === 'windows') return CisWin::medir($corrida, $cuenta, $sel, $saltados, $log, $credForzada);
         $pbVer = self::versionPlaybook(); $params = self::parametros();
         if (!$pbVer) throw new \RuntimeException("{$est['nombre']} no tiene playbooks cargados: vuelve a importar su zip.");
         $dir = BASE_PATH . "/storage/corridas/{$corrida}_csd"; @mkdir("$dir/rep", 0700, true);

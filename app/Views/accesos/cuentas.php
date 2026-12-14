@@ -1,6 +1,6 @@
 <?php
 use App\Services\Accesos;
-$tab = 'cuentas'; $repTipo = 'privilegiadas'; require __DIR__ . '/_tabs.php';
+$tab = 'cuentas'; $conSis = true; $repTipo = 'privilegiadas'; require __DIR__ . '/_tabs.php';
 $porSev = array_count_values(array_column($rows, 'severidad'));
 ?>
 <div class="atl-card">

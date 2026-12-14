@@ -29,6 +29,7 @@ $esAdmin = puede('admin');
   </table>
   <div class="small text-body-secondary px-3 py-2 border-top">
     Se bajan solas al escanear si tienen más de <?= Cve::VIGENCIA_FUENTE_H ?> h. Son los OVAL oficiales de Red Hat: por cada aviso (RHSA) traen sus CVE y la versión de cada paquete que lo corrige.
+    Para Windows Server son los boletines mensuales de Microsoft (MSRC, últimos <?= Cve::MSRC_MESES ?> meses): por cada actualización (KB) traen sus CVE y el build de Windows que los corrige.
     Se usa el flujo principal de cada versión; los servidores en EUS/E4S (versión menor fija) pueden salir con avisos que en su canal ya se corrigieron con otra versión.
   </div>
 </div>
@@ -38,10 +39,11 @@ $esAdmin = puede('admin');
   <div class="card-header"><i class="bi bi-upload me-2"></i>Subir una fuente a mano (Shikata sin internet)</div>
   <form method="post" action="/admin/cve/fuentes/subir" enctype="multipart/form-data" class="p-3 row g-2 align-items-end"><?= csrf_field() ?>
     <div class="col-md-2"><label class="form-label small" for="fVer">Versión</label>
-      <select class="form-select form-select-sm" name="ver" id="fVer"><?php foreach (array_keys(Cve::FUENTES['rhel']['versiones']) as $v): ?><option value="<?= e($v) ?>">RHEL <?= e($v) ?></option><?php endforeach ?></select></div>
-    <div class="col-md-6"><label class="form-label small" for="fArch">Archivo <code>rhel-N.oval.xml.bz2</code></label><input type="file" class="form-control form-control-sm" name="oval" id="fArch" accept=".bz2,.xml" required></div>
+      <select class="form-select form-select-sm" name="ver" id="fVer"><?php foreach (array_keys(Cve::FUENTES['rhel']['versiones']) as $v): ?><option value="<?= e($v) ?>">RHEL <?= e($v) ?></option><?php endforeach ?><option value="msrc">Windows Server</option></select></div>
+    <div class="col-md-6"><label class="form-label small" for="fArch">Archivo <code>rhel-N.oval.xml.bz2</code> o, para Windows, boletín <code>.json</code> / <code>.zip</code></label><input type="file" class="form-control form-control-sm" name="oval" id="fArch" accept=".bz2,.xml,.json,.zip" required></div>
     <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-upload me-1"></i>Cargar</button></div>
     <div class="col-12 small text-body-secondary">Bájalo en una máquina con internet de <code>https://security.access.redhat.com/data/oval/v2/RHEL9/rhel-9.oval.xml.bz2</code> (cambia el 9 por la versión). Para <b>RHEL 7</b> usa <code>RHEL7/rhel-7-els.oval.xml.bz2</code>: el <code>rhel-7.oval</code> normal dejó de actualizarse en julio de 2024.</div>
+    <div class="col-12 small text-body-secondary"><b>Windows:</b> en una máquina con internet abre en PowerShell <code>Invoke-WebRequest -Headers @{Accept='application/json'} -Uri https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Nov -OutFile 2026-Nov.json</code> (un archivo por mes; con la lista de <code>…/cvrf/v3.0/updates</code> ves los meses) y sube el <code>.json</code> o un <code>.zip</code> con varios. Se juntan con los que ya estaban.</div>
   </form>
 </div>
 <?php endif ?>

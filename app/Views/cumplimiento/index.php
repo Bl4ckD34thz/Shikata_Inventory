@@ -1,6 +1,6 @@
 <?php
 use App\Services\{Csd, Oscap};
-$tab = 'resultados'; require __DIR__ . '/_tabs.php';
+$tab = 'resultados'; $conSis = true; require __DIR__ . '/_tabs.php';
 $esOscap = $est['motor'] === 'openscap';
 $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80 ? 'warning' : 'danger'));
 $puedeMedir = puede('operador');
@@ -95,7 +95,7 @@ $puedeMedir = puede('operador');
     <?php foreach ($srv as $s): $m = $ult[$s['id']] ?? null; $pct = $m && $m['estado'] === 'ok' ? (float) $m['pct'] : null;
       $cat = $s['motivo'] ? 'no' : (!$m ? 'sin' : ($m['estado'] !== 'ok' || $pct === null ? 'error' : ($pct >= 90 ? 'ge90' : ($pct >= 75 ? 'm' : 'lt75')))); ?>
       <tr data-sid="<?= (int) $s['id'] ?>" data-cat="<?= $cat ?>">
-        <?php if ($puedeMedir): ?><td><?php if (!$s['motivo']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-cred="<?= e($s['cred'] ?: '—') ?>" data-credid="<?= (int) $s['credencial_id'] ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-ver="<?= (int) $s['ver'] ?>" data-oscap="<?= e($s['oscap_estado'] ?? '') ?>"><?php endif ?></td><?php endif ?>
+        <?php if ($puedeMedir): ?><td><?php if (!$s['motivo']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-cred="<?= e($s['cred'] ?: '—') ?>" data-credid="<?= (int) $s['credencial_id'] ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-win="<?= !empty($s['windows']) ? 1 : 0 ?>" data-ver="<?= (int) $s['ver'] ?>" data-oscap="<?= e($s['oscap_estado'] ?? '') ?>"><?php endif ?></td><?php endif ?>
         <td><?= $m ? '<a href="/csd/servidor?id=' . (int) $s['id'] . '"><b>' . e($s['hostname']) . '</b></a>' : '<b>' . e($s['hostname']) . '</b>' ?>
           <?= $s['prod'] ? ' <span class="badge text-bg-danger" title="Producción: medir solo con autorización">PROD</span>' : '' ?>
           <div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>
@@ -118,7 +118,8 @@ $puedeMedir = puede('operador');
     <?php endforeach ?>
     </tbody>
   </table>
-  <p class="small text-body-secondary px-3 py-2 mb-0 border-top"><i class="bi bi-info-circle me-1"></i><?php if ($esOscap): ?>Se mide con <b>OpenSCAP</b> (<code>oscap xccdf eval</code>, sin remediar) y el perfil <b><?= e($est['nombre']) ?></b> del scap-security-guide de cada servidor; cada regla cuenta para su número de control CIS.
+  <p class="small text-body-secondary px-3 py-2 mb-0 border-top"><i class="bi bi-info-circle me-1"></i><?php if ($est['motor'] === 'windows'): ?>Se mide con un <b>PowerShell de solo lectura</b> en cada Windows (política de seguridad con <code>secedit /export</code> a un temporal que se borra al momento, <code>auditpol</code>, registro y firewall) contra una selección de recomendaciones del CIS Benchmark de Windows Server Nivel 1 (servidor miembro). Si una directiva no está configurada se evalúa el valor por omisión de Windows.
+    <?php elseif ($esOscap): ?>Se mide con <b>OpenSCAP</b> (<code>oscap xccdf eval</code>, sin remediar) y el perfil <b><?= e($est['nombre']) ?></b> del scap-security-guide de cada servidor; cada regla cuenta para su número de control CIS.
     Los temporales van a /dev/shm y se borran al terminar.<?php else: ?>Se mide con el <b>playbook de <?= e($est['nombre']) ?></b> (editable en «Playbook»), contra su <b>catálogo importado</b>: controles tipo S, valor acordado y N/A del cliente.<?php endif ?>
     % = controles que cumplen ÷ (total − excluidos − N/A); «Revisar» cuenta como no cumplido. Solo lectura: no cambia nada ni deja archivos en los servidores.</p>
 </div>
@@ -168,7 +169,7 @@ $puedeMedir = puede('operador');
     <div class="p-3 mb-3 rounded-3 border bg-body-tertiary">
       <label class="form-label fw-semibold" for="mEst"><i class="bi bi-patch-check me-1"></i>¿Con qué estándar medir?</label>
       <select class="form-select" name="estandar_id" id="mEst">
-        <?php foreach ([['playbook', 'CSD de la cuenta'], ['openscap', 'Incluidos · OpenSCAP']] as [$mo, $et]): ?><optgroup label="<?= $et ?>">
+        <?php foreach ([['playbook', 'CSD de la cuenta'], ['openscap', 'Incluidos · OpenSCAP'], ['windows', 'Incluidos · Windows']] as [$mo, $et]): ?><optgroup label="<?= $et ?>">
         <?php foreach ($estandares as $x) if ($x['motor'] === $mo): ?><option value="<?= (int) $x['id'] ?>" data-motor="<?= e($x['motor']) ?>" data-vers="<?= e($x['versiones']) ?>" <?= (int) $x['id'] === (int) $est['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
         </optgroup><?php endforeach ?>
       </select>
@@ -244,10 +245,10 @@ $puedeMedir = puede('operador');
   // Estándar: con OpenSCAP se muestra el estado de requisitos de los seleccionados y se puede solo validar
   const OSC = <?= json_encode(array_map(fn($x) => $x[0], Oscap::ESTADOS), JSON_UNESCAPED_UNICODE) ?>;
   const avisoEst = () => {
-    const o = el('mEst').selectedOptions[0], osc = o.dataset.motor === 'openscap', v = [...SEL.values()];
-    const vers = JSON.parse(o.dataset.vers || '[]'), fuera = v.filter(x => !vers.includes(Number(x.ver)));
-    el('mEstTxt').innerHTML = (osc ? 'OpenSCAP con el perfil CIS del scap-security-guide de cada servidor.' : 'Playbook y catálogo importados de este CSD.')
-      + (fuera.length ? ` <span class="text-danger"><b>${fuera.length}</b> con una versión de RHEL que este estándar no cubre (${vers.map(x => 'RHEL ' + x).join(', ')}): se van a saltar.</span>` : '');
+    const o = el('mEst').selectedOptions[0], osc = o.dataset.motor === 'openscap', win = o.dataset.motor === 'windows', v = [...SEL.values()];
+    const vers = JSON.parse(o.dataset.vers || '[]'), fuera = win ? v.filter(x => x.win !== '1') : v.filter(x => x.win === '1' || !vers.includes(Number(x.ver)));
+    el('mEstTxt').innerHTML = (win ? 'PowerShell de solo lectura en cada Windows (secedit, auditpol, registro y firewall).' : osc ? 'OpenSCAP con el perfil CIS del scap-security-guide de cada servidor.' : 'Playbook y catálogo importados de este CSD.')
+      + (fuera.length ? ` <span class="text-danger"><b>${fuera.length}</b> ${win ? 'Linux: este estándar es solo para Windows' : 'con un sistema que este estándar no cubre (' + vers.map(x => 'RHEL ' + x).join(', ') + ')'}: se van a saltar.</span>` : '');
     el('mOscap').classList.toggle('d-none', !osc);
     if (osc) {
       const c = {}; v.forEach(x => { const k = x.oscap || 'sin_validar'; c[k] = (c[k] || 0) + 1; });

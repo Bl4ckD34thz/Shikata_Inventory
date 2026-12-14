@@ -6,6 +6,7 @@ $bEst = function (?string $e, ?string $txt = null): string {
     return '<span class="badge text-bg-' . $c . ($c === 'warning' ? ' text-dark' : '') . ' fw-semibold"><i class="bi bi-' . $i . ' me-1"></i>' . e($txt ?? $t) . '</span>';
 }; ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+<?php if (!empty($conSis)) require __DIR__ . '/../layout/_sistema.php'; ?>
 <ul class="nav nav-pills gap-1 mb-0">
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'general' ? 'active' : '' ?>" href="/salud"><i class="bi bi-heart-pulse me-1"></i>Servidores</a></li>
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'clusters' ? 'active' : '' ?>" href="/salud/clusters"><i class="bi bi-diagram-3 me-1"></i>Clusters</a></li>

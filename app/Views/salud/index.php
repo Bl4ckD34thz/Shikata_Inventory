@@ -1,6 +1,6 @@
 <?php
 use App\Services\Salud;
-$tab = 'general'; require __DIR__ . '/_tabs.php';
+$tab = 'general'; $conSis = true; require __DIR__ . '/_tabs.php';
 $okU = array_filter($ult, fn($e) => $e['estado'] === 'ok');
 $n = ['CRIT' => count(array_filter($okU, fn($e) => $e['peor'] === 'CRIT')), 'WARN' => count(array_filter($okU, fn($e) => $e['peor'] === 'WARN')),
       'OK' => count(array_filter($okU, fn($e) => in_array($e['peor'], ['OK', 'INFO'], true))), 'ERROR' => count($ult) - count($okU)];

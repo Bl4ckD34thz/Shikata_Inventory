@@ -9,7 +9,7 @@ $porCat = array_count_values(array_map($cat, $filas)); ?>
   <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <div class="btn-group btn-group-sm srv-sis" role="group" aria-label="Sistema">
       <?php foreach (['linux' => ['Linux', 'tux'], 'windows' => ['Windows', 'windows']] as $k => [$t, $ic]): ?>
-      <a href="/sin-acceso<?= $k === 'windows' ? '?sistema=windows' : '' ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
+      <a href="/sin-acceso?sistema=<?= $k ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
         <i class="bi bi-<?= $ic ?> me-1"></i><?= $t ?> <span class="badge rounded-pill <?= $fSis === $k ? 'text-bg-light' : 'text-bg-secondary' ?>"><?= (int) $porSistema[$k] ?></span></a>
       <?php endforeach ?>
     </div>

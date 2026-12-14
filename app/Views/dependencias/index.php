@@ -16,7 +16,7 @@ ob_start(); ?>
     <option value="">Todos los sitios</option><?php foreach ($sitios as $s): ?><option <?= $s === $f['sitio'] ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach ?></select>
 </form>
 <?php $extraTabs = ob_get_clean();
-$tab = 'mapa'; require __DIR__ . '/_tabs.php';
+$tab = 'mapa'; $conSis = true; require __DIR__ . '/_tabs.php';
 use App\Core\I18n;
 use App\Services\Dependencias as Dep;
 /* ---------- Pulso: seis mosaicos con lo importante ---------- */

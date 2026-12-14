@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Accesos, Csd, Progreso, Trabajos};
+use App\Services\{Accesos, Csd, Progreso, Sistema, Trabajos};
 
 /** Accesos: cuentas privilegiadas, vigencias y lineamientos de sudo (SFIT). Escaneo de solo lectura. */
 class AccesosController extends Controller
@@ -15,11 +15,16 @@ class AccesosController extends Controller
         $srv = Csd::medibles($id);
         foreach ($srv as &$s) { $s['sk'] = Csd::sitioClave($s); $s['sitio_n'] = Csd::sitioNombre($s['sk'], $s); } unset($s);
         $ult = Accesos::ultimos($id);
+        // Linux y Windows por separado: solo el sistema escogido (lista y números)
+        $srv = array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])));
+        $sisN = Sistema::conteo($srv, $id);
+        $srv = Sistema::filtrar($srv, $id);
+        $ult = Sistema::filtrarLlaves($ult, $id);
         $ordSfit = ['no_cumple' => 0, 'warnings' => 1, 'error' => 2, 'no_corrido' => 3, 'cumple' => 4];
         $peso = fn($s) => ($u = $ult[$s['id']] ?? null) && $u['estado'] === 'ok' ? [0, -$u['criticos'], -$u['altos'], $ordSfit[$u['sfit_estado'] ?: 'no_corrido'] ?? 9, -$u['vencidas']] : [$u ? 1 : 2, 0, 0, 0, 0];
         usort($srv, fn($a, $b) => [...$peso($a), strtolower($a['hostname'])] <=> [...$peso($b), strtolower($b['hostname'])]);
         $ok = array_filter($ult, fn($e) => $e['estado'] === 'ok');
-        $rows = Accesos::cuentasFlota($id);
+        $rows = array_values(Sistema::filtrar(Accesos::cuentasFlota($id), $id, null, 'servidor_id'));
         $vig = array_count_values(array_column($rows, 'vig'));
         $kpi = ['escaneados' => count($ok), 'root' => count(array_filter($rows, fn($x) => Accesos::esPrivilegiada($x) && in_array($x['nivel'], ['TOTAL', 'UID0'], true))),
             'escalan' => count(array_filter($rows, fn($x) => $x['nivel'] === 'PARCIAL_REVISAR')), 'criticos' => array_sum(array_column($ok, 'criticos')), 'altos' => array_sum(array_column($ok, 'altos')),
@@ -27,7 +32,7 @@ class AccesosController extends Controller
             'sfit' => array_count_values(array_map(fn($e) => $e['sfit_estado'] ?: 'no_corrido', $ok)),
             'sa' => array_count_values(array_map(fn($e) => $e['sa_estado'] ?: 'no_corrido', $ok))];
         $creds = DB::all('SELECT id, nombre, usuario, auth, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre', [$id]);
-        $this->render('accesos/index', ['titulo' => 'Cuentas y sudo', 'srv' => array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']]))),
+        $this->render('accesos/index', ['titulo' => 'Cuentas y sudo', 'srv' => $srv, 'sisN' => $sisN,
             'ult' => $ult, 'creds' => $creds, 'kpi' => $kpi,
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'acc' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'acc' ORDER BY c.id DESC LIMIT 8", [$id])]);
@@ -90,16 +95,16 @@ class AccesosController extends Controller
     public function cuentas(): void
     {
         $id = Cuenta::id(); $todas = (bool) $this->input('todas');
-        $rows = Accesos::cuentasFlota($id);
+        $rows = array_values(Sistema::filtrar(Accesos::cuentasFlota($id), $id, null, 'servidor_id'));
         if (!$todas) $rows = array_values(array_filter($rows, [Accesos::class, 'esPrivilegiada']));
-        $this->render('accesos/cuentas', ['titulo' => 'Cuentas privilegiadas', 'rows' => $rows, 'todas' => $todas, 'map' => Accesos::mapaServidores($id), 'escaneados' => count(array_filter(Accesos::ultimos($id), fn($e) => $e['estado'] === 'ok'))]);
+        $this->render('accesos/cuentas', ['titulo' => 'Cuentas privilegiadas', 'rows' => $rows, 'todas' => $todas, 'map' => Accesos::mapaServidores($id), 'escaneados' => count(array_filter(Sistema::filtrarLlaves(Accesos::ultimos($id), $id), fn($e) => $e['estado'] === 'ok'))]);
     }
 
     /** Flota: vencidas y por vencer en los próximos ?dias= */
     public function vigencias(): void
     {
         $id = Cuenta::id(); $dias = $this->dias();
-        $rows = array_values(array_filter(Accesos::cuentasFlota($id, $dias), fn($x) => in_array($x['vig'], ['cuenta_vencida', 'pass_vencida', 'debe_cambiar', 'por_vencer'], true) && $x['origen'] !== 'NO_EXISTE'));
+        $rows = array_values(array_filter(Sistema::filtrar(Accesos::cuentasFlota($id, $dias), $id, null, 'servidor_id'), fn($x) => in_array($x['vig'], ['cuenta_vencida', 'pass_vencida', 'debe_cambiar', 'por_vencer'], true) && $x['origen'] !== 'NO_EXISTE'));
         usort($rows, fn($a, $b) => [min($a['dias_pass'] ?? PHP_INT_MAX, $a['dias_cuenta'] ?? PHP_INT_MAX), strtolower($a['host'])] <=> [min($b['dias_pass'] ?? PHP_INT_MAX, $b['dias_cuenta'] ?? PHP_INT_MAX), strtolower($b['host'])]);
         $this->render('accesos/vigencias', ['titulo' => 'Vigencia de cuentas', 'rows' => $rows, 'dias' => $dias, 'map' => Accesos::mapaServidores($id)]);
     }
@@ -108,7 +113,7 @@ class AccesosController extends Controller
     public function sfit(): void
     {
         $id = Cuenta::id();
-        $ult = array_filter(Accesos::ultimos($id), fn($e) => $e['estado'] === 'ok');
+        $ult = array_filter(Sistema::filtrarLlaves(Accesos::ultimos($id), $id, 'linux'), fn($e) => $e['estado'] === 'ok');   // SFIT es de sudo: solo Linux
         $ids = implode(',', array_map('intval', array_column($ult, 'id')) ?: [0]);
         $codigos = DB::all("SELECT codigo, severidad, MIN(mensaje) mensaje, COUNT(*) n, COUNT(DISTINCT escaneo_id) servidores FROM acc_sfit WHERE escaneo_id IN ($ids)
             GROUP BY codigo, severidad ORDER BY CASE severidad WHEN 'ERROR' THEN 0 WHEN 'WARNING' THEN 1 WHEN 'ATTENTION' THEN 2 ELSE 3 END, servidores DESC");
@@ -161,7 +166,7 @@ class AccesosController extends Controller
         $srv = (int) $this->input('id') ?: null;
         $nombreCta = (string) DB::val('SELECT nombre FROM cuentas WHERE id = ?', [$cuenta]);
         soltar_sesion();
-        $rep = Accesos::reporte($tipo, $cuenta, $this->dias(), $srv);
+        $rep = Accesos::reporte($tipo, $cuenta, $this->dias(), $srv, Sistema::actual());
         $slug = fn($t) => trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $t))), '_');
         $nombre = 'shikata_' . $slug($nombreCta) . '_accesos_' . $tipo . ($srv ? '_' . $slug((string) DB::val('SELECT hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$srv, $cuenta])) : '') . '_' . date('Ymd_Hi');
         Auth::evento('acc_reporte', "$tipo $f" . ($srv ? " servidor $srv" : ''));

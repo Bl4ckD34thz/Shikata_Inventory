@@ -409,11 +409,11 @@ class Recoleccion
      * por WinRM (5985, NTLM con cifrado de mensaje), si el Python de Ansible tiene pywinrm. Con bastión, WinRM va por un túnel
      * SOCKS (ssh -D) a través de él. Es el mismo script de PowerShell de solo lectura y los mismos candados al guardar.
      */
-    public static function correrLote(string $dir, string $tag, array $lote, int $i, array $c, callable $log, string $pref = 'vm'): array
+    public static function correrLote(string $dir, string $tag, array $lote, int $i, array $c, callable $log, string $pref = 'vm', ?string $ps1 = null): array
     {
         $cx = new Conexion();
         $win = self::sistema($c['sistema'] ?? null) === 'windows';
-        $r = self::correrAnsible($dir, $tag, $lote, $i, $c, $cx, $pref, null);
+        $r = self::correrAnsible($dir, $tag, $lote, $i, $c, $cx, $pref, null, $ps1);
         $msgWinrm = '';
         if ($win && ($rojas = array_intersect_key($lote, array_filter($r['tipo'], fn($t) => $t === 'red')))) {
             if ($e = self::winrmDisponible()) $msgWinrm = " (WinRM no se intentó: $e)";
@@ -422,7 +422,7 @@ class Recoleccion
                 try { if ($c['bastion_id'] && ($b = $cx->bastion((int) $c['bastion_id']))) $proxy = 'socks5h://127.0.0.1:' . $cx->socks($b); }
                 catch (\RuntimeException $e) { $msgWinrm = ' (WinRM no se intentó: ' . $e->getMessage() . ')'; $rojas = []; }
                 if ($rojas) {
-                    $w = self::correrAnsible($dir, "{$tag}_w", $rojas, $i, $c, $cx, $pref, $proxy ?? '');
+                    $w = self::correrAnsible($dir, "{$tag}_w", $rojas, $i, $c, $cx, $pref, $proxy ?? '', $ps1);
                     foreach ($rojas as $vmId => $x) {
                         if (isset($w['ok'][$vmId])) { $r['ok'][$vmId] = $w['ok'][$vmId] + ['via' => 'winrm']; unset($r['tipo'][$vmId], $r['msg'][$vmId]); }
                         elseif (isset($w['tipo'][$vmId])) { $r['tipo'][$vmId] = $w['tipo'][$vmId]; $r['msg'][$vmId] = 'SSH: ' . mb_substr((string) $r['msg'][$vmId], -200) . ' · WinRM: ' . $w['msg'][$vmId]; }
@@ -432,6 +432,26 @@ class Recoleccion
             }
         }
         $log('  → ' . count($r['ok']) . ' ok, ' . count(array_filter($r['tipo'], fn($t) => $t === 'red')) . ' sin red, ' . count(array_filter($r['tipo'], fn($t) => $t === 'auth')) . ' credencial rechazada' . $msgWinrm);
+        return $r;
+    }
+
+    /**
+     * PowerShell para OpenSSH: el shell es cmd.exe y su línea aguanta 8191 caracteres, así que el script va como -EncodedCommand
+     * (UTF-16LE + base64) y, si es largo, en pedazos separados por «#--- parte» (un raw por pedazo; la salida se junta).
+     * No se usa gzip + iex: es el patrón típico de malware y lo cortan EDR/AMSI. Por WinRM el script va completo.
+     */
+    public static function partesPs(string $txt): array
+    {
+        $r = [];
+        // Salida en UTF-8 (sin BOM): con la página de códigos de la consola (850/437) una «ó» o «ñ» del servidor (textos legales, nombres
+        // de servicios o grupos en español) llega como byte inválido y Ansible pierde TODA la salida del servidor.
+        $utf8 = "try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding \$false } catch {}\n";
+        foreach (preg_split('/^#--- parte.*$/m', $txt) as $n => $p) {
+            if (trim($p) === '') continue;
+            $b = base64_encode(mb_convert_encoding($utf8 . $p, 'UTF-16LE', 'UTF-8'));
+            if (strlen($b) > 8000) throw new \RuntimeException('El pedazo ' . ($n + 1) . ' del script de PowerShell es demasiado largo para OpenSSH (' . strlen($b) . ' > 8000 caracteres codificado): pártelo con «#--- parte».');
+            $r[] = $b;
+        }
         return $r;
     }
 
@@ -447,7 +467,7 @@ class Recoleccion
     }
 
     /** Corre el playbook sobre un lote. $winrm: null = SSH; '' = WinRM directo; 'socks5h://…' = WinRM por el túnel del bastión */
-    private static function correrAnsible(string $dir, string $tag, array $lote, int $i, array $c, Conexion $cx, string $pref, ?string $winrm): array
+    private static function correrAnsible(string $dir, string $tag, array $lote, int $i, array $c, Conexion $cx, string $pref, ?string $winrm, ?string $ps1 = null): array
     {
         $out = "$dir/$tag"; @mkdir($out, 0700, true);
         $resf = "$dir/$tag.res.json";
@@ -455,12 +475,15 @@ class Recoleccion
         $vars['atalaya_salida'] = $out;
         $win = self::sistema($c['sistema'] ?? null) === 'windows';
         // Windows: el shell de OpenSSH es cmd.exe; el script va como PowerShell codificado (UTF-16LE + base64) y sin sudo
-        if ($win) $vars['atalaya_ps_b64'] = base64_encode(mb_convert_encoding((string) file_get_contents(BASE_PATH . '/ansible/recolectar_windows.ps1'), 'UTF-16LE', 'UTF-8'));
+        $psTxt = $win ? (string) file_get_contents($ps1 ?? BASE_PATH . '/ansible/recolectar_windows.ps1') : '';
+        if ($win) $vars['atalaya_ps_partes'] = self::partesPs($psTxt);
+        // Sin pty: con -tt la salida pasa por conhost, que la «dibuja» (tabuladores → secuencias de cursor, líneas rellenas a 120 columnas)
+        if ($win) $vars['ansible_ssh_use_tty'] = false;
         // WinRM: variables por host (no en «all»: la entrega de resultados va delegada a localhost y debe seguir siendo local)
         $wv = $winrm === null ? [] : ['ansible_connection' => 'winrm', 'ansible_port' => 5985, 'ansible_winrm_scheme' => 'http', 'ansible_winrm_transport' => 'ntlm',
             'ansible_winrm_message_encryption' => 'auto', 'ansible_winrm_server_cert_validation' => 'ignore',
             'ansible_winrm_operation_timeout_sec' => 20, 'ansible_winrm_read_timeout_sec' => 30,
-            'atalaya_ps' => (string) file_get_contents(BASE_PATH . '/ansible/recolectar_windows.ps1')] + ($winrm !== '' ? ['ansible_winrm_proxy' => $winrm] : []);
+            'atalaya_ps' => $psTxt] + ($winrm !== '' ? ['ansible_winrm_proxy' => $winrm] : []);
         $hosts = [];
         foreach ($lote as $vmId => $x) {
             $hosts["$pref$vmId"] = ['ansible_host' => $x['ips'][$i]] + $wv;

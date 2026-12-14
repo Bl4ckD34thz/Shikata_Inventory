@@ -11,7 +11,7 @@ $ok = $m['estado'] === 'ok';
   <div class="d-flex flex-wrap align-items-center gap-3">
     <div class="flex-grow-1">
       <h4 class="mb-1"><?= e($m['host']) ?> <code class="fs-6"><?= e($m['ip']) ?></code><?= $m['provisional'] ? ' <span class="badge text-bg-warning fs-6">PROVISIONAL</span>' : '' ?></h4>
-      <div class="text-body-secondary small"><?= e($m['so']) ?> · <?= e($m['doc']) ?> · medido <?= fecha($m['fecha'], true) ?> · playbook versión <?= (int) $m['playbook_version'] ?><?= $m['reevaluada_en'] ? ' · re-evaluada ' . fecha($m['reevaluada_en'], true) : '' ?></div>
+      <div class="text-body-secondary small"><?= e($m['so']) ?> · <?= e($m['doc']) ?> · medido <?= fecha($m['fecha'], true) ?><?= $estT['motor'] === 'playbook' ? ' · playbook versión ' . (int) $m['playbook_version'] : '' ?><?= $m['reevaluada_en'] ? ' · re-evaluada ' . fecha($m['reevaluada_en'], true) : '' ?></div>
       <?php if (!$ok): ?><div class="alert alert-danger small mt-2 mb-0"><i class="bi bi-x-circle me-1"></i><?= e($m['error']) ?></div><?php endif ?>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -36,9 +36,9 @@ $ok = $m['estado'] === 'ok';
 <div class="atl-card mb-3">
   <div class="card-header d-flex flex-wrap gap-2 align-items-center"><span><i class="bi bi-list-check me-2"></i>Controles <?= $filtro ? '· ' . Csd::RESULTADOS[$filtro][0] : '' ?> (<?= count($lista) ?>)</span>
     <?php if ($filtro): ?><a class="small" href="<?= e($u()) ?>">quitar filtro</a><?php endif ?>
-    <span class="ms-auto small text-body-secondary">Valor esperado según el catálogo CSD de <b><?= e($os) ?></b>. <a href="/csd/catalogo?os=<?= e($os) ?>">ver catálogo</a></span></div>
+    <?php if ($estT['motor'] === 'playbook'): ?><span class="ms-auto small text-body-secondary">Valor esperado según el catálogo CSD de <b><?= e($os) ?></b>. <a href="/csd/catalogo?os=<?= e($os) ?>">ver catálogo</a></span><?php endif ?></div>
   <table class="table table-sm table-hover align-middle mb-0 small atl-dt" data-pagina="50">
-    <thead class="table-light"><tr><th>Control</th><th>Tipo</th><th>Resultado</th><th>Detalle</th><th>Valor acordado (CSD)</th><th class="no-orden"></th></tr></thead>
+    <thead class="table-light"><tr><th>Control</th><th>Tipo</th><th>Resultado</th><th>Detalle</th><th><?= $estT['motor'] === 'playbook' ? 'Valor acordado (CSD)' : 'Valor esperado' ?></th><th class="no-orden"></th></tr></thead>
     <tbody>
     <?php foreach ($lista as $c): [$t, $cl] = Csd::RESULTADOS[$c['resultado']]; ?>
       <tr><td class="text-nowrap"><code><?= e($c['control']) ?></code></td>

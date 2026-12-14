@@ -1,14 +1,19 @@
 # Shikata — recolección de Windows por OpenSSH o WinRM, SOLO LECTURA. Sin sudo, sin módulos ni archivos en el servidor:
-# un solo comando de PowerShell. Shikata manda recolectar_windows.ps1 ya codificado (UTF-16LE en base64) en
-# atalaya_ps_b64, porque el shell por defecto de OpenSSH en Windows es cmd.exe.
+# un solo comando de PowerShell. Shikata manda el script (recolectar_windows.ps1 u otro .ps1 del módulo)
+# ya codificado (UTF-16LE en base64) en atalaya_ps_partes, porque el shell por defecto de OpenSSH en Windows es cmd.exe.
 - name: Recolectar datos de Windows
   hosts: all
   strategy: free
   gather_facts: false
   tasks:
     - name: Datos del sistema (PowerShell, solo lectura)
-      # OpenSSH: el shell es cmd.exe → PowerShell codificado. WinRM: Ansible ya lo corre en PowerShell → el script tal cual (atalaya_ps).
-      ansible.builtin.raw: "{{ atalaya_ps if ansible_connection | default('ssh') == 'winrm' else 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' ~ atalaya_ps_b64 }}"
+      # OpenSSH: el shell es cmd.exe → PowerShell codificado, un raw por pedazo (la línea de cmd.exe aguanta 8191 caracteres).
+      # WinRM: Ansible ya lo corre en PowerShell → el script completo tal cual (atalaya_ps), una sola vez.
+      ansible.builtin.raw: "{{ atalaya_ps if ansible_connection | default('ssh') == 'winrm' else 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' ~ item }}"
+      loop: "{{ ['completo'] if ansible_connection | default('ssh') == 'winrm' else atalaya_ps_partes }}"
+      loop_control:
+        label: "{{ ansible_loop.index | default('') }}"
+        extended: true
       register: win
       changed_when: false
 
@@ -16,6 +21,6 @@
       ansible.builtin.copy:
         dest: "{{ atalaya_salida }}/{{ inventory_hostname }}.json"
         mode: '0600'
-        content: "{{ {'salida': win.stdout | default(''), 'become_error': '', 'become_salida': '', 'ip_usada': ansible_host} | to_json }}"
+        content: "{{ {'salida': win.results | map(attribute='stdout') | join('\n'), 'become_error': '', 'become_salida': '', 'ip_usada': ansible_host} | to_json }}"
       delegate_to: localhost
       become: false

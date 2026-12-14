@@ -2,6 +2,7 @@
 use App\Services\Descubrimiento;
 $repTipo = $repTipo ?? 'inventario'; $repQs = $repQs ?? ''; ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+<?php if (!empty($conSis)) require __DIR__ . '/../layout/_sistema.php'; ?>
 <ul class="nav nav-pills gap-1 mb-0">
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'servidores' ? 'active' : '' ?>" href="/descubrimiento"><i class="bi bi-hdd-stack me-1"></i>Servidores</a></li>
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'componentes' ? 'active' : '' ?>" href="/descubrimiento/componentes"><i class="bi bi-list-ul me-1"></i>Todo lo encontrado</a></li>

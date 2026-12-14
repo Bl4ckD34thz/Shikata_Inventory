@@ -102,6 +102,9 @@ class Database
         foreach ([['cis-l1', 'CIS Nivel 1 (Server)', 'xccdf_org.ssgproject.content_profile_cis_server_l1', 'Perfil CIS Level 1 - Server de scap-security-guide, evaluado con OpenSCAP en cada servidor (solo lectura).'],
                   ['cis-l2', 'CIS Nivel 2 (Server)', 'xccdf_org.ssgproject.content_profile_cis', 'Perfil CIS Level 2 - Server de scap-security-guide, evaluado con OpenSCAP en cada servidor (solo lectura).']] as [$k, $n, $perfil, $d])
             $pdo->prepare("INSERT OR IGNORE INTO estandares (clave, nombre, version, descripcion, motor, perfil, versiones, origen) VALUES (?, ?, 'SSG', ?, 'openscap', ?, '[7,8,9,10]', 'incluido')")->execute([$k, $n, $d, $perfil]);
+        // CIS de Windows Server (motor propio, PowerShell de solo lectura; ver App\Services\CisWin)
+        $pdo->prepare("INSERT OR IGNORE INTO estandares (clave, nombre, version, descripcion, motor, perfil, versiones, origen) VALUES ('cis-win-l1', 'CIS Windows Server · Nivel 1', 'Shikata', ?, 'windows', NULL, '[]', 'incluido')")
+            ->execute(['Selección de recomendaciones del CIS Benchmark de Windows Server Nivel 1 (servidor miembro): políticas de cuenta, derechos de usuario, opciones de seguridad, firewall, auditoría avanzada y plantillas administrativas. PowerShell de solo lectura (secedit, auditpol, registro).']);
         if (in_array('estandar_id', $col('csd_mediciones'), true)) return;
         $pdo->exec('PRAGMA foreign_keys = OFF');
         $pdo->beginTransaction();

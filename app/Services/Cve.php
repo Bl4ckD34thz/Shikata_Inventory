@@ -25,13 +25,23 @@ class Cve
                 '9' => 'https://security.access.redhat.com/data/oval/v2/RHEL9/rhel-9.oval.xml.bz2',
             ],
         ],
+        // Windows: boletines CVRF de Microsoft (MSRC). Una sola fuente para todas las versiones de Windows Server que Microsoft todavía parcha.
+        'windows' => [
+            'nombre' => 'Microsoft Windows Server',
+            'origen' => 'Boletines CVRF de Microsoft (MSRC)',
+            'versiones' => ['msrc' => 'https://api.msrc.microsoft.com/cvrf/v3.0/updates'],
+        ],
     ];
+    /** Meses de boletines de Microsoft que se guardan (los parches son acumulativos: un servidor más atrasado que esto sale con lo de este periodo) */
+    public const MSRC_MESES = 24;
     /** Por qué no hay fuente para una familia/versión (se muestra en el escaneo) */
     public const SIN_FUENTE = [
         'rhel10' => 'Red Hat publica RHEL 10 solo en CSAF/VEX (no hay OVAL); Shikata todavía no lee ese formato. Los paquetes quedan guardados para re-evaluar.',
         'ubuntu' => 'Todavía no hay fuente de CVE para Ubuntu en Shikata. Los paquetes quedan guardados para re-evaluar.',
         'debian' => 'Todavía no hay fuente de CVE para Debian en Shikata. Los paquetes quedan guardados para re-evaluar.',
         'suse' => 'Todavía no hay fuente de CVE para SUSE en Shikata. Los paquetes quedan guardados para re-evaluar.',
+        'windows_viejo' => 'Windows Server 2008 R2 y anteriores ya no reciben parches públicos de Microsoft (soporte extendido y ESU terminados): todo lo que se publique ya no se corrige. Migrar.',
+        'windows_cliente' => 'Windows de escritorio (10/11): Shikata solo compara Windows Server contra los boletines de Microsoft.',
     ];
     /** Severidades de Red Hat: [etiqueta, color bootstrap, orden] */
     public const SEV = [
@@ -58,7 +68,7 @@ class Cve
         foreach (self::FUENTES as $fam => $f) foreach ($f['versiones'] as $v => $url) {
             $j = self::dir() . "/$fam$v.json";
             $meta = is_file("$j.meta") ? (json_decode((string) file_get_contents("$j.meta"), true) ?: []) : [];
-            $r["$fam$v"] = ['familia' => $fam, 'ver' => $v, 'nombre' => "{$f['nombre']} $v", 'url' => $url, 'existe' => is_file($j),
+            $r["$fam$v"] = ['familia' => $fam, 'ver' => $v, 'nombre' => $fam === 'windows' ? $f['nombre'] . ' (MSRC)' : "{$f['nombre']} $v", 'url' => $url, 'existe' => is_file($j),
                 'generado' => $meta['generado'] ?? null, 'avisos' => $meta['avisos'] ?? null, 'paquetes' => $meta['paquetes'] ?? null,
                 'actualizado' => is_file($j) ? date('Y-m-d H:i:s', filemtime($j)) : null, 'origen' => $meta['origen'] ?? null];
         }
@@ -69,6 +79,7 @@ class Cve
     public static function actualizarFuente(string $fam, string $v, ?string $archivo = null): string
     {
         $url = self::FUENTES[$fam]['versiones'][$v] ?? throw new \RuntimeException("No hay fuente para $fam $v.");
+        if ($fam === 'windows') return self::actualizarMsrc($url, $archivo);
         @mkdir(self::dir() . '/fuentes', 0700, true);
         $bz = self::dir() . "/fuentes/$fam-$v.oval.xml.bz2";
         if ($archivo) {
@@ -102,9 +113,10 @@ class Cve
      * sí tiene salida a internet (VPN/agente de red de Windows) cuando WSL no.
      * @return string|null null si bajó, o el error
      */
-    private static function bajar(string $url, string $dest): ?string
+    private static function bajar(string $url, string $dest, array $enc = []): ?string
     {
-        $p = proc_open(['curl', '-sSfL', '--connect-timeout', '15', '--max-time', '300', '-o', $dest, $url], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $h = []; foreach ($enc as $k => $v) array_push($h, '-H', "$k: $v");
+        $p = proc_open(['curl', '-sSfL', '--connect-timeout', '15', '--max-time', '300', ...$h, '-o', $dest, $url], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $err = trim((string) stream_get_contents($pipes[2])); fclose($pipes[1]); fclose($pipes[2]);
         if (proc_close($p) === 0 && filesize($dest) > 0) return null;
         $ps = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
@@ -112,7 +124,8 @@ class Cve
         @unlink($dest); touch($dest);
         $win = trim((string) shell_exec('/usr/bin/wslpath -w ' . escapeshellarg($dest)));
         if ($win === '') return $err;
-        $cmd = "\$ProgressPreference='SilentlyContinue'; try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri '" . str_replace("'", "''", $url) . "' -OutFile '" . str_replace("'", "''", $win) . "'; exit 0 } catch { Write-Error \$_.Exception.Message; exit 1 }";
+        $he = $enc ? ' -Headers @{' . implode('; ', array_map(fn($k, $v) => "'" . str_replace("'", "''", $k) . "'='" . str_replace("'", "''", $v) . "'", array_keys($enc), $enc)) . '}' : '';
+        $cmd = "\$ProgressPreference='SilentlyContinue'; try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 300$he -Uri '" . str_replace("'", "''", $url) . "' -OutFile '" . str_replace("'", "''", $win) . "'; exit 0 } catch { Write-Error \$_.Exception.Message; exit 1 }";
         $p = proc_open([$ps, '-NoProfile', '-NonInteractive', '-Command', $cmd], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $err2 = trim((string) stream_get_contents($pipes[2])); fclose($pipes[1]); fclose($pipes[2]);
         clearstatcache(true, $dest);
@@ -125,6 +138,61 @@ class Cve
     {
         foreach (array_slice($d['reglas'], 0, 50) as $rs) foreach ($rs as $r) if (preg_match('/\.el(\d+)/', $r[2], $m)) return $m[1] === $v;
         return false;
+    }
+
+    /**
+     * Fuente de Windows: boletines CVRF mensuales de Microsoft. Con internet baja la lista y los últimos MSRC_MESES boletines
+     * (los que ya están guardados no se vuelven a bajar, salvo los 2 más recientes, que Microsoft revisa). Sin internet se sube
+     * un boletín (.json de api.msrc.microsoft.com/cvrf/v3.0/cvrf/AAAA-Mmm) o un .zip con varios. Luego se arma el índice (bin/cve_msrc.py).
+     */
+    private static function actualizarMsrc(string $url, ?string $archivo): string
+    {
+        $dir = self::dir() . '/fuentes/msrc'; @mkdir($dir, 0700, true);
+        $json = ['Accept' => 'application/json'];
+        $nuevos = 0;
+        if ($archivo) {
+            $docs = [];
+            $zip = new \ZipArchive();
+            if ($zip->open($archivo) === true) {
+                for ($i = 0; $i < $zip->numFiles; $i++) if (preg_match('/\.json$/i', $n = $zip->getNameIndex($i))) $docs[] = (string) $zip->getFromIndex($i);
+                $zip->close();
+            } else $docs[] = (string) file_get_contents($archivo);
+            foreach ($docs as $t) {
+                $d = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $t), true);
+                $id = $d['DocumentTracking']['Identification']['ID']['Value'] ?? null;
+                if (!$id || !preg_match('/^[A-Za-z0-9-]{6,12}$/', $id) || empty($d['Vulnerability'])) continue;
+                file_put_contents("$dir/$id.json", $t); $nuevos++;
+            }
+            if (!$nuevos) throw new \RuntimeException('El archivo no es un boletín CVRF de Microsoft en JSON (ni un .zip con boletines). Bájalo de https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/AAAA-Mmm con el encabezado «Accept: application/json».');
+            $origen = 'archivo subido';
+        } else {
+            $lst = "$dir/_lista.json";
+            if (($err = self::bajar($url, $lst, $json)) !== null) { self::$sinRed = true; throw new \RuntimeException("No se pudo bajar la lista de boletines de Microsoft: $err"); }
+            $docs = json_decode((string) file_get_contents($lst), true)['value'] ?? [];
+            usort($docs, fn($a, $b) => strcmp((string) $a['InitialReleaseDate'], (string) $b['InitialReleaseDate']));
+            $docs = array_slice($docs, -self::MSRC_MESES);
+            $ultimos = array_column(array_slice($docs, -2), 'ID');
+            foreach ($docs as $x) {
+                $f = "$dir/{$x['ID']}.json";
+                if (is_file($f) && !in_array($x['ID'], $ultimos, true)) continue;
+                if (($err = self::bajar((string) $x['CvrfUrl'], "$f.tmp", $json)) !== null) { @unlink("$f.tmp"); throw new \RuntimeException("No se pudo bajar el boletín {$x['ID']}: $err"); }
+                rename("$f.tmp", $f); $nuevos++;
+            }
+            // Fuera de la ventana: se borran (cada boletín pesa ~20 MB)
+            $ids = array_column($docs, 'ID');
+            foreach (glob("$dir/*.json") ?: [] as $f) if (basename($f) !== '_lista.json' && !in_array(basename($f, '.json'), $ids, true)) @unlink($f);
+            @unlink($lst);
+            $origen = 'api.msrc.microsoft.com (' . count($docs) . ' boletines)';
+        }
+        $j = self::dir() . '/windowsmsrc.json';
+        $p = proc_open(['python3', '-I', BASE_PATH . '/bin/cve_msrc.py', $dir], [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$j.tmp", 'w'], 2 => ['pipe', 'w']], $pipes);
+        $err = stream_get_contents($pipes[2]); fclose($pipes[2]);
+        $d = proc_close($p) === 0 ? json_decode((string) file_get_contents("$j.tmp"), true) : null;
+        if (!$d || empty($d['avisos'])) { @unlink("$j.tmp"); throw new \RuntimeException('No se pudo armar el índice de Windows: ' . mb_substr(trim($err), 0, 300)); }
+        rename("$j.tmp", $j);
+        file_put_contents("$j.meta", json_encode(['generado' => $d['generado'], 'avisos' => count($d['avisos']), 'paquetes' => count($d['reglas']), 'origen' => $origen, 'meses' => $d['meses']]));
+        unset(self::$indices['windowsmsrc']);
+        return 'Windows: ' . count($d['meses']) . ' boletines de Microsoft (' . reset($d['meses']) . ' a ' . end($d['meses']) . ', ' . $nuevos . ' nuevos) · ' . number_format(count($d['avisos'])) . ' actualizaciones con CVE para ' . count($d['reglas']) . ' productos';
     }
 
     /** Antes de escanear: baja las fuentes que tengan más de VIGENCIA_FUENTE_H horas (si no hay red, sigue con la copia local) */
@@ -203,7 +271,7 @@ class Cve
     /** Salida del playbook → [os => [...], kernel, arch, gestor, pkgs => [[nombre, epoch, ver, rel, arch, modulo]…]] */
     public static function parsear(string $t): array
     {
-        $r = ['os' => [], 'kernel' => '', 'arch' => '', 'gestor' => null, 'pkgs' => []];
+        $r = ['os' => [], 'kernel' => '', 'arch' => '', 'gestor' => null, 'pkgs' => [], 'win' => []];
         $sec = '';
         foreach (preg_split('/\r?\n/', $t) as $l) {
             if (preg_match('/^##([A-Z]+)$/', $l, $m)) { $sec = $m[1]; if (in_array($sec, ['RPM', 'DPKG'], true)) $r['gestor'] = strtolower($sec); continue; }
@@ -214,6 +282,8 @@ class Cve
                     elseif (preg_match('/release (\d+(\.\d+)?)/i', $l, $m)) $r['os'] += ['ID' => 'rhel', 'VERSION_ID' => $m[1], 'PRETTY_NAME' => $l];
                     break;
                 case 'KERNEL': $r['kernel'] = trim($l); break;
+                case 'WIN': if (preg_match('/^([A-Z_]+)=(.*)$/', $l, $m)) $r['win'][$m[1]] = trim($m[2]); break;
+                case 'KB': $c = explode("\t", $l); if (preg_match('/^KB\d+$/i', trim($c[0]))) { $r['gestor'] = 'hotfix'; $r['pkgs'][] = [strtoupper(trim($c[0])), '', trim($c[1] ?? ''), '', '', trim($c[2] ?? ''), '']; } break;
                 case 'ARCH': $r['arch'] = trim($l); break;
                 case 'RPM':
                     $c = explode("\t", $l);
@@ -239,6 +309,7 @@ class Cve
         $mayor = explode('.', (string) ($os['VERSION_ID'] ?? ''))[0];
         $fam = match (true) {
             in_array($id, self::CLONES_RHEL, true) || ($like && str_contains($like, 'rhel')) => 'rhel',
+            $id === 'windows' => 'windows',
             $id === 'ubuntu' => 'ubuntu',
             $id === 'debian' => 'debian',
             str_starts_with($id, 'sles') || str_starts_with($id, 'opensuse') || str_contains($like, 'suse') => 'suse',
@@ -254,6 +325,7 @@ class Cve
     public static function evaluar(array $inv): array
     {
         [$fam, $mayor] = self::familia($inv['os']);
+        if ($fam === 'windows') return self::evaluarWindows($inv);
         $clave = $fam . $mayor;
         $base = ['fuente' => $clave, 'fuente_fecha' => null, 'motivo' => null, 'hallazgos' => [], 'kernel_instalado' => null, 'reinicio' => 0,
                  'aproximado' => $fam === 'rhel' && !in_array(strtolower($inv['os']['ID'] ?? 'rhel'), ['rhel', 'redhat'], true)];
@@ -317,6 +389,61 @@ class Cve
         return ['estado' => 'ok'] + $base;
     }
 
+    /** Producto de Windows Server con el nombre de MSRC («Windows Server 2022», «… (Server Core installation)»); [null, motivo] si no hay fuente */
+    public static function productoMsrc(string $caption, string $instalacion): array
+    {
+        if (preg_match('/Windows Server (2012 R2|2012|2016|2019|2022|2025)\b/i', $caption, $m))
+            return ['Windows Server ' . strtoupper($m[1]) . (stripos($instalacion, 'core') !== false ? ' (Server Core installation)' : ''), null];
+        if (preg_match('/Windows Server (2008|2003)|Windows 2000/i', $caption)) return [null, self::SIN_FUENTE['windows_viejo']];
+        if (preg_match('/Windows (7|8|10|11)\b/i', $caption)) return [null, self::SIN_FUENTE['windows_cliente']];
+        return [null, "No se reconoce el producto de Windows «{$caption}»."];
+    }
+
+    /**
+     * Windows: el servidor está expuesto a un CVE si su build es menor que el build que lo corrige (FixedBuild de MSRC).
+     * Los parches son acumulativos, así que basta con el build: «10.0.20348.UBR» (o la versión de ntoskrnl.exe en 2012/2012 R2).
+     * Si la actualización ya está instalada (Get-HotFix) pero el build sigue viejo, falta reiniciar.
+     */
+    private static function evaluarWindows(array $inv): array
+    {
+        $w = $inv['win']; $build = trim((string) $inv['kernel']);
+        [$prod, $motivo] = self::productoMsrc((string) ($w['PRODUCTO'] ?? $inv['os']['PRETTY_NAME'] ?? ''), (string) ($w['INSTALACION'] ?? ''));
+        $base = ['fuente' => 'windowsmsrc', 'fuente_fecha' => null, 'motivo' => null, 'hallazgos' => [], 'kernel_instalado' => null, 'reinicio' => 0, 'aproximado' => false];
+        if (!$prod) return ['estado' => 'sin_fuente', 'motivo' => $motivo] + $base;
+        $idx = self::indice('windowsmsrc');
+        if (!$idx) return ['estado' => 'sin_fuente', 'motivo' => 'Falta bajar la fuente de Windows (boletines de Microsoft, pestaña Fuentes).'] + $base;
+        $base['fuente_fecha'] = str_replace('T', ' ', (string) $idx['generado']);
+        if (!preg_match('/^\d+\.\d+\.\d+\.\d+$/', $build)) return ['estado' => 'sin_fuente', 'motivo' => "No se pudo leer el build de Windows ($build)."] + $base;
+        $kbs = array_flip(array_column($inv['pkgs'], 0));
+        $mayor = null;
+        foreach ($idx['reglas'][$prod] ?? [] as [$fb, $clave]) {
+            if (explode('.', $fb)[2] !== explode('.', $build)[2]) continue;   // mismo build base (20348, 9600…): otra rama no aplica
+            if ($mayor === null || version_compare($fb, $mayor, '>')) $mayor = $fb;
+            if (version_compare($build, $fb, '>=')) continue;
+            $a = $idx['avisos'][$clave] ?? null; if (!$a) continue;
+            $inst = isset($kbs['KB' . $a['kb']]);
+            $base['hallazgos'][] = ['aviso' => 'KB' . $a['kb'], 'severidad' => $a['s'], 'titulo' => $a['t'], 'fecha_aviso' => $a['f'], 'url' => $a['u'],
+                'cves' => array_map(fn($c) => [$c[0], $c[1], $c[2]], $a['c']), 'n_cves' => count($a['c']),
+                'cvss_max' => ($c = array_filter(array_column($a['c'], 1), fn($v) => $v !== null)) ? max($c) : null,
+                'paquetes' => [[$prod, $build, $fb]], 'reinicio' => $inst ? 1 : 0];
+            if ($inst) $base['reinicio'] = 1;
+        }
+        $base['kernel_instalado'] = $mayor;
+        if ($mayor === null) return ['estado' => 'sin_fuente', 'motivo' => "La fuente de Microsoft no trae actualizaciones de $prod con el build " . implode('.', array_slice(explode('.', $build), 0, 3)) . '.'] + $base;
+        // El mismo CVE puede venir en varias actualizaciones (Microsoft lo revisa): se cuenta en la más nueva
+        usort($base['hallazgos'], fn($a, $b) => strcmp($b['fecha_aviso'], $a['fecha_aviso']));
+        $vistos = [];
+        foreach ($base['hallazgos'] as &$h) {
+            $h['cves'] = array_values(array_filter($h['cves'], function ($c) use (&$vistos) { if (isset($vistos[$c[0]])) return false; return $vistos[$c[0]] = true; }));
+            $h['n_cves'] = count($h['cves']);
+            $h['cvss_max'] = ($c = array_filter(array_column($h['cves'], 1), fn($v) => $v !== null)) ? max($c) : null;
+        }
+        unset($h);
+        $base['hallazgos'] = array_values(array_filter($base['hallazgos'], fn($h) => $h['n_cves'] > 0));
+        usort($base['hallazgos'], fn($a, $b) => [self::SEV[$b['severidad']][2] ?? 0, $b['cvss_max'] ?? 0, $b['fecha_aviso']] <=> [self::SEV[$a['severidad']][2] ?? 0, $a['cvss_max'] ?? 0, $a['fecha_aviso']]);
+        return ['estado' => 'ok'] + $base;
+    }
+
     /** Guarda un escaneo (y sus hallazgos). Deja el crudo solo en el más reciente de cada servidor. */
     public static function guardar(int $cuenta, ?int $corrida, array $s, string $crudo, ?string $error = null): int
     {
@@ -373,6 +500,7 @@ class Cve
     {
         $r = [];
         foreach (Csd::medibles($cuenta) as $s) {
+            $s = WinModulo::habilitar($s);
             if ($s['motivo'] && str_starts_with($s['motivo'], 'SO no soportado') && preg_match('/ubuntu|debian|suse|sles|linux/i', (string) $s['so'])) $s['motivo'] = null;
             if ($s['motivo'] && preg_match('/^RHEL \d+: no soportado/', $s['motivo'])) $s['motivo'] = 'Sin fuente de CVE para esa versión';
             $r[] = $s;
@@ -381,6 +509,18 @@ class Cve
     }
 
     /** Último escaneo de cada servidor */
+    /** ¿Es un aviso de Windows? (las KB de Microsoft; los de Linux son RHSA/ALSA/…) */
+    public static function esAvisoWindows(?string $aviso, ?string $fuente = null): bool
+    {
+        return $fuente === 'windowsmsrc' || (bool) preg_match('/^KB\d+$/i', (string) $aviso);
+    }
+
+    /** Página de un CVE: la de Microsoft (MSRC) en Windows, la de Red Hat en Linux */
+    public static function urlCve(string $cve, bool $windows): string
+    {
+        return $windows ? 'https://msrc.microsoft.com/update-guide/vulnerability/' . rawurlencode($cve) : 'https://access.redhat.com/security/cve/' . rawurlencode($cve);
+    }
+
     public static function ultimos(int $cuenta): array
     {
         return array_column(DB::all("SELECT e.id, e.servidor_id, e.estado, e.error, e.fecha, e.fuente, e.fuente_fecha, e.paquetes, e.kernel_corre, e.kernel_instalado, e.reinicio,
@@ -405,7 +545,7 @@ class Cve
         if (!$sel) return 'CVE: ningún servidor' . ($saltados ? ' (' . count($saltados) . ' saltados)' : '');
 
         $log('Escaneo de CVE en ' . count($sel) . ' servidor(es) · solo lectura: se lee la lista de paquetes (sin sudo, sin dejar archivos) y se compara en Shikata');
-        $claves = array_unique(array_filter(array_map(fn($s) => $s['ver'] ? "rhel{$s['ver']}" : null, $sel)));
+        $claves = array_unique(array_filter(array_map(fn($s) => WinModulo::es($s) ? 'windowsmsrc' : ($s['ver'] ? "rhel{$s['ver']}" : null), $sel)));
         $dir = BASE_PATH . "/storage/corridas/{$corrida}_cve"; @mkdir("$dir/rep", 0700, true);
         $hostsProg = []; foreach ($sel as $id => $s) $hostsProg["s$id"] = ['id' => $id, 'nombre' => $s['hostname'], 'ip' => $s['g_id'] ? "IAP {$s['g_nombre']}" : $s['ip_acceso']];
         $escribir = function (string $fase) use ($corrida, $hostsProg, $dir) {
@@ -418,7 +558,16 @@ class Cve
         $ok = 0; $sev = ['Critical' => 0, 'Important' => 0];
         try {
             $extra = json_encode(['report_dir' => "$dir/rep"]) . "\n";
-            $fallos = Csd::ejecutarAnsible($sel, $cuenta, $cred, BASE_PATH . '/ansible/cve/site.yml', BASE_PATH . '/ansible/cve', $dir, $extra, $log, $escribir, false);
+            $win = array_filter($sel, [WinModulo::class, 'es']);
+            $lin = array_diff_key($sel, $win);
+            $fallos = $lin ? Csd::ejecutarAnsible($lin, $cuenta, $cred, BASE_PATH . '/ansible/cve/site.yml', BASE_PATH . '/ansible/cve', $dir, $extra, $log, $escribir, false) : [];
+            // Windows: build y actualizaciones instaladas por PowerShell (solo lectura); se compara aquí contra los boletines de Microsoft
+            if ($win) {
+                $escribir('Leyendo el build y las actualizaciones de Windows…');
+                $w = WinModulo::correr($win, $cuenta, $cred, BASE_PATH . '/ansible/cve/cve_windows.ps1', "$dir/win", $log);
+                foreach ($w['salida'] as $id => $t) if (str_contains($t, '##FIN')) file_put_contents("$dir/rep/s$id.txt", $t); else $w['fallos'][$id] = 'La salida de PowerShell vino incompleta';
+                $fallos += $w['fallos'];
+            }
             $escribir('Comparando contra las fuentes…');
             foreach ($sel as $id => $s) {
                 $f = "$dir/rep/s$id.txt";
@@ -432,7 +581,7 @@ class Cve
                 $e = DB::one('SELECT * FROM cve_escaneos WHERE id = ?', [$eid]);
                 if ($e['estado'] === 'ok') {
                     $ok++; $sev['Critical'] += $e['criticos'] ? 1 : 0; $sev['Important'] += $e['importantes'] ? 1 : 0;
-                    $log("  ✔ {$s['hostname']}: {$e['paquetes']} paquetes · {$e['avisos']} avisos pendientes ({$e['criticos']} críticos, {$e['importantes']} importantes) · {$e['cves']} CVE"
+                    $log("  ✔ {$s['hostname']}: {$e['paquetes']} " . ($e['fuente'] === 'windowsmsrc' ? 'actualizaciones instaladas' : 'paquetes') . " · {$e['avisos']} avisos pendientes ({$e['criticos']} críticos, {$e['importantes']} importantes) · {$e['cves']} CVE"
                         . ($e['reinicio'] ? ' · kernel nuevo instalado, falta reiniciar' : ''));
                 } else { $ok++; $log("  ⚠ {$s['hostname']}: {$e['paquetes']} paquetes leídos; {$e['error']}"); }
             }

@@ -16,13 +16,13 @@ class Descubrimiento
         'SAP' => ['grid-3x3-gap', 'warning'], 'Mensajería' => ['envelope-paper', 'success'], 'Integración' => ['diagram-3', 'success'],
         'Planificador de tareas' => ['calendar-check', 'secondary'], 'Aplicación Java' => ['cup-hot', 'primary'], 'Aplicación Node.js' => ['filetype-js', 'primary'],
         'Aplicación Python' => ['filetype-py', 'primary'], 'Contenedores y virtualización' => ['box-seam', 'info'], 'Cluster' => ['diagram-2', 'secondary'],
-        'DevOps' => ['git', 'secondary'], 'Servicio de archivos' => ['folder-symlink', 'secondary'], 'Respaldo' => ['archive', 'secondary'],
+        'DevOps' => ['git', 'secondary'], 'Servicio de archivos' => ['folder-symlink', 'secondary'], 'Infraestructura Windows' => ['windows', 'info'], 'Respaldo' => ['archive', 'secondary'],
         'Monitoreo' => ['activity', 'secondary'], 'Seguridad' => ['shield-check', 'secondary'], 'Gestión' => ['gear', 'secondary'],
         'Runtime' => ['cpu', 'secondary'], 'Sin clasificar' => ['question-circle', 'light'],
     ];
     /** Lo que es «la aplicación» (lo demás son agentes, runtimes y plataforma) */
     public const APLICATIVO = ['Servidor de aplicaciones', 'Servidor web', 'Base de datos', 'SAP', 'Mensajería', 'Integración', 'Planificador de tareas',
-        'Aplicación Java', 'Aplicación Node.js', 'Aplicación Python', 'Contenedores y virtualización', 'Cluster', 'DevOps', 'Servicio de archivos'];
+        'Aplicación Java', 'Aplicación Node.js', 'Aplicación Python', 'Contenedores y virtualización', 'Cluster', 'DevOps', 'Servicio de archivos', 'Infraestructura Windows'];
     public const ESTADOS = ['corriendo' => ['Corriendo', 'success'], 'instalado' => ['Instalado', 'secondary'], 'detenido' => ['Detenido', 'warning']];
     public const REPORTES = [
         'inventario' => ['Inventario de software', 'Aplicaciones, bases de datos, SAP, middleware y planificadores por servidor (sin agentes ni runtimes)'],
@@ -99,6 +99,7 @@ class Descubrimiento
     {
         $r = [];
         foreach (Csd::medibles($cuenta) as $s) {
+            $s = WinModulo::habilitar($s);
             if ($s['motivo'] && (str_starts_with($s['motivo'], 'SO no soportado') || preg_match('/^RHEL \d+: no soportado/', $s['motivo'])) && !preg_match('/windows/i', (string) $s['so'])) $s['motivo'] = null;
             $s['sk'] = Csd::sitioClave($s); $s['sitio_n'] = Csd::sitioNombre($s['sk'], $s);
             $r[] = $s;
@@ -175,9 +176,21 @@ class Descubrimiento
         $escribir('Conectando…');
         $ok = 0; $tot = 0; $sc = 0;
         try {
-            self::scriptRemoto(BASE_PATH . '/ansible/descubrimiento/files/descubrir.py');
-            $fallos = Csd::ejecutarAnsible($sel, $cuenta, $cred, BASE_PATH . '/ansible/descubrimiento/site.yml', BASE_PATH . '/ansible/descubrimiento', $dir,
-                json_encode(['report_dir' => "$dir/rep"]) . "\n", $log, $escribir, false);
+            $win = array_filter($sel, [WinModulo::class, 'es']);
+            $lin = array_diff_key($sel, $win);
+            $fallos = [];
+            if ($lin) {
+                self::scriptRemoto(BASE_PATH . '/ansible/descubrimiento/files/descubrir.py');
+                $fallos = Csd::ejecutarAnsible($lin, $cuenta, $cred, BASE_PATH . '/ansible/descubrimiento/site.yml', BASE_PATH . '/ansible/descubrimiento', $dir,
+                    json_encode(['report_dir' => "$dir/rep"]) . "\n", $log, $escribir, false);
+            }
+            // Windows: PowerShell de solo lectura (servicios, programas, roles, puertos); se clasifica aquí y queda en el mismo formato
+            if ($win) {
+                $escribir('Descubriendo software en Windows…');
+                $w = WinModulo::correr($win, $cuenta, $cred, BASE_PATH . '/ansible/descubrimiento/descubrir_windows.ps1', "$dir/win", $log);
+                foreach ($w['salida'] as $id => $t) file_put_contents("$dir/rep/s$id.txt", DescubrimientoWin::convertir($t));
+                $fallos += $w['fallos'];
+            }
             $escribir('Guardando…');
             foreach ($sel as $id => $s) {
                 $f = "$dir/rep/s$id.txt";
@@ -201,16 +214,18 @@ class Descubrimiento
     private static function c(string $t, ?string $color): array { return ['t' => $t, 'c' => $color]; }
 
     /** Reporte para Excel y PDF (mismo formato que Cuentas y sudo: Accesos::xlsx / Accesos::pdf) */
-    public static function reporte(string $tipo, int $cuenta, ?int $servidor = null): array
+    public static function reporte(string $tipo, int $cuenta, ?int $servidor = null, ?string $sis = null): array
     {
+        if ($servidor) $sis = null;   // Linux y Windows por separado (un solo servidor: el suyo)
         $f = ['servidor' => $servidor] + match ($tipo) { 'inventario' => ['aplicativo' => 1], 'agentes' => ['agentes' => 1], default => [] };
         $rows = self::flota($cuenta, $f);
         $ult = array_filter(self::ultimos($cuenta), fn($e) => $e['estado'] === 'ok' && (!$servidor || (int) $e['servidor_id'] === $servidor));
+        if ($sis) { $rows = array_values(Sistema::filtrar($rows, $cuenta, $sis, 'servidor_id')); $ult = Sistema::filtrarLlaves($ult, $cuenta, $sis); }
         $fechas = array_column($ult, 'fecha');
         $prods = self::porProducto($rows);
         [$titulo, $desc] = self::REPORTES[$tipo];
         $col = fn($e) => self::c(self::estado((string) $e)[0], self::estado((string) $e)[1]);
-        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : ''),
+        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
             'subtitulo' => count($ult) . ' servidor(es) · descubrimiento del ' . ($fechas ? substr(min($fechas), 0, 10) . (substr(max($fechas), 0, 10) !== substr(min($fechas), 0, 10) ? ' al ' . substr(max($fechas), 0, 10) : '') : '—') . ' · ' . $desc,
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Productos distintos', (string) count($prods), 'info'], ['Instancias', (string) count($rows), 'secondary'],
                 ['Corriendo', (string) count(array_filter($rows, fn($x) => $x['estado'] === 'corriendo')), 'success']],

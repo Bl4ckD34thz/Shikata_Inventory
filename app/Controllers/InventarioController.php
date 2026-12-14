@@ -72,7 +72,7 @@ class InventarioController extends Controller
         }
         unset($f);
         $fEst = $this->input('estado') === 'apagadas' ? 'apagadas' : '';
-        $fSis = $this->input('sistema') === 'windows' ? 'windows' : 'linux';
+        $fSis = \App\Services\Sistema::actual();
         $porSistema = array_count_values(array_column($filas, 'sistema')) + ['linux' => 0, 'windows' => 0];
         $filas = array_values(array_filter($filas, fn($f) => $f['sistema'] === $fSis));
         $todas = $filas;
@@ -294,7 +294,7 @@ class InventarioController extends Controller
         $vms = Recoleccion::candidatas($id);
         $con = array_flip(array_column(DB::all('SELECT vm_id FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$id]), 'vm_id'));
         // Linux y Windows por separado: cada uno se reintenta con sus credenciales
-        $fSis = $this->input('sistema') === 'windows' ? 'windows' : 'linux';
+        $fSis = \App\Services\Sistema::actual();
         $porSistema = ['linux' => 0, 'windows' => 0];
         $filas = [];
         foreach ($vms as $v) {

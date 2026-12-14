@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Accesos, Postcuantico, Progreso, Trabajos};
+use App\Services\{Accesos, Postcuantico, Progreso, Sistema, Trabajos};
 
 /** Preparación postcuántica del SSH de la flota (solo lectura, sin iniciar sesión) */
 class PostcuanticoController extends Controller
@@ -12,6 +12,10 @@ class PostcuanticoController extends Controller
         $id = Cuenta::id();
         $srv = Postcuantico::candidatos($id);
         $ult = Postcuantico::ultimos($id);
+        // Linux y Windows por separado: lista, números y gráficas solo del sistema escogido
+        $sisN = Sistema::conteo($srv, $id);
+        $srv = array_values(Sistema::filtrar($srv, $id));
+        $ult = Sistema::filtrarLlaves($ult, $id);
         $f = (string) $this->input('f');
         $n = ['hibrido' => 0, 'clasico' => 0, 'error' => 0]; $ver = []; $deb = []; $conDeb = 0; $neg = [];
         foreach ($ult as $e) {
@@ -35,7 +39,7 @@ class PostcuanticoController extends Controller
         $orden = ['clasico' => 0, 'error' => 1, 'hibrido' => 2];
         usort($srv, fn($a, $b) => [isset($ult[$a['id']]) ? 0 : 1, $orden[$ult[$a['id']]['nivel'] ?? 'error'] ?? 3, strtolower((string) $a['hostname'])]
                               <=> [isset($ult[$b['id']]) ? 0 : 1, $orden[$ult[$b['id']]['nivel'] ?? 'error'] ?? 3, strtolower((string) $b['hostname'])]);
-        $this->render('postcuantico/index', ['titulo' => 'Preparación postcuántica', 'srv' => $srv, 'ult' => $ult, 'n' => $n, 'ver' => $ver, 'deb' => array_slice($deb, 0, 12, true),
+        $this->render('postcuantico/index', ['titulo' => 'Preparación postcuántica', 'srv' => $srv, 'sisN' => $sisN, 'ult' => $ult, 'n' => $n, 'ver' => $ver, 'deb' => array_slice($deb, 0, 12, true),
             'conDeb' => $conDeb, 'neg' => $neg, 'f' => $f, 'cliente' => Postcuantico::clienteKex(),
             'bastiones' => DB::all('SELECT id, nombre FROM bastiones WHERE cuenta_id = ? ORDER BY nombre', [$id]),
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'pqc' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id])]);
@@ -91,7 +95,7 @@ class PostcuanticoController extends Controller
         $f = $this->input('f') === 'pdf' ? 'pdf' : 'xlsx';
         $nombreCta = (string) DB::val('SELECT nombre FROM cuentas WHERE id = ?', [$cuenta]);
         soltar_sesion();
-        $rep = Postcuantico::reporte($cuenta);
+        $rep = Postcuantico::reporte($cuenta, Sistema::actual());
         $slug = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $nombreCta))), '_');
         $nombre = "shikata_{$slug}_postcuantico_" . date('Ymd_Hi');
         Auth::evento('pqc_reporte', $f);

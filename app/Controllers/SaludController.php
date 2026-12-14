@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Accesos, Descubrimiento, Progreso, Salud, Trabajos};
+use App\Services\{Accesos, Descubrimiento, Progreso, Salud, Sistema, Trabajos};
 
 /** Healthcheck general y de clusters (solo lectura) */
 class SaludController extends Controller
@@ -17,6 +17,11 @@ class SaludController extends Controller
         $id = Cuenta::id();
         $srv = Salud::revisables($id);
         $ult = Salud::ultimos($id);
+        // Linux y Windows por separado: lista, gráficas, nuevos críticos y tendencia solo del sistema escogido
+        $sisN = Sistema::conteo(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])), $id);
+        $srv = array_values(Sistema::filtrar($srv, $id));
+        $ult = Sistema::filtrarLlaves($ult, $id);
+        $sisIds = implode(',', array_keys(array_filter(Sistema::mapa($id), fn($x) => $x === Sistema::actual()))) ?: '0';
         $ok = array_filter($ult, fn($e) => $e['estado'] === 'ok');
         $res = Salud::resultados(array_column($ok, 'id'), false);
         // revisiones con más servidores en crítico / advertencia (para la gráfica y el filtro)
@@ -32,7 +37,7 @@ class SaludController extends Controller
         // críticos que no estaban en el healthcheck anterior del mismo servidor
         $nuevos = [];
         $prev = DB::all("SELECT servidor_id, id FROM (SELECT servidor_id, id, ROW_NUMBER() OVER (PARTITION BY servidor_id ORDER BY id DESC) n FROM sal_escaneos
-                         WHERE cuenta_id = ? AND estado = 'ok' AND modo IN ('todo','general')) WHERE n = 2", [$id]);
+                         WHERE cuenta_id = ? AND estado = 'ok' AND modo IN ('todo','general') AND servidor_id IN ($sisIds)) WHERE n = 2", [$id]);
         if ($prev) {
             $antes = [];
             foreach (DB::all("SELECT servidor_id, clave FROM sal_resultados WHERE estado = 'CRIT' AND escaneo_id IN (" . implode(',', array_map('intval', array_column($prev, 'id'))) . ')') as $x) $antes[$x['servidor_id']][$x['clave']] = 1;
@@ -41,7 +46,7 @@ class SaludController extends Controller
         }
         // tendencia: por corrida, cuántos servidores quedaron en cada estado
         $tend = DB::all("SELECT c.id, c.inicio, SUM(e.peor = 'CRIT') crit, SUM(e.peor = 'WARN') warn, SUM(e.peor IN ('OK','INFO')) ok, SUM(e.estado <> 'ok') err
-                         FROM corridas c JOIN sal_escaneos e ON e.corrida_id = c.id WHERE c.cuenta_id = ? AND c.tipo = 'sal' AND e.modo IN ('todo','general')
+                         FROM corridas c JOIN sal_escaneos e ON e.corrida_id = c.id WHERE c.cuenta_id = ? AND c.tipo = 'sal' AND e.modo IN ('todo','general') AND e.servidor_id IN ($sisIds)
                          GROUP BY c.id ORDER BY c.id DESC LIMIT 15", [$id]);
         $f = (string) $this->input('f'); $rev = (string) $this->input('rev');
         usort($srv, fn($a, $b) => [-Salud::peso($ult[$a['id']]['peor'] ?? null) , isset($ult[$a['id']]) ? 0 : 1, strtolower($a['hostname'])] <=> [-Salud::peso($ult[$b['id']]['peor'] ?? null), isset($ult[$b['id']]) ? 0 : 1, strtolower($b['hostname'])]);
@@ -52,7 +57,7 @@ class SaludController extends Controller
             if ($rev && !array_filter($malos[$s['id']] ?? [], fn($x) => $x['familia'] === $rev)) return false;
             return true;
         }));
-        $this->render('salud/index', ['titulo' => 'Healthcheck', 'srv' => $srv, 'ult' => $ult, 'malos' => $malos, 'porRev' => $porRev, 'nuevos' => $nuevos,
+        $this->render('salud/index', ['titulo' => 'Healthcheck', 'srv' => $srv, 'sisN' => $sisN, 'ult' => $ult, 'malos' => $malos, 'porRev' => $porRev, 'nuevos' => $nuevos,
             'tend' => array_reverse($tend), 'creds' => $this->creds($id), 'f' => $f, 'rev' => $rev,
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'sal' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'sal' ORDER BY c.id DESC LIMIT 8", [$id])]);
@@ -132,7 +137,7 @@ class SaludController extends Controller
         $srv = (int) $this->input('id') ?: null;
         $nombreCta = (string) DB::val('SELECT nombre FROM cuentas WHERE id = ?', [$cuenta]);
         soltar_sesion();
-        $rep = Salud::reporte($tipo, $cuenta, $srv);
+        $rep = Salud::reporte($tipo, $cuenta, $srv, Sistema::actual());
         $slug = fn($t) => trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $t))), '_');
         $nombre = 'shikata_' . $slug($nombreCta) . '_healthcheck_' . $tipo . ($srv ? '_' . $slug((string) DB::val('SELECT hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$srv, $cuenta])) : '') . '_' . date('Ymd_Hi');
         Auth::evento('sal_reporte', "$tipo $f" . ($srv ? " servidor $srv" : ''));

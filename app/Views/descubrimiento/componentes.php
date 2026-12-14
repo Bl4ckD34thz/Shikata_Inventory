@@ -1,6 +1,6 @@
 <?php
 use App\Services\Descubrimiento;
-$tab = 'componentes'; $repTipo = $cat === 'Sin clasificar' ? 'completo' : 'inventario'; require __DIR__ . '/_tabs.php'; require __DIR__ . '/_comp.php';
+$tab = 'componentes'; $conSis = true; $repTipo = $cat === 'Sin clasificar' ? 'completo' : 'inventario'; require __DIR__ . '/_tabs.php'; require __DIR__ . '/_comp.php';
 $ordenCat = array_keys(Descubrimiento::CATEGORIAS);
 ?>
 <div class="d-flex flex-wrap gap-1 mb-3">

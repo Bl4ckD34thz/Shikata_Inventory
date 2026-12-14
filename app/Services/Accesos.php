@@ -70,6 +70,22 @@ class Accesos
         return ['Sin definir', 'SIN_DEFINIR', ''];
     }
 
+    /** Rol esperado y severidad de una cuenta (con su nivel real ya calculado). Windows: cuentas integradas por RID y textos de administrador. */
+    private static function evaluar(array $u, array $roles, bool $win): array
+    {
+        [$rol, $nEsp, $tpl] = self::esperado($u['usuario'], (string) $u['uid'], (string) $u['shell_valida'], $roles);
+        // Windows: Administrador integrado (RID 500) = como root; Invitado, DefaultAccount y WDAG = sin privilegio (si no hay rol capturado)
+        if ($win && $nEsp === 'SIN_DEFINIR' && ($ig = AccesosWin::integrada((string) $u['uid'], (string) $u['shell_valida']))) [$rol, $nEsp, $tpl] = $ig;
+        [$sev, $hall] = self::severidad(['nivel_esperado' => $nEsp, 'plantilla' => $tpl] + $u);
+        if ($win) {
+            $hall = str_replace(['Escala a root completo', 'Escala a root', 'escalar a root', 'Comandos como root con escape conocido y no debería tener sudo', 'Tiene comandos como root y no debería tener sudo', 'Tiene sudo hacia root y su rol no está definido', 'Revisar comandos con escape'],
+                ['Es administrador completo', 'Es administrador', 'ser administrador', 'Está en un grupo que puede llegar a administrador y no debería', 'Tiene privilegios parciales y no debería', 'Es administrador (o casi) y su rol no está definido', 'Revisar: su grupo puede llegar a administrador'], $hall);
+            // El Invitado (RID 501) habilitado es crítico aunque no tenga privilegios
+            if (str_ends_with((string) $u['uid'], '-501') && $u['shell_valida'] === 'si') [$sev, $hall] = ['CRITICO', 'Cuenta de Invitado habilitada'];
+        }
+        return [$rol, $nEsp, $tpl, $sev, $hall];
+    }
+
     // ------------------------------------------------------------------ clasificación
 
     private static function comandoTotal(string $cmd): bool
@@ -343,18 +359,19 @@ class Accesos
         foreach ($p['usuarios'] as $u) {
             $reglas = $p['reglas'][$u['usuario']] ?? [];
             $fuente = $reglas ? 'sudo_l' : 'ninguna';
-            [$nivel, $nopw, $rev, $otros] = self::clasificarReglas($reglas);
+            $win = ($p['info']['sistema'] ?? '') === 'windows';
+            // Windows: el «sudo» es pertenecer a grupos locales con privilegio (Administradores = TOTAL); ver AccesosWin
+            if ($win) { [$nivel, $nopw, $rev, $otros, $reglas] = AccesosWin::nivel((string) $u['via']); $fuente = $reglas ? 'grupos_windows' : 'ninguna'; }
+            else [$nivel, $nopw, $rev, $otros] = self::clasificarReglas($reglas);
             // sudo -l se cuelga o falla (root con contraseña vencida, sudo viejo…): se evalúa desde los sudoers crudos
-            if ($nivel === 'ERROR_SUDO' && $crudas && $u['origen'] !== 'NO_EXISTE') {
+            if (!$win && $nivel === 'ERROR_SUDO' && $crudas && $u['origen'] !== 'NO_EXISTE') {
                 $reglas = self::reglasDesdeSudoers($crudas, $u['usuario'], array_filter(explode(',', (string) $u['grupos'])));
                 [$nivel, $nopw, $rev, $otros] = self::clasificarReglas($reglas);
                 $fuente = 'sudoers';
             }
-            if (($p['info']['sudo'] ?? '') === 'NO_INSTALADO') $nivel = 'SIN_SUDO_INSTALADO';
-            if ($u['uid'] === '0' && $nivel !== 'TOTAL') $nivel = $u['usuario'] === 'root' ? 'TOTAL' : 'UID0';
-            [$rol, $nEsp, $tpl] = self::esperado($u['usuario'], (string) $u['uid'], (string) $u['shell_valida'], $roles);
-            $x = $u + ['nivel' => $nivel, 'nivel_esperado' => $nEsp, 'plantilla' => $tpl];
-            [$sev, $hall] = self::severidad($x);
+            if (!$win && ($p['info']['sudo'] ?? '') === 'NO_INSTALADO') $nivel = 'SIN_SUDO_INSTALADO';
+            if (!$win && $u['uid'] === '0' && $nivel !== 'TOTAL') $nivel = $u['usuario'] === 'root' ? 'TOTAL' : 'UID0';
+            [$rol, $nEsp, $tpl, $sev, $hall] = self::evaluar($u + ['nivel' => $nivel], $roles, $win);
             $v = self::vigencia($u);
             [$ve] = self::estadoVigencia($v['pass_vence'], $v['cuenta_vence'], $v['debe_cambiar']);
             $num = fn($k) => is_numeric($u[$k] ?? null) ? (int) $u[$k] : null;
@@ -388,10 +405,10 @@ class Accesos
         $roles = self::roles($cuenta); $n = 0;
         foreach (array_filter(self::ultimos($cuenta), fn($e) => $e['estado'] === 'ok') as $e) {
             $cnt = ['criticos' => 0, 'altos' => 0, 'revisar' => 0];
-            DB::transaccion(function () use ($e, $roles, &$cnt, &$n) {
+            $win = (json_decode((string) DB::val('SELECT info FROM acc_escaneos WHERE id = ?', [$e['id']]), true)['sistema'] ?? '') === 'windows';
+            DB::transaccion(function () use ($e, $roles, $win, &$cnt, &$n) {
                 foreach (DB::all('SELECT * FROM acc_cuentas WHERE escaneo_id = ?', [$e['id']]) as $u) {
-                    [$rol, $nEsp, $tpl] = self::esperado($u['usuario'], (string) $u['uid'], (string) $u['shell_valida'], $roles);
-                    [$sev, $hall] = self::severidad(['nivel_esperado' => $nEsp, 'plantilla' => $tpl] + $u);
+                    [$rol, $nEsp, $tpl, $sev, $hall] = self::evaluar($u, $roles, $win);
                     if ([$rol, $nEsp, $tpl, $sev, $hall] !== [$u['rol_esperado'], $u['nivel_esperado'], $u['plantilla'], $u['severidad'], $u['hallazgo']]) {
                         DB::update('acc_cuentas', (int) $u['id'], ['rol_esperado' => $rol, 'nivel_esperado' => $nEsp, 'plantilla' => $tpl, 'severidad' => $sev, 'hallazgo' => $hall]); $n++;
                     }
@@ -435,6 +452,7 @@ class Accesos
         $sel = []; $saltados = [];
         foreach (array_unique(array_map('intval', $par['servidores'] ?? [])) as $id) {
             $s = $todos[$id] ?? null; if (!$s) continue;
+            $s = WinModulo::habilitar($s);
             $mot = $s['motivo'] && !str_starts_with($s['motivo'], 'SO no soportado') && !preg_match('/^RHEL \d+: no soportado/', $s['motivo']) ? $s['motivo'] : null;
             if ($mot) { $saltados[] = "{$s['hostname']}: $mot"; continue; }
             if ($s['prod'] && empty($par['prod'])) { $saltados[] = "{$s['hostname']}: producción sin autorización"; continue; }
@@ -463,20 +481,30 @@ class Accesos
             $extra = json_encode(['report_dir' => "$dir/rep", 'sfit_dir' => BASE_PATH . '/storage/accesos/sfit', 'sfit' => $conSfit, 'auditor' => $conAud,
                 'sa_script' => BASE_PATH . preg_replace('/\.py$/', '.run.py', self::SA_SCRIPT),
                 'sa_politica' => is_file(BASE_PATH . self::SA_POLITICA) ? (string) file_get_contents(BASE_PATH . self::SA_POLITICA) : '']) . "\n";
-            $fallos = Csd::ejecutarAnsible($sel, $cuenta, $cred, BASE_PATH . '/ansible/accesos/site.yml', BASE_PATH . '/ansible/accesos', $dir, $extra, $log, $escribir);
+            $win = array_filter($sel, [WinModulo::class, 'es']);
+            $lin = array_diff_key($sel, $win);
+            $fallos = $lin ? Csd::ejecutarAnsible($lin, $cuenta, $cred, BASE_PATH . '/ansible/accesos/site.yml', BASE_PATH . '/ansible/accesos', $dir, $extra, $log, $escribir) : [];
+            // Windows: cuentas locales, grupos con privilegio y controles por PowerShell (solo lectura). SFIT y sudo-auditor son de Linux.
+            if ($win) {
+                $escribir('Revisando cuentas y grupos de Windows…');
+                $w = WinModulo::correr($win, $cuenta, $cred, BASE_PATH . '/ansible/accesos/accesos_windows.ps1', "$dir/win", $log);
+                foreach ($w['salida'] as $id => $t) file_put_contents("$dir/rep/s{$id}_aud.txt", AccesosWin::convertir($t));
+                $fallos += $w['fallos'];
+            }
             $escribir('Clasificando cuentas…');
             foreach ($sel as $id => $s) {
                 $fa = "$dir/rep/s{$id}_aud.txt"; $fs = "$dir/rep/s{$id}_sfit.txt"; $fx = "$dir/rep/s{$id}_sa.txt";
                 $aud = is_file($fa) ? (string) file_get_contents($fa) : null;
-                $sft = $conSfit ? (is_file($fs) ? (string) file_get_contents($fs) : '##SFITERR|' . ($fallos[$id] ?? 'SFIT no corrió')) : null;
-                $sax = $conAud ? (is_file($fx) ? (string) file_get_contents($fx) : '{"error": ' . json_encode($fallos[$id] ?? 'sudo-auditor no corrió') . '}') : null;
+                $esWin = isset($win[$id]);
+                $sft = $conSfit && !$esWin ? (is_file($fs) ? (string) file_get_contents($fs) : '##SFITERR|' . ($fallos[$id] ?? 'SFIT no corrió')) : null;
+                $sax = $conAud && !$esWin ? (is_file($fx) ? (string) file_get_contents($fx) : '{"error": ' . json_encode($fallos[$id] ?? 'sudo-auditor no corrió') . '}') : null;
                 $eid = self::guardar($cuenta, $corrida, $s, $aud, $sft, $aud === null ? ($fallos[$id] ?? 'No se trajo la auditoría (revisa el log de Ansible)') : null, $sax);
                 $e = DB::one('SELECT * FROM acc_escaneos WHERE id = ?', [$eid]);
                 if ($e['estado'] !== 'ok') { $log("  ✖ {$s['hostname']}: " . mb_substr((string) $e['error'], 0, 300)); continue; }
                 $ok++; $tot['root'] += $e['root_total']; $tot['crit'] += $e['criticos']; $tot['venc'] += $e['vencidas']; $tot['nocumple'] += $e['sfit_estado'] === 'no_cumple' ? 1 : 0;
-                $log("  ✔ {$s['hostname']}: {$e['cuentas']} cuentas · {$e['root_total']} llegan a root · {$e['criticos']} críticos · {$e['vencidas']} vencidas, {$e['por_vencer']} por vencer"
-                    . ($conAud ? ' · sudo-auditor ' . self::AUDITOR[$e['sa_estado']][0] . ($e['sa_error'] !== null ? " ({$e['sa_error']} E / {$e['sa_warning']} W)" : '') . ($e['sa_estado'] === 'error' ? ": {$e['sa_detalle']}" : '') : '')
-                    . ($conSfit ? ' · SFIT ' . self::SFIT[$e['sfit_estado']][0] . ($e['sfit_error'] !== null ? " ({$e['sfit_error']} E / {$e['sfit_warning']} W)" : '') . ($e['sfit_detalle'] ? ": {$e['sfit_detalle']}" : '') : ''));
+                $log("  ✔ {$s['hostname']}: {$e['cuentas']} cuentas · {$e['root_total']} " . ($esWin ? 'son administradores' : 'llegan a root') . " · {$e['criticos']} críticos · {$e['vencidas']} vencidas, {$e['por_vencer']} por vencer"
+                    . ($conAud && !$esWin ? ' · sudo-auditor ' . self::AUDITOR[$e['sa_estado']][0] . ($e['sa_error'] !== null ? " ({$e['sa_error']} E / {$e['sa_warning']} W)" : '') . ($e['sa_estado'] === 'error' ? ": {$e['sa_detalle']}" : '') : '')
+                    . ($conSfit && !$esWin ? ' · SFIT ' . self::SFIT[$e['sfit_estado']][0] . ($e['sfit_error'] !== null ? " ({$e['sfit_error']} E / {$e['sfit_warning']} W)" : '') . ($e['sfit_detalle'] ? ": {$e['sfit_detalle']}" : '') : ''));
             }
         } finally {
             @rename("$dir/ansible.out", BASE_PATH . "/storage/corridas/{$corrida}_ansible.log");
@@ -538,16 +566,18 @@ class Accesos
      * Arma un reporte (mismo contenido para Excel y PDF): ['titulo', 'subtitulo', 'resumen' => [[etiqueta, valor, color]],
      * 'secciones' => [['titulo', 'nota', 'columnas' => [[nombre, ancho]], 'filas' => [[celda|['t','c']]]]]]
      */
-    public static function reporte(string $tipo, int $cuenta, int $dias = self::DIAS_AVISO, ?int $servidor = null): array
+    public static function reporte(string $tipo, int $cuenta, int $dias = self::DIAS_AVISO, ?int $servidor = null, ?string $sis = null): array
     {
+        if ($servidor) $sis = null;   // Linux y Windows por separado (un solo servidor: el suyo)
         $map = self::mapaServidores($cuenta);
         $ult = array_filter(self::ultimos($cuenta), fn($e) => $e['estado'] === 'ok' && (!$servidor || (int) $e['servidor_id'] === $servidor));
         $rows = self::cuentasFlota($cuenta, $dias, $servidor);
+        if ($sis) { $ult = Sistema::filtrarLlaves($ult, $cuenta, $sis); $rows = array_values(Sistema::filtrar($rows, $cuenta, $sis, 'servidor_id')); }
         $sitio = fn($sid) => $map[$sid]['sitio'] ?? '';
         $prod = fn($sid) => !empty($map[$sid]['prod']) ? 'PROD' : '';
         $fechaMin = $ult ? min(array_column($ult, 'fecha')) : null; $fechaMax = $ult ? max(array_column($ult, 'fecha')) : null;
         [$titulo] = self::REPORTES[$tipo];
-        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : ''),
+        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
             'subtitulo' => count($ult) . ' servidor(es) · escaneos del ' . ($fechaMin ? substr($fechaMin, 0, 10) . ($fechaMax && substr($fechaMax, 0, 10) !== substr($fechaMin, 0, 10) ? ' al ' . substr($fechaMax, 0, 10) : '') : '—'),
             'resumen' => [], 'secciones' => []];
         $priv = array_values(array_filter($rows, [self::class, 'esPrivilegiada']));

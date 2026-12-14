@@ -21,15 +21,15 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
   <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <div class="btn-group btn-group-sm srv-sis" role="group" aria-label="Inventario">
       <?php foreach (['linux' => ['Linux', 'tux'], 'windows' => ['Windows', 'windows']] as $k => [$t, $ic]): ?>
-      <a href="/servidores?<?= e(http_build_query(array_filter(['q' => $q, 'sistema' => $k === 'windows' ? 'windows' : '', 'estado' => $fEst], 'strlen'))) ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
+      <a href="/servidores?<?= e(http_build_query(array_filter(['q' => $q, 'sistema' => $k, 'estado' => $fEst], 'strlen'))) ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
         <i class="bi bi-<?= $ic ?> me-1"></i><?= $t ?> <span class="badge rounded-pill <?= $fSis === $k ? 'text-bg-light' : 'text-bg-secondary' ?>"><?= (int) $porSistema[$k] ?></span></a>
       <?php endforeach ?>
     </div>
     <span><i class="bi bi-server me-2"></i><?= $fSis === 'windows' ? 'Inventario de Windows' : 'Inventario de Linux' ?><?= $q !== '' ? ' que coinciden con «' . e($q) . '» <a class="small ms-1" href="/servidores">quitar filtro</a>' : '' ?></span>
-    <a data-tour="csv" class="btn btn-sm btn-outline-success ms-auto" href="/servidores?<?= e(http_build_query(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'estado' => $fEst, 'sistema' => $fSis === 'windows' ? 'windows' : '', 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+    <a data-tour="csv" class="btn btn-sm btn-outline-success ms-auto" href="/servidores?<?= e(http_build_query(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'estado' => $fEst, 'sistema' => $fSis, 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
     <?php $repPlat = $fSis === 'windows' ? 'windows' : ($fPlat === 'GCP' ? 'gcp' : ($fPlat === 'VMware' ? 'vmware' : ['vmware', 'gcp'])); require __DIR__ . '/../layout/_reportes.php'; ?>
   </div>
-  <?php $lnk = fn(array $cambia) => '/servidores' . (($qs = http_build_query(array_filter(array_merge(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'estado' => $fEst, 'sistema' => $fSis === 'windows' ? 'windows' : ''], $cambia), 'strlen'))) !== '' ? '?' . e($qs) : '');
+  <?php $lnk = fn(array $cambia) => '/servidores' . (($qs = http_build_query(array_filter(array_merge(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'estado' => $fEst, 'sistema' => $fSis], $cambia), 'strlen'))) !== '' ? '?' . e($qs) : '');
         $chip = fn(string $txt, ?int $n, bool $act, string $href, string $extra = '') => '<a href="' . $href . '" class="btn btn-sm py-0 ' . ($act ? 'btn-primary' : 'btn-outline-secondary') . '">' . $extra . e($txt) . ($n !== null ? ' <span class="badge rounded-pill ' . ($act ? 'text-bg-light' : 'text-bg-secondary') . '">' . $n . '</span>' : '') . '</a>'; ?>
   <div class="d-flex flex-wrap gap-3 px-3 py-2 border-bottom small align-items-center">
     <div class="d-flex flex-wrap gap-1 align-items-center"><span class="text-body-secondary me-1"><i class="bi bi-power me-1"></i>Estado</span>

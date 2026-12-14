@@ -225,8 +225,20 @@ class Dependencias
         $escribir('Conectando…');
         $ok = 0; $tf = 0; $tn = 0;
         try {
-            $fallos = Csd::ejecutarAnsible($sel, $cuenta, $cred, BASE_PATH . '/ansible/dependencias/site.yml', BASE_PATH . '/ansible/dependencias', $dir,
+            $win = array_filter($sel, [WinModulo::class, 'es']);
+            $lin = array_diff_key($sel, $win);
+            $fallos = [];
+            if ($lin) $fallos = Csd::ejecutarAnsible($lin, $cuenta, $cred, BASE_PATH . '/ansible/dependencias/site.yml', BASE_PATH . '/ansible/dependencias', $dir,
                 json_encode(['report_dir' => "$dir/rep", 'dep_muestras' => $muestras, 'dep_pausa' => $pausa, 'dep_sudo' => !empty($par['sudo'])]) . "\n", $log, $escribir, false);
+            // Windows: mismo muestreo con PowerShell (Get-NetTCPConnection o netstat), en el formato de ss. Como administrador se ve el proceso de todas.
+            if ($win) {
+                $escribir('Tomando fotos de las conexiones en Windows…');
+                $ps = "$dir/dependencias_windows.ps1";
+                file_put_contents($ps, strtr((string) file_get_contents(BASE_PATH . '/ansible/dependencias/dependencias_windows.ps1'), ['__M__' => (string) $muestras, '__S__' => (string) $pausa]));
+                $w = WinModulo::correr($win, $cuenta, $cred, $ps, "$dir/win", $log);
+                foreach ($w['salida'] as $id => $t) file_put_contents("$dir/rep/s$id.txt", $t);
+                $fallos += $w['fallos'];
+            }
             $escribir('Guardando…');
             foreach ($sel as $id => $s) {
                 $f = "$dir/rep/s$id.txt";
@@ -324,9 +336,19 @@ class Dependencias
      * Grafo para el mapa (mismo formato que Mapa::datos, con ligas dirigidas y su detalle).
      * Filtros: gestion (incluir SSH, monitoreo, agentes…), srv (solo lo que toca a ese servidor, a 1 o 2 saltos), sitio, min (fotos mínimas).
      */
+    /** ¿En el flujo participa un servidor del sistema (linux|windows)? Sin sistema: siempre */
+    public static function delSistema(int $cuenta, array $x, ?string $sis): bool
+    {
+        if (!$sis) return true;
+        $m = Sistema::mapa($cuenta);
+        $es = fn(string $n) => $n !== '' && $n[0] === 's' && ($m[(int) substr($n, 1)] ?? null) === $sis;
+        return $es((string) $x['o']) || $es((string) $x['d']);
+    }
+
     public static function grafo(int $cuenta, array $f = []): array
     {
-        $flujos = array_filter(self::flujos($cuenta), fn($x) => (!empty($f['gestion']) || !$x['gestion']) && $x['vistas'] >= max(1, (int) ($f['min'] ?? 1)));
+        $flujos = array_filter(self::flujos($cuenta), fn($x) => (!empty($f['gestion']) || !$x['gestion']) && $x['vistas'] >= max(1, (int) ($f['min'] ?? 1))
+            && self::delSistema($cuenta, $x, $f['sis'] ?? null));
         $info = []; foreach (Mapa::servidoresBase($cuenta) as $s) $info['s' . $s['id']] = $s;
         $roles = self::roles($cuenta);
         $sitio = trim((string) ($f['sitio'] ?? ''));

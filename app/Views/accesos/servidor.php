@@ -20,13 +20,27 @@ $dd = fn($d) => $d === null ? '' : ($d < 0 ? 'hace ' . -$d . ' d' : ($d === 0 ? 
   </div>
   <?php if ($ok): ?>
   <div class="row g-3 mt-1">
-    <?php foreach ([['person-fill-exclamation', $e['root_total'], 'Llegan a root (sin root)', 'danger'], ['shield-exclamation', $e['criticos'], 'Críticos', 'danger'], ['exclamation-triangle', $e['altos'], 'Altos', 'warning'],
+    <?php $esWin = ($i['sistema'] ?? '') === 'windows'; ?>
+    <?php foreach ([['person-fill-exclamation', $e['root_total'], $esWin ? 'Administradores' : 'Llegan a root (sin root)', 'danger'], ['shield-exclamation', $e['criticos'], 'Críticos', 'danger'], ['exclamation-triangle', $e['altos'], 'Altos', 'warning'],
                    ['question-circle', $e['revisar'], 'Rol por definir', 'primary'], ['calendar-x', $e['vencidas'], 'Vencidas', 'danger'], ['hourglass-split', $e['por_vencer'], 'Por vencer', 'warning']] as [$ic, $n, $t, $c]): ?>
       <div class="col-6 col-md-2"><div class="sg-kpi"><i class="bi bi-<?= $ic ?> ico" style="background:var(--bs-<?= $c ?>-bg-subtle);color:var(--bs-<?= $c ?>)"></i><div><div class="v"><?= (int) $n ?></div><div class="t"><?= $t ?></div></div></div></div>
     <?php endforeach ?>
   </div>
   <div class="d-flex flex-wrap gap-2 mt-3 small">
     <?php $chip = fn($t, $v, $bien) => '<span class="badge rounded-pill text-bg-' . ($bien === null ? 'light border' : ($bien ? 'success' : 'warning')) . ' fw-normal">' . e($t) . ': <b>' . e($v) . '</b></span>'; ?>
+    <?php if ($esWin): $vOk = true; $vc = ''; $pol = fn($k) => $i['pol:' . $k] ?? '—'; ?>
+    <?= $chip('UAC', $i['uac'] ?? '—', ($i['uac'] ?? '') === 'encendido') ?>
+    <?= $chip('Escritorio remoto', $i['rdp'] ?? '—', null) ?>
+    <?php if (($i['rdp'] ?? '') === 'habilitado'): ?><?= $chip('RDP con NLA', $i['rdp_nla'] ?? '—', ($i['rdp_nla'] ?? '') === 'si') ?><?php endif ?>
+    <?= $chip('LAPS', $i['laps'] ?? '—', ($i['laps'] ?? 'no') !== 'no') ?>
+    <?= $chip('WDigest en texto claro', $i['wdigest_texto_claro'] ?? '—', ($i['wdigest_texto_claro'] ?? '') === 'no') ?>
+    <?= $chip('Admin. local remoto con token completo', $i['admin_remoto_token_completo'] ?? '—', ($i['admin_remoto_token_completo'] ?? '') === 'no') ?>
+    <?= $chip('OpenSSH', $i['sshd'] ?? '—', null) ?>
+    <?= $chip('Dominio', ($i['en_dominio'] ?? '') === 'si' ? ($i['dominio'] ?? 'sí') : 'no (grupo de trabajo)', null) ?>
+    <?= $chip('Longitud mínima', $pol('Minimum password length'), is_numeric($pol('Minimum password length')) ? (int) $pol('Minimum password length') >= 14 : null) ?>
+    <?= $chip('Vigencia máxima (días)', $pol('Maximum password age (days)'), null) ?>
+    <?= $chip('Bloqueo tras intentos', $pol('Lockout threshold'), is_numeric($pol('Lockout threshold')) ? (int) $pol('Lockout threshold') > 0 : false) ?>
+    <?php else: ?>
     <?= $chip('sudo', $i['sudo'] ?? '—', null) ?>
     <?php $vc = (string) ($i['visudo_c'] ?? ''); $vOk = $vc === 'OK' || (str_contains($vc, 'parsed OK') && !preg_match('/syntax error|parse error/i', $vc)) || ($vc !== '' && !str_starts_with($vc, 'ERROR') && !preg_match('/syntax error|parse error|>>>/i', $vc)); ?>
     <?= $chip('visudo -c', $vOk ? 'OK' : 'con errores', $vOk) ?>
@@ -36,6 +50,7 @@ $dd = fn($d) => $d === null ? '' : ($d < 0 ? 'hace ' . -$d . ' d' : ($d === 0 ? 
     <?= $chip('CyberArk EPM', ($i['epm'] ?? '') === 'si' ? 'instalado' . (($i['epm_policy'] ?? '0') !== '0' ? ' con política' : '') : 'no', null) ?>
     <?= $chip('Regla para todos (ALL)', ($i['regla_para_todos'] ?? '') === 'si' ? 'sí' : 'no', ($i['regla_para_todos'] ?? '') !== 'si') ?>
     <?= $chip('PASS_MAX_DAYS', $i['pass_max_defs'] ?? '—', null) ?>
+    <?php endif ?>
   </div>
   <?php if (!$vOk && $vc !== ''): ?><div class="small text-danger mt-2"><code><?= e($i['visudo_c']) ?></code></div><?php endif ?>
   <?php endif ?>

@@ -2,7 +2,7 @@
 /** @var array $f @var array $rows @var array $fotos @var array $fn */
 $qs = http_build_query(array_filter(['gestion' => $f['gestion'] ? 1 : null, 'min' => $f['min'] > 1 ? $f['min'] : null, 'srv' => $f['srv']]));
 $extraTabs = '<a class="btn btn-sm btn-outline-success ms-auto" href="/dependencias/flujos?csv=1' . ($qs ? '&' . e($qs) : '') . '"><i class="bi bi-filetype-csv me-1"></i>CSV</a>';
-$tab = 'flujos'; require __DIR__ . '/_tabs.php';
+$tab = 'flujos'; $conSis = true; require __DIR__ . '/_tabs.php';
 $T = \App\Services\Dependencias::TIPOS; $maxV = max([1, ...array_column($rows, 'vistas')]);
 $nodo = fn($id, $nom) => '<i class="sg-fn" style="background:' . $T[$fn[$id] ?? 'ext'][1] . '" title="' . e($T[$fn[$id] ?? 'ext'][0]) . '"></i>'
   . (str_starts_with($id, 's') ? '<a class="fw-semibold text-decoration-none" href="/dependencias/servidor?id=' . (int) substr($id, 1) . '">' . e($nom) . '</a>' : '<code>' . e($nom) . '</code> <span class="badge text-bg-light border fw-normal">fuera del inventario</span>');

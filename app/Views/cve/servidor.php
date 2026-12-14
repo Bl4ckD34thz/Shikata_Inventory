@@ -2,14 +2,15 @@
 use App\Services\Cve;
 $tab = 'servidores'; require __DIR__ . '/_tabs.php';
 $ok = $e && $e['estado'] === 'ok';
+$esWin = $e && Cve::esAvisoWindows(null, $e['fuente']);
 $cvssCls = fn($v) => $v === null ? 'secondary' : ($v >= 9 ? 'danger' : ($v >= 7 ? 'warning' : ($v >= 4 ? 'info' : 'secondary')));
 ?>
 <div class="atl-card p-4 mb-3">
   <div class="d-flex flex-wrap align-items-start gap-3">
     <div><h5 class="mb-1"><i class="bi bi-hdd me-2"></i><?= e($s['hostname']) ?></h5>
       <div class="small text-body-secondary"><code><?= e((string) $s['ip_acceso']) ?></code> · <?= e((string) $s['so']) ?>
-        <?php if ($e): ?> · escaneado <?= fecha($e['fecha'], true) ?><?= $e['paquetes'] ? ' · ' . (int) $e['paquetes'] . ' paquetes' : '' ?><?php endif ?></div>
-      <?php if ($ok): ?><div class="small text-body-secondary">Kernel que corre <code><?= e((string) $e['kernel_corre']) ?></code><?= $e['kernel_instalado'] ? ' · el más nuevo instalado <code>' . e($e['kernel_instalado']) . '</code>' : '' ?>
+        <?php if ($e): ?> · escaneado <?= fecha($e['fecha'], true) ?><?= $e['paquetes'] ? ' · ' . (int) $e['paquetes'] . ($e['fuente'] === 'windowsmsrc' ? ' actualizaciones instaladas' : ' paquetes') : '' ?><?php endif ?></div>
+      <?php if ($ok): ?><div class="small text-body-secondary"><?php if ($e['fuente'] === 'windowsmsrc'): ?>Build de Windows <code><?= e((string) $e['kernel_corre']) ?></code><?= $e['kernel_instalado'] ? ' · el más nuevo publicado por Microsoft <code>' . e($e['kernel_instalado']) . '</code>' : '' ?><?php else: ?>Kernel que corre <code><?= e((string) $e['kernel_corre']) ?></code><?= $e['kernel_instalado'] ? ' · el más nuevo instalado <code>' . e($e['kernel_instalado']) . '</code>' : '' ?><?php endif ?>
         <?= $e['reinicio'] ? ' <span class="badge text-bg-secondary"><i class="bi bi-arrow-clockwise me-1"></i>falta reiniciar</span>' : '' ?></div><?php endif ?>
     </div>
     <div class="ms-auto d-flex gap-1">
@@ -48,7 +49,8 @@ $cvssCls = fn($v) => $v === null ? 'secondary' : ($v >= 9 ? 'danger' : ($v >= 7 
     </div>
     <input type="search" class="form-control form-control-sm ms-auto" id="buscar" placeholder="CVE, paquete, aviso…" style="max-width:240px" aria-label="Buscar">
   </div>
-  <div class="px-3 py-2 small text-body-secondary border-bottom"><i class="bi bi-terminal me-1"></i>Para corregir todo lo de seguridad en el servidor: <code>dnf update --security</code> (RHEL 7: <code>yum update --security</code>). Un aviso suelto: <code>dnf update --advisory=RHSA-…</code>. Revísalo antes con <code>--assumeno</code>.</div>
+  <?php if ($e['fuente'] === 'windowsmsrc'): ?><div class="px-3 py-2 small text-body-secondary border-bottom"><i class="bi bi-windows me-1"></i>Las actualizaciones de Windows son acumulativas: con instalar <b>la más reciente</b> de la lista (por Windows Update, WSUS o SCCM) y reiniciar se corrigen todas. Cada KB lleva a su página de Microsoft.</div><?php else: ?>
+  <div class="px-3 py-2 small text-body-secondary border-bottom"><i class="bi bi-terminal me-1"></i>Para corregir todo lo de seguridad en el servidor: <code>dnf update --security</code> (RHEL 7: <code>yum update --security</code>). Un aviso suelto: <code>dnf update --advisory=RHSA-…</code>. Revísalo antes con <code>--assumeno</code>.</div><?php endif ?>
   <table class="table table-sm align-middle mb-0 small" id="tH">
     <thead class="table-light"><tr><th>Aviso</th><th>Severidad</th><th>Qué corrige</th><th>CVE</th><th>Paquetes (instalado → corrige)</th><th>Fecha</th></tr></thead>
     <tbody>
@@ -59,9 +61,9 @@ $cvssCls = fn($v) => $v === null ? 'secondary' : ($v >= 9 ? 'danger' : ($v >= 7 
         <td><span class="badge text-bg-<?= $sc ?>"><?= e($st) ?></span><?= $x['reinicio'] ? '<div><span class="badge text-bg-light border mt-1" title="El paquete ya está actualizado; falta reiniciar para que corra el kernel nuevo"><i class="bi bi-arrow-clockwise"></i> solo reiniciar</span></div>' : '' ?></td>
         <td style="min-width:220px;white-space:normal"><?= e($x['titulo']) ?></td>
         <td style="min-width:200px;white-space:normal">
-          <?php foreach (array_slice($cv, 0, 6) as $c): ?><a class="badge text-bg-<?= $cvssCls($c[1]) ?> bg-opacity-75 text-decoration-none fw-normal me-1 mb-1" href="https://access.redhat.com/security/cve/<?= e($c[0]) ?>" target="_blank" rel="noopener" title="CVSS3 <?= e((string) ($c[1] ?? '—')) ?> · <?= e($c[2]) ?>"><?= e($c[0]) ?><?= $c[1] !== null ? ' · ' . e($c[1]) : '' ?></a><?php endforeach ?>
+          <?php foreach (array_slice($cv, 0, 6) as $c): ?><a class="badge text-bg-<?= $cvssCls($c[1]) ?> bg-opacity-75 text-decoration-none fw-normal me-1 mb-1" href="<?= e(Cve::urlCve($c[0], $esWin)) ?>" target="_blank" rel="noopener" title="CVSS3 <?= e((string) ($c[1] ?? '—')) ?> · <?= e($c[2]) ?>"><?= e($c[0]) ?><?= $c[1] !== null ? ' · ' . e($c[1]) : '' ?></a><?php endforeach ?>
           <?php if (count($cv) > 6): ?><details class="d-inline"><summary class="small">+<?= count($cv) - 6 ?> más</summary>
-            <?php foreach (array_slice($cv, 6) as $c): ?><a class="badge text-bg-<?= $cvssCls($c[1]) ?> bg-opacity-75 text-decoration-none fw-normal me-1 mb-1" href="https://access.redhat.com/security/cve/<?= e($c[0]) ?>" target="_blank" rel="noopener"><?= e($c[0]) ?><?= $c[1] !== null ? ' · ' . e($c[1]) : '' ?></a><?php endforeach ?></details><?php endif ?>
+            <?php foreach (array_slice($cv, 6) as $c): ?><a class="badge text-bg-<?= $cvssCls($c[1]) ?> bg-opacity-75 text-decoration-none fw-normal me-1 mb-1" href="<?= e(Cve::urlCve($c[0], $esWin)) ?>" target="_blank" rel="noopener"><?= e($c[0]) ?><?= $c[1] !== null ? ' · ' . e($c[1]) : '' ?></a><?php endforeach ?></details><?php endif ?>
         </td>
         <td style="white-space:normal;min-width:260px"><?php $pqLinea = fn($p) => '<div><b>' . e($p[0]) . '</b> <span class="text-body-secondary">' . e($p[1]) . '</span> → <span class="text-success-emphasis">' . e($p[2]) . '</span></div>'; ?>
           <?= implode('', array_map($pqLinea, array_slice($pq, 0, 3))) ?><?php if (count($pq) > 3): ?><details><summary class="small">+<?= count($pq) - 3 ?> paquetes más</summary><?= implode('', array_map($pqLinea, array_slice($pq, 3))) ?></details><?php endif ?></td>
@@ -70,7 +72,7 @@ $cvssCls = fn($v) => $v === null ? 'secondary' : ($v >= 9 ? 'danger' : ($v >= 7 
     <?php endforeach ?>
     </tbody>
   </table>
-  <div class="small text-body-secondary px-3 py-2 border-top"><i class="bi bi-database me-1"></i>Fuente <?= e(strtoupper((string) $e['fuente'])) ?> de Red Hat generada el <?= e((string) $e['fuente_fecha']) ?>.<?= $e['error'] ? ' ' . e($e['error']) : '' ?>
+  <div class="small text-body-secondary px-3 py-2 border-top"><i class="bi bi-database me-1"></i>Fuente <?= $e['fuente'] === 'windowsmsrc' ? 'boletines de Microsoft (MSRC) revisados al' : e(strtoupper((string) $e['fuente'])) . ' de Red Hat generada el' ?> <?= e((string) $e['fuente_fecha']) ?>.<?= $e['error'] ? ' ' . e($e['error']) : '' ?>
     Si el servidor está en un canal EUS/E4S (versión menor fija), algunos avisos pueden estar corregidos ahí con otra versión.</div>
 </div>
 <?php ob_start() ?>

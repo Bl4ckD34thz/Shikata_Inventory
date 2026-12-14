@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Csd, Estandar, Progreso, Trabajos};
+use App\Services\{Csd, Estandar, Progreso, Sistema, Trabajos};
 
 /** Cumplimiento CSD: medición con ReporteCsd v5 (editable), resultados, cobertura del catálogo y playbook */
 class CumplimientoController extends Controller
@@ -21,7 +21,15 @@ class CumplimientoController extends Controller
     public function index(): void
     {
         $id = Cuenta::id(); $est = $this->est();
-        $srv = Csd::medibles($id);
+        // Linux y Windows por separado. El estándar también es de un solo sistema: si cambian el selector, se cambia a un estándar
+        // de ese sistema; si escogen un estándar de Windows (o de Linux), el selector lo sigue
+        $sisGet = $_GET['sistema'] ?? null;
+        if (in_array($sisGet, ['linux', 'windows'], true) && ($sisGet === 'windows') !== ($est['motor'] === 'windows')) {
+            $otro = $sisGet === 'windows' ? (array_values(array_filter(Estandar::lista($id), fn($x) => $x['motor'] === 'windows'))[0] ?? null) : Estandar::defecto($id);
+            if ($otro && ($otro['motor'] === 'windows') === ($sisGet === 'windows')) { Estandar::escoger($id, (int) $otro['id']); $est = $this->est(); }
+        }
+        $_GET['sistema'] = $est['motor'] === 'windows' ? 'windows' : 'linux'; Sistema::actual();
+        $srv = array_values(Sistema::filtrar(Csd::medibles($id), $id));
         $vig = Csd::parametros();
         $ult = [];
         foreach (DB::all("SELECT m.* FROM csd_mediciones m JOIN (SELECT servidor_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? GROUP BY servidor_id) u ON u.id = m.id", [$id, $est['id']]) as $m)

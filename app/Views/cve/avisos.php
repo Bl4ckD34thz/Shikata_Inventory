@@ -1,6 +1,6 @@
 <?php
 use App\Services\Cve;
-$tab = 'avisos'; require __DIR__ . '/_tabs.php';
+$tab = 'avisos'; $conSis = true; require __DIR__ . '/_tabs.php';
 ?>
 <div class="atl-card">
   <div class="card-header d-flex flex-wrap align-items-center gap-2">

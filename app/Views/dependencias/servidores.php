@@ -1,7 +1,7 @@
 <?php
 /** @var array $srv @var array $ult @var array $fotos @var array $creds @var ?array $enCurso @var array $corridas */
 use App\Services\Dependencias;
-$tab = 'servidores'; require __DIR__ . '/_tabs.php';
+$tab = 'servidores'; $conSis = true; require __DIR__ . '/_tabs.php';
 ?>
 <?php if ($enCurso): ?>
 <div class="alert alert-primary d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span>

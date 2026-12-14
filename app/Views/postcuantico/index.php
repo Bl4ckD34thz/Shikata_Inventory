@@ -14,6 +14,7 @@ $qs = fn($x) => '/postcuantico' . ($x ? '?f=' . $x : '');
 <?php endif ?>
 
 <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+  <?php require __DIR__ . '/../layout/_sistema.php'; ?>
   <div class="small text-body-secondary" style="max-width:900px"><i class="bi bi-info-circle me-1"></i>
     Revisa qué ofrece el SSH de cada servidor <b>antes de pedir usuario</b>: no inicia sesión ni deja nada. <b>Híbrido postcuántico</b> = combina un algoritmo clásico (X25519) con uno postcuántico
     (ML-KEM, estándar NIST, o sntrup761): la sesión sigue protegida aunque mañana exista una computadora cuántica que rompa el clásico («guardar hoy, descifrar mañana»).</div>

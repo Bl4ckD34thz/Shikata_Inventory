@@ -1,5 +1,6 @@
 <?php /* Pestañas de Dependencias. Antes del require: $tab = mapa | flujos | hallazgos | servidores */ ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+<?php if (!empty($conSis)) require __DIR__ . '/../layout/_sistema.php'; ?>
 <ul class="nav nav-pills small gap-1 mb-0">
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'mapa' ? 'active' : '' ?>" href="/dependencias"><i class="bi bi-diagram-2 me-1"></i>Mapa de comunicación</a></li>
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'flujos' ? 'active' : '' ?>" href="/dependencias/flujos"><i class="bi bi-arrow-left-right me-1"></i>Flujos</a></li>

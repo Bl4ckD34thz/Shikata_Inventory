@@ -1,5 +1,6 @@
 <?php /* Pestañas de Cuentas y sudo. Antes del require: $tab = servidores | cuentas | vigencias | sfit | roles */ ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+<?php if (!empty($conSis)) require __DIR__ . '/../layout/_sistema.php'; ?>
 <ul class="nav nav-pills gap-1 mb-0">
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'servidores' ? 'active' : '' ?>" href="/accesos"><i class="bi bi-hdd-stack me-1"></i>Servidores</a></li>
   <li class="nav-item"><a class="nav-link py-1 <?= $tab === 'cuentas' ? 'active' : '' ?>" href="/accesos/cuentas"><i class="bi bi-person-exclamation me-1"></i>Cuentas privilegiadas</a></li>

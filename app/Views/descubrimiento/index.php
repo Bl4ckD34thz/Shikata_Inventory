@@ -1,6 +1,6 @@
 <?php
 use App\Services\Descubrimiento;
-$tab = 'servidores'; require __DIR__ . '/_tabs.php'; require __DIR__ . '/_comp.php';
+$tab = 'servidores'; $conSis = true; require __DIR__ . '/_tabs.php'; require __DIR__ . '/_comp.php';
 $okUlt = array_filter($ult, fn($e) => $e['estado'] === 'ok');
 $apps = array_filter($prods, fn($p) => in_array($p['categoria'], Descubrimiento::APLICATIVO, true));
 $agentes = array_filter($prods, fn($p) => in_array($p['categoria'], ['Monitoreo', 'Seguridad', 'Gestión', 'Respaldo'], true));

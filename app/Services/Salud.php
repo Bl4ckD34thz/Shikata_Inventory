@@ -180,9 +180,22 @@ class Salud
         $escribir('Conectando…');
         $ok = 0; $nc = 0; $nw = 0; $peores = [];
         try {
-            Descubrimiento::scriptRemoto(BASE_PATH . '/ansible/salud/files/salud.py');
-            $fallos = Csd::ejecutarAnsible($sel, $cuenta, $cred, BASE_PATH . '/ansible/salud/site.yml', BASE_PATH . '/ansible/salud', $dir,
-                json_encode(['report_dir' => "$dir/rep", 'salud_modo' => $modo, 'salud_sudo' => $sudo, 'salud_umbrales' => self::umbrales()]) . "\n", $log, $escribir, false);
+            $win = $modo === 'cluster' ? [] : array_filter($sel, [WinModulo::class, 'es']);
+            $lin = array_diff_key($sel, array_filter($sel, [WinModulo::class, 'es']));
+            $fallos = [];
+            if ($modo === 'cluster') foreach (array_diff_key($sel, $lin) as $id => $_) $fallos[$id] = 'Windows: el healthcheck de clusters todavía es solo para Linux (usa el healthcheck general)';
+            if ($lin) {
+                Descubrimiento::scriptRemoto(BASE_PATH . '/ansible/salud/files/salud.py');
+                $fallos += Csd::ejecutarAnsible($lin, $cuenta, $cred, BASE_PATH . '/ansible/salud/site.yml', BASE_PATH . '/ansible/salud', $dir,
+                    json_encode(['report_dir' => "$dir/rep", 'salud_modo' => $modo, 'salud_sudo' => $sudo, 'salud_umbrales' => self::umbrales()]) . "\n", $log, $escribir, false);
+            }
+            // Windows: métricas crudas por PowerShell (solo lectura) y aquí se califican con los mismos umbrales
+            if ($win) {
+                $escribir('Revisando la salud de Windows…');
+                $w = WinModulo::correr($win, $cuenta, $cred, BASE_PATH . '/ansible/salud/salud_windows.ps1', "$dir/win", $log);
+                foreach ($w['salida'] as $id => $t) file_put_contents("$dir/rep/s$id.txt", SaludWin::convertir($t, self::umbrales()));
+                $fallos += $w['fallos'];
+            }
             $escribir('Guardando…');
             foreach ($sel as $id => $s) {
                 $f = "$dir/rep/s$id.txt";
@@ -211,7 +224,7 @@ class Salud
     private static function colorEst(string $e): ?string { return ['CRIT' => 'danger', 'ERROR' => 'dark', 'WARN' => 'warning', 'OK' => 'success', 'INFO' => 'info'][$e] ?? null; }
 
     /** Reporte para Excel y PDF (formato común Accesos::xlsx / Accesos::pdf). $tipo: general | clusters */
-    public static function reporte(string $tipo, int $cuenta, ?int $servidor = null): array
+    public static function reporte(string $tipo, int $cuenta, ?int $servidor = null, ?string $sis = null): array
     {
         if ($tipo === 'clusters') {
             $cl = array_filter(self::clusters($cuenta), fn($c) => $c['estado'] !== 'aislado');
@@ -225,10 +238,12 @@ class Salud
             return $r;
         }
         $ult = array_filter(self::ultimos($cuenta), fn($e) => !$servidor || (int) $e['servidor_id'] === $servidor);
+        if ($servidor) $sis = null;   // Linux y Windows por separado (un solo servidor: el suyo)
+        if ($sis) $ult = Sistema::filtrarLlaves($ult, $cuenta, $sis);
         $res = self::resultados(array_column(array_filter($ult, fn($e) => $e['estado'] === 'ok'), 'id'), false);
         $map = Descubrimiento::mapa($cuenta);
         $f = array_column($ult, 'fecha');
-        $r = ['titulo' => 'Healthcheck de servidores' . ($servidor && $ult ? ' · ' . reset($ult)['host'] : ''),
+        $r = ['titulo' => 'Healthcheck de servidores' . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
             'subtitulo' => count($ult) . ' servidor(es) · ' . ($f ? substr(min($f), 0, 16) . (substr(max($f), 0, 10) !== substr(min($f), 0, 10) ? ' al ' . substr(max($f), 0, 16) : '') : '—') . ' · solo lectura',
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Con críticos', (string) count(array_filter($ult, fn($e) => $e['peor'] === 'CRIT')), 'danger'],
                 ['Con advertencias', (string) count(array_filter($ult, fn($e) => $e['peor'] === 'WARN')), 'warning'], ['Sin respuesta', (string) count(array_filter($ult, fn($e) => $e['estado'] !== 'ok')), 'secondary']], 'secciones' => []];

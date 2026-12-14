@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Csd, Cve, Progreso, Trabajos};
+use App\Services\{Csd, Cve, Progreso, Sistema, Trabajos};
 
 /** Vulnerabilidades (CVE) por servidor: escaneo de solo lectura + comparación contra las fuentes oficiales */
 class CveController extends Controller
@@ -13,11 +13,16 @@ class CveController extends Controller
         $srv = Cve::escaneables($id);
         foreach ($srv as &$s) { $s['sk'] = Csd::sitioClave($s); $s['sitio_n'] = Csd::sitioNombre($s['sk'], $s); } unset($s);
         $ult = Cve::ultimos($id);
+        // Linux y Windows por separado: solo el sistema escogido (lista, números y gráfica)
+        $srv = array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])));
+        $sisN = Sistema::conteo($srv, $id);
+        $srv = array_values(Sistema::filtrar($srv, $id));
+        $ult = Sistema::filtrarLlaves($ult, $id);
         // Primero lo más riesgoso de lo escaneado; luego lo que falta escanear
         $peso = fn($s) => ($u = $ult[$s['id']] ?? null) && $u['estado'] === 'ok' ? [0, -$u['criticos'], -$u['importantes'], -$u['cves']] : [$u ? 1 : 2, 0, 0, 0];
         usort($srv, fn($a, $b) => [...$peso($a), strtolower($a['hostname'])] <=> [...$peso($b), strtolower($b['hostname'])]);
         $creds = DB::all('SELECT id, nombre, usuario, auth, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre', [$id]);
-        $this->render('cve/index', ['titulo' => 'Vulnerabilidades (CVE)', 'srv' => array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']]))),
+        $this->render('cve/index', ['titulo' => 'Vulnerabilidades (CVE)', 'srv' => $srv, 'sisN' => $sisN,
             'ult' => $ult, 'creds' => $creds, 'kpi' => self::kpi($id, $ult), 'fuentes' => Cve::fuentes(),
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'cve' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'cve' ORDER BY c.id DESC LIMIT 8", [$id])]);
@@ -108,7 +113,7 @@ class CveController extends Controller
     public function avisos(): void
     {
         $cuenta = Cuenta::id(); $q = trim((string) $this->input('q'));
-        $ult = array_filter(Cve::ultimos($cuenta), fn($e) => $e['estado'] === 'ok');
+        $ult = array_filter(Sistema::filtrarLlaves(Cve::ultimos($cuenta), $cuenta), fn($e) => $e['estado'] === 'ok');
         $rows = [];
         if ($ult) {
             $ids = implode(',', array_map('intval', array_column($ult, 'id')));
@@ -118,7 +123,7 @@ class CveController extends Controller
                     MAX(h.cves) cves FROM cve_hallazgos h JOIN cve_escaneos e ON e.id = h.escaneo_id WHERE h.escaneo_id IN ($ids) $w GROUP BY h.aviso", $p);
             usort($rows, fn($a, $b) => [Cve::SEV[$b['severidad']][2] ?? 0, $b['servidores'], $b['cvss_max'] ?? 0] <=> [Cve::SEV[$a['severidad']][2] ?? 0, $a['servidores'], $a['cvss_max'] ?? 0]);
         }
-        if ($this->input('csv')) $this->csv('cve_avisos_' . date('Ymd') . '.csv', ['Aviso', 'Severidad', 'Título', 'Fecha', 'CVE', 'CVSS3 máx', 'Servidores', 'URL'],
+        if ($this->input('csv')) $this->csv('cve_avisos_' . Sistema::actual() . '_' . date('Ymd') . '.csv', ['Aviso', 'Severidad', 'Título', 'Fecha', 'CVE', 'CVSS3 máx', 'Servidores', 'URL'],
             array_map(fn($r) => [$r['aviso'], Cve::SEV[$r['severidad']][0] ?? $r['severidad'], $r['titulo'], $r['fecha_aviso'], implode(' ', array_column(json_decode($r['cves'], true) ?: [], 0)), $r['cvss_max'], $r['servidores'], $r['url']], $rows));
         $this->render('cve/avisos', ['titulo' => 'CVE · Avisos en la flota', 'rows' => $rows, 'q' => $q, 'escaneados' => count($ult)]);
     }
@@ -144,7 +149,7 @@ class CveController extends Controller
     public function actualizarFuentes(): void
     {
         soltar_sesion();
-        set_time_limit(600);
+        set_time_limit(1800);   // la primera vez Windows baja 24 boletines de Microsoft (~20 MB cada uno)
         $ok = []; $mal = [];
         foreach (Cve::fuentes() as $f) {
             try { $ok[] = Cve::actualizarFuente($f['familia'], $f['ver']); } catch (\Throwable $t) { $mal[] = $f['nombre'] . ': ' . $t->getMessage(); }
@@ -159,8 +164,10 @@ class CveController extends Controller
     public function subirFuente(): void
     {
         $f = $_FILES['oval'] ?? null; $v = (string) $this->input('ver');
-        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !isset(Cve::FUENTES['rhel']['versiones'][$v])) { flash('Escoge la versión y el archivo rhel-N.oval.xml.bz2 (para RHEL 7, rhel-7-els.oval.xml.bz2).', 'error'); $this->redirect('/cve/fuentes'); }
-        try { $r = Cve::actualizarFuente('rhel', $v, $f['tmp_name']); Auth::evento('cve_fuentes', "Subió la fuente de RHEL $v"); flash("Fuente cargada. $r"); }
+        $fam = $v === 'msrc' ? 'windows' : 'rhel';
+        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !isset(Cve::FUENTES[$fam]['versiones'][$v])) { flash('Escoge la versión y el archivo: rhel-N.oval.xml.bz2 (para RHEL 7, rhel-7-els.oval.xml.bz2) o, para Windows, el boletín de Microsoft en .json o un .zip con varios.', 'error'); $this->redirect('/cve/fuentes'); }
+        set_time_limit(600);
+        try { $r = Cve::actualizarFuente($fam, $v, $f['tmp_name']); Auth::evento('cve_fuentes', $fam === 'windows' ? 'Subió boletines de Microsoft (Windows)' : "Subió la fuente de RHEL $v"); flash("Fuente cargada. $r"); }
         catch (\Throwable $t) { flash($t->getMessage(), 'error'); }
         $this->redirect('/cve/fuentes');
     }

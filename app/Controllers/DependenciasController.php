@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Dependencias, Descubrimiento, Mapa, Progreso, Trabajos};
+use App\Services\{Dependencias, Descubrimiento, Mapa, Progreso, Sistema, Trabajos};
 
 /** Dependencias de aplicaciones: quién se comunica con quién, por qué puerto y con qué servicio (ss, solo lectura) */
 class DependenciasController extends Controller
@@ -10,7 +10,9 @@ class DependenciasController extends Controller
     private function filtros(): array
     {
         return ['gestion' => (bool) $this->input('gestion'), 'sitio' => (string) $this->input('sitio', ''), 'min' => max(1, (int) $this->input('min', 1)),
-                'srv' => (int) $this->input('srv') ?: null, 'saltos' => max(1, min(3, (int) $this->input('saltos', 1)))];
+                'srv' => (int) $this->input('srv') ?: null, 'saltos' => max(1, min(3, (int) $this->input('saltos', 1))),
+                // Linux y Windows por separado: flujos donde participa al menos un servidor del sistema escogido (con «srv» manda ese servidor)
+                'sis' => $this->input('srv') ? null : Sistema::actual()];
     }
 
     /** Mapa de comunicación */
@@ -18,7 +20,7 @@ class DependenciasController extends Controller
     {
         $cuenta = Cuenta::id(); $f = $this->filtros();
         $g = Dependencias::grafo($cuenta, $f);
-        $ult = Dependencias::ultimos($cuenta);
+        $ult = $f['sis'] ? Sistema::filtrarLlaves(Dependencias::ultimos($cuenta), $cuenta) : Dependencias::ultimos($cuenta);
         $this->render('dependencias/index', ['titulo' => 'Dependencias de aplicaciones', 'f' => $f, 'g' => $g, 'pan' => Dependencias::panorama($cuenta, $g['fl']),
             'activos' => (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]),
             'srvF' => $f['srv'] ? DB::one('SELECT id, hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$f['srv'], $cuenta]) : null,
@@ -32,7 +34,7 @@ class DependenciasController extends Controller
     {
         $cuenta = Cuenta::id(); $f = $this->filtros();
         $rows = array_values(array_filter(Dependencias::flujos($cuenta), fn($x) => ($f['gestion'] || !$x['gestion']) && $x['vistas'] >= $f['min']
-            && (!$f['srv'] || $x['o'] === 's' . $f['srv'] || $x['d'] === 's' . $f['srv'])));
+            && (!$f['srv'] || $x['o'] === 's' . $f['srv'] || $x['d'] === 's' . $f['srv']) && Dependencias::delSistema($cuenta, $x, $f['sis'])));
         if ($this->input('csv')) {
             Auth::evento('dep_reporte', 'flujos csv');
             $this->csv('shikata_dependencias_' . date('Ymd_Hi') . '.csv', ['Origen', 'Proceso origen', 'Destino', 'Puerto', 'Servicio', 'Proceso destino', 'Fotos', 'Primera vez', 'Última vez', 'Gestión/monitoreo', 'Visto desde'],
@@ -46,8 +48,12 @@ class DependenciasController extends Controller
     {
         $id = Cuenta::id();
         $srv = Descubrimiento::escaneables($id); $ult = Dependencias::ultimos($id);
+        // Linux y Windows por separado
+        $srv = array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])));
+        $sisN = Sistema::conteo($srv, $id);
+        $srv = Sistema::filtrar($srv, $id); $ult = Sistema::filtrarLlaves($ult, $id);
         usort($srv, fn($a, $b) => [isset($ult[$a['id']]) ? 0 : 1, strtolower($a['hostname'])] <=> [isset($ult[$b['id']]) ? 0 : 1, strtolower($b['hostname'])]);
-        $this->render('dependencias/servidores', ['titulo' => 'Dependencias · servidores', 'srv' => array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']]))),
+        $this->render('dependencias/servidores', ['titulo' => 'Dependencias · servidores', 'srv' => $srv, 'sisN' => $sisN,
             'ult' => $ult, 'fotos' => Dependencias::fotos($id),
             'creds' => DB::all('SELECT id, nombre, usuario, auth, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre', [$id]),
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'dep' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),

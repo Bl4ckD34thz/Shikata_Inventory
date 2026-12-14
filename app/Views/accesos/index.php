@@ -1,6 +1,6 @@
 <?php
 use App\Services\Accesos;
-$tab = 'servidores'; require __DIR__ . '/_tabs.php';
+$tab = 'servidores'; $conSis = true; require __DIR__ . '/_tabs.php';
 $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) $n . '</span>' : '<span class="text-body-tertiary">0</span>';
 ?>
 <?php if ($enCurso): ?>

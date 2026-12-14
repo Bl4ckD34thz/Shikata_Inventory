@@ -11,14 +11,14 @@ $faltan = $oscap['falta'] + $oscap['sin_ds'] + $oscap['sin_perfil'] + $oscap['si
       <table class="table table-sm align-middle mb-0 small">
         <thead class="table-light"><tr><th>Estándar</th><th>Motor</th><th>RHEL</th><th class="text-end">Controles</th><th class="text-end">Mediciones</th><th></th></tr></thead>
         <tbody>
-        <?php foreach ($lista as $x): $osc = $x['motor'] === 'openscap'; $propio = $x['cuenta_id'] !== null; $vers = json_decode((string) $x['versiones'], true) ?: []; ?>
+        <?php foreach ($lista as $x): $osc = $x['motor'] === 'openscap'; $win = $x['motor'] === 'windows'; $propio = $x['cuenta_id'] !== null; $vers = json_decode((string) $x['versiones'], true) ?: []; ?>
           <tr class="<?= (int) $x['id'] === (int) $act['id'] ? 'table-primary' : '' ?>">
             <td><b><?= e($x['nombre']) ?></b><?= (int) $x['id'] === (int) $act['id'] ? ' <span class="badge text-bg-primary">en uso</span>' : '' ?>
-              <div class="text-body-secondary"><?= $osc ? 'Incluido · perfil <code>' . e($x['perfil']) . '</code>' : 'Importado en zip' . ($x['archivo'] ? ' (' . e($x['archivo']) . ')' : '') . ($x['importado_por'] ? ' por ' . e($x['importado_por']) : '') . ($x['creado_en'] ? ' · ' . fecha($x['creado_en'], true) : '') ?></div>
+              <div class="text-body-secondary"><?= $win ? 'Incluido · PowerShell de solo lectura en Windows Server' : ($osc ? 'Incluido · perfil <code>' . e($x['perfil']) . '</code>' : 'Importado en zip' . ($x['archivo'] ? ' (' . e($x['archivo']) . ')' : '') . ($x['importado_por'] ? ' por ' . e($x['importado_por']) : '') . ($x['creado_en'] ? ' · ' . fecha($x['creado_en'], true) : '')) ?></div>
               <?php if ($x['descripcion']): ?><div class="text-body-secondary fst-italic"><?= e(mb_strimwidth($x['descripcion'], 0, 160, '…')) ?></div><?php endif ?></td>
-            <td><span class="badge <?= $osc ? 'text-bg-info' : 'text-bg-primary' ?>"><?= $osc ? 'OpenSCAP' : 'playbook propio' ?></span></td>
-            <td><?= e(implode(', ', $vers)) ?></td>
-            <td class="text-end"><?= $osc ? '<span class="text-body-secondary" title="Los define el perfil CIS del scap-security-guide de cada servidor">perfil CIS</span>' : (int) $x['controles'] . ' <span class="text-body-secondary">· ' . (int) $x['archivos'] . ' archivos</span>' ?></td>
+            <td><span class="badge <?= $osc || $win ? 'text-bg-info' : 'text-bg-primary' ?>"><?= $win ? 'Windows · PowerShell' : ($osc ? 'OpenSCAP' : 'playbook propio') ?></span></td>
+            <td><?= $win ? 'Windows Server 2012–2025' : e(implode(', ', $vers)) ?></td>
+            <td class="text-end"><?= $win ? count(\App\Services\CisWin::controles()) : ($osc ? '<span class="text-body-secondary" title="Los define el perfil CIS del scap-security-guide de cada servidor">perfil CIS</span>' : (int) $x['controles'] . ' <span class="text-body-secondary">· ' . (int) $x['archivos'] . ' archivos</span>') ?></td>
             <td class="text-end"><?= (int) $x['mediciones'] ?></td>
             <td class="text-end text-nowrap">
               <?php if ((int) $x['id'] !== (int) $act['id']): ?>
