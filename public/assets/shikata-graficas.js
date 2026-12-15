@@ -168,8 +168,9 @@
                              : el('rect', {x: x0, y: y1, width: bw, height: h, fill: series[i].color || col(i)}));
         acc += v;
       });
-      // etiqueta directa solo en la columna más alta
-      if (j === jMax) svg.appendChild(el('text', {x: cxj(j), y: y(max) - 6, 'text-anchor': 'middle', class: 'sg-lbl'}, num(max)));
+      // etiqueta directa solo en la columna más alta (o la que traiga cada columna en d.arriba)
+      if (d.arriba) { if (tot[j] && j % cada === 0) svg.appendChild(el('text', {x: cxj(j), y: y(tot[j]) - 6, 'text-anchor': 'middle', class: 'sg-lbl'}, d.arriba[j])); }
+      else if (j === jMax) svg.appendChild(el('text', {x: cxj(j), y: y(max) - 6, 'text-anchor': 'middle', class: 'sg-lbl'}, num(max)));
       const hit = el('rect', {x: m.l + iw / n * j, y: m.t, width: iw / n, height: ih, fill: 'transparent', class: 'sg-hit'});
       hit.addEventListener('mousemove', ev => { g.classList.add('sg-on'); verTip(ev, `<div class="sg-tip-t">${esc(d.etiquetaX ? d.etiquetaX(lab) : lab)}</div>` +
         series.map((s, i) => s.vals[j] ? fila(s.color || col(i), s.nombre, num(s.vals[j])) : '').join('') + (vis.length > 1 ? `<div class="sg-tip-tot">Total <b>${num(tot[j])}</b></div>` : '') + (vis.length ? '' : '<div class="sg-tip-n">Sin movimientos</div>')); });
@@ -177,7 +178,7 @@
       svg.appendChild(g); svg.appendChild(hit);
     });
     box.innerHTML = ''; box.appendChild(svg);
-    box.insertAdjacentHTML('beforeend', leyenda(series.map((s, i) => { const t = s.vals.reduce((a, b) => a + b, 0); return {color: s.color || col(i), nombre: s.nombre, valor: num(t), off: !t}; })));
+    box.insertAdjacentHTML('beforeend', leyenda(series.map((s, i) => { const t = d.foto ? (s.vals[n - 1] || 0) : s.vals.reduce((a, b) => a + b, 0); return {color: s.color || col(i), nombre: s.nombre, valor: d.sinTotal ? '' : num(t), off: !t}; })));   // «foto»: cada columna es un corte; la leyenda dice el último
   }
 
   /* ---------- líneas (cumplimiento en el tiempo) ---------- */
@@ -384,6 +385,15 @@
     const ya = box.nextElementSibling?.classList.contains('sg-tablaw');
     if (ya) { box.nextElementSibling.remove(); box.hidden = false; b.classList.remove('active'); return; }
     box.insertAdjacentHTML('afterend', `<div class="sg-tablaw">${tabla(sg.tipo, sg.d)}</div>`); box.hidden = true; b.classList.add('active');
+  });
+  // Gráficas de avance: Semanas | Meses
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-sg-periodo]'); if (!b) return;
+    const c = b.closest('[data-sg-avance]'), p = b.dataset.sgPeriodo, t = c.querySelector('[data-sg-tabla]');
+    if (t.classList.contains('active')) t.click();   // cierra la tabla del otro periodo
+    c.querySelectorAll('[data-sg-periodo]').forEach(x => { const on = x === b; x.classList.toggle('btn-primary', on); x.classList.toggle('btn-outline-secondary', !on); x.setAttribute('aria-pressed', on); });
+    c.querySelectorAll('[data-sg-per]').forEach(x => x.hidden = x.dataset.sgPer !== p);
+    t.dataset.sgTabla = c.dataset.sgAvance + p;
   });
   /* ---------- contadores .sg-kpi de todas las páginas ---------- */
   // Toman el color de su ícono (acento, degradado y sombra) y su número cuenta hacia arriba al aparecer

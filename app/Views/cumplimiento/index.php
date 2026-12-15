@@ -1,9 +1,9 @@
 <?php
 use App\Services\{Csd, Oscap};
 $tab = 'resultados'; $conSis = true; require __DIR__ . '/_tabs.php';
-$esOscap = $est['motor'] === 'openscap';
+$esOscap = $est['motor'] === 'openscap' && !$todos;
 $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80 ? 'warning' : 'danger'));
-$puedeMedir = puede('operador');
+$puedeMedir = puede('operador') && !$todos;   // en «Todos» solo se consulta: cada estándar se mide en su sistema
 ?>
 <?php if ($enCurso): ?>
 <div class="alert alert-primary d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span>
@@ -72,9 +72,12 @@ $puedeMedir = puede('operador');
   </tbody></table>
 </div>
 
+<div class="mb-3"><?php $av = ['id' => 'gAvC', 'titulo' => 'Avance del cumplimiento', 'icono' => 'bar-chart-steps', 'd' => $avance]; require __DIR__ . '/../layout/_avance.php'; ?></div>
+
 <div class="atl-card">
   <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <span><i class="bi bi-shield-check me-2"></i>Servidores (<?= count($srv) ?>)</span>
+    <?php if ($todos && puede('operador')): ?><small class="text-body-secondary"><i class="bi bi-info-circle me-1"></i>Para medir escoge Linux o Windows: cada sistema usa su propio estándar.</small><?php endif ?>
     <span class="small text-body-secondary ms-2" id="selCuenta"></span>
     <?php if ($puedeMedir): ?>
       <button type="button" class="btn btn-sm btn-primary ms-auto" id="btnMedir" disabled><i class="bi bi-play-circle me-1"></i>Medir seleccionados</button>
@@ -90,18 +93,19 @@ $puedeMedir = puede('operador');
   </div>
   <table class="table table-sm table-hover align-middle mb-0 small atl-dt text-nowrap" data-pagina="50" id="tCsd">
     <thead class="table-light"><tr><?php if ($puedeMedir): ?><th class="no-orden"><input type="checkbox" class="form-check-input" id="selTodas" title="Marcar todos los medibles que coinciden con el filtro"></th><?php endif ?>
-      <th>Servidor</th><th>Sitio</th><th>SO</th><th>Cumplimiento</th><th class="text-end">Cumple</th><th class="text-end">No cumple</th><th class="text-end">Revisar</th><th class="text-end">Excluidos</th><th>Fecha</th><th>Credencial</th></tr></thead>
+      <th>Servidor</th><th>Sitio</th><th>SO</th><?= $todos ? '<th>Estándar</th>' : '' ?><th>Cumplimiento</th><th class="text-end">Cumple</th><th class="text-end">No cumple</th><th class="text-end">Revisar</th><th class="text-end">Excluidos</th><th>Fecha</th><th>Credencial</th></tr></thead>
     <tbody>
     <?php foreach ($srv as $s): $m = $ult[$s['id']] ?? null; $pct = $m && $m['estado'] === 'ok' ? (float) $m['pct'] : null;
       $cat = $s['motivo'] ? 'no' : (!$m ? 'sin' : ($m['estado'] !== 'ok' || $pct === null ? 'error' : ($pct >= 90 ? 'ge90' : ($pct >= 75 ? 'm' : 'lt75')))); ?>
       <tr data-sid="<?= (int) $s['id'] ?>" data-cat="<?= $cat ?>">
         <?php if ($puedeMedir): ?><td><?php if (!$s['motivo']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-cred="<?= e($s['cred'] ?: '—') ?>" data-credid="<?= (int) $s['credencial_id'] ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-win="<?= !empty($s['windows']) ? 1 : 0 ?>" data-ver="<?= (int) $s['ver'] ?>" data-oscap="<?= e($s['oscap_estado'] ?? '') ?>"><?php endif ?></td><?php endif ?>
-        <td><?= $m ? '<a href="/csd/servidor?id=' . (int) $s['id'] . '"><b>' . e($s['hostname']) . '</b></a>' : '<b>' . e($s['hostname']) . '</b>' ?>
+        <td><?= $m ? '<a href="/csd/servidor?id=' . (int) $s['id'] . ($todos ? '&amp;m=' . (int) $m['id'] : '') . '"><b>' . e($s['hostname']) . '</b></a>' : '<b>' . e($s['hostname']) . '</b>' ?>
           <?= $s['prod'] ? ' <span class="badge text-bg-danger" title="Producción: medir solo con autorización">PROD</span>' : '' ?>
           <div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>
         <td><?= e($sitios[$s['sk']]['nombre'] ?? '') ?></td>
         <td data-order="<?= (int) $s['ver'] ?>"><?php if ($s['ver']): ?><span class="badge text-bg-light border">RHEL <?= (int) $s['ver'] ?></span><?= isset(Csd::SUSTITUTA[$s['ver']]) ? ' <span class="badge text-bg-warning" title="Sin CSD firmado: se evalúa con el de RHEL ' . Csd::SUSTITUTA[$s['ver']] . '">provisional</span>' : '' ?><?php else: ?><span class="text-body-secondary"><?= e(mb_strimwidth((string) $s['so'], 0, 30, '…')) ?></span><?php endif ?>
           <?php if ($esOscap && !$s['motivo']): $oe = $s['oscap_estado'] ?? null; ?><div><span class="badge text-bg-<?= $oe ? Oscap::ESTADOS[$oe][1] ?? 'secondary' : 'light border' ?> fw-normal" title="<?= e(($s['oscap_detalle'] ?? '') . ($s['oscap_revisado_en'] ? ' · validado ' . $s['oscap_revisado_en'] : '')) ?>">OpenSCAP: <?= $oe ? e(Oscap::ESTADOS[$oe][0] ?? $oe) : 'sin validar' ?></span></div><?php endif ?></td>
+        <?= $todos ? '<td>' . e($s['est_n']) . '</td>' : '' ?>
         <td data-order="<?= $pct ?? -1 ?>" style="min-width:150px"><?php if ($pct !== null): ?>
             <div class="d-flex align-items-center gap-2"><div class="progress flex-grow-1" style="height:8px"><div class="progress-bar bg-<?= $color($pct) ?>" style="width:<?= $pct ?>%"></div></div><b class="text-<?= $color($pct) ?>"><?= $pct ?> %</b></div>
             <?= $m['viejos'] ? '<small class="text-warning-emphasis" title="Umbrales que cambiaron: ' . e(implode(', ', $m['viejos'])) . '"><i class="bi bi-exclamation-triangle me-1"></i>volver a medir</small>' : '' ?>
@@ -118,7 +122,8 @@ $puedeMedir = puede('operador');
     <?php endforeach ?>
     </tbody>
   </table>
-  <p class="small text-body-secondary px-3 py-2 mb-0 border-top"><i class="bi bi-info-circle me-1"></i><?php if ($est['motor'] === 'windows'): ?>Se mide con un <b>PowerShell de solo lectura</b> en cada Windows (política de seguridad con <code>secedit /export</code> a un temporal que se borra al momento, <code>auditpol</code>, registro y firewall) contra una selección de recomendaciones del CIS Benchmark de Windows Server Nivel 1 (servidor miembro). Si una directiva no está configurada se evalúa el valor por omisión de Windows.
+  <p class="small text-body-secondary px-3 py-2 mb-0 border-top"><i class="bi bi-info-circle me-1"></i><?php if ($todos): ?><b>Linux y Windows juntos:</b> cada servidor sale con la última medición del estándar de su sistema (<?= e($estsN) ?>).
+    <?php elseif ($est['motor'] === 'windows'): ?>Se mide con un <b>PowerShell de solo lectura</b> en cada Windows (política de seguridad con <code>secedit /export</code> a un temporal que se borra al momento, <code>auditpol</code>, registro y firewall) contra una selección de recomendaciones del CIS Benchmark de Windows Server Nivel 1 (servidor miembro). Si una directiva no está configurada se evalúa el valor por omisión de Windows.
     <?php elseif ($esOscap): ?>Se mide con <b>OpenSCAP</b> (<code>oscap xccdf eval</code>, sin remediar) y el perfil <b><?= e($est['nombre']) ?></b> del scap-security-guide de cada servidor; cada regla cuenta para su número de control CIS.
     Los temporales van a /dev/shm y se borran al terminar.<?php else: ?>Se mide con el <b>playbook de <?= e($est['nombre']) ?></b> (editable en «Playbook»), contra su <b>catálogo importado</b>: controles tipo S, valor acordado y N/A del cliente.<?php endif ?>
     % = controles que cumplen ÷ (total − excluidos − N/A); «Revisar» cuenta como no cumplido. Solo lectura: no cambia nada ni deja archivos en los servidores.</p>

@@ -21,7 +21,7 @@ class SaludController extends Controller
         $sisN = Sistema::conteo(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])), $id);
         $srv = array_values(Sistema::filtrar($srv, $id));
         $ult = Sistema::filtrarLlaves($ult, $id);
-        $sisIds = implode(',', array_keys(array_filter(Sistema::mapa($id), fn($x) => $x === Sistema::actual()))) ?: '0';
+        $sisIds = implode(',', Sistema::ids($id)) ?: '0';
         $ok = array_filter($ult, fn($e) => $e['estado'] === 'ok');
         $res = Salud::resultados(array_column($ok, 'id'), false);
         // revisiones con más servidores en crítico / advertencia (para la gráfica y el filtro)

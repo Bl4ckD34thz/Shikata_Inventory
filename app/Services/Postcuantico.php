@@ -201,7 +201,7 @@ class Postcuantico
         $orden = [self::NIVELES['clasico'][0] => 0, self::NIVELES['error'][0] => 1, self::NIVELES['hibrido'][0] => 2];   // primero lo que hay que atender
         usort($fil, fn($a, $b) => [$orden[$a[4]['t']], $a[0]] <=> [$orden[$b[4]['t']], $b[0]]);
         $f = array_column($ult, 'fecha');
-        return ['titulo' => 'Preparación postcuántica del SSH' . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
+        return ['titulo' => 'Preparación postcuántica del SSH' . ($sis ? ' · ' . ($sis === 'todos' ? 'Linux y Windows' : Sistema::NOMBRES[$sis][0]) : ''),
             'subtitulo' => count($ult) . ' servidor(es) · ' . ($f ? substr(min($f), 0, 16) . ' al ' . substr(max($f), 0, 16) : '—') . ' · solo lectura, sin iniciar sesión',
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Híbrido postcuántico', (string) $n['hibrido'], 'success'], ['Solo clásico', (string) $n['clasico'], 'warning'],
                           ['Con algoritmos débiles', (string) $conDeb, 'danger'], ['Sin respuesta', (string) $n['error'], 'secondary']],

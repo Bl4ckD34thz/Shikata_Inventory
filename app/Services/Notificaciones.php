@@ -6,6 +6,7 @@ use App\Core\{Auth, Database as DB};
 /**
  * Campanita de la barra superior: lo que pasó en la cuenta y vale la pena ver.
  *  - cambios sensibles de VMware/GCP (los mismos tipos que avisan las alertas; «se apagó» solo producción), agrupados por barrido y tipo
+ *  - servidores que salieron de operación o volvieron, y el candado cuando detiene el cambio (Operacion)
  *  - corridas que fallaron
  *  - verificación de integridad con problemas (solo administradores)
  * «Sin leer» = posterior a la última vez que el usuario abrió la campanita (app_usuarios.notif_vistas_en).
@@ -55,6 +56,22 @@ class Notificaciones
                 'texto' => ($g['donde'] ? $g['donde'] . ': ' : '') . implode(', ', array_slice($g['vms'], 0, 3)) . ($n > 3 ? ' y ' . ($n - 3) . ' más' : ''),
                 'url' => '/cambios?' . http_build_query(['periodo' => '7', 'tipo' => $g['tipo'], 'origen' => strtolower($g['origen']), 'q' => $n === 1 ? $g['vms'][0] : ''])];
         }
+
+        // Servidores que salieron de operación o volvieron (también desarrollo), agrupados por barrido y estado
+        $g = [];
+        foreach (DB::all("SELECT * FROM operacion_eventos WHERE cuenta_id = ? AND fecha > ? AND corrida_id IS NOT NULL ORDER BY id DESC LIMIT 300", [$cuenta, $desde]) as $o) {
+            $k = $o['corrida_id'] . '|' . $o['a'] . '|' . $o['prod'];
+            $g[$k] ??= ['a' => $o['a'], 'prod' => (int) $o['prod'], 'fecha' => $o['fecha'], 'n' => []]; $g[$k]['n'][] = $o['hostname'];
+        }
+        foreach ($g as $x) {
+            $n = count($x['n']); $vuelve = $x['a'] === 'activo';
+            $items[] = ['fecha' => $x['fecha'], 'icono' => $vuelve ? 'lightning-charge-fill' : Operacion::ESTADOS[$x['a']][2], 'color' => $vuelve ? 'success' : ($x['prod'] ? 'danger' : 'warning'),
+                'titulo' => ($vuelve ? 'Volvió a operación: hay que medirlo' : ($x['a'] === 'apagado' ? 'Salió de operación: apagado' : 'Por dar de baja')) . ($n > 1 ? " ($n)" : '') . ($x['prod'] ? ' · producción' : ''),
+                'texto' => implode(', ', array_slice($x['n'], 0, 3)) . ($n > 3 ? ' y ' . ($n - 3) . ' más' : ''), 'url' => $vuelve ? '/servidores?q=' . rawurlencode($n === 1 ? $x['n'][0] : '') : '/servidores?vista=fuera'];
+        }
+        foreach (Operacion::retenidos($cuenta) as $x) if ((string) $x['desde'] > $desde)
+            $items[] = ['fecha' => (string) $x['desde'], 'icono' => 'shield-lock-fill', 'color' => 'warning', 'titulo' => 'Cambio de estado detenido por el candado',
+                'texto' => "{$x['nombre']}: {$x['n']} servidores saldrían de operación de un jalón", 'url' => '/servidores?vista=fuera'];
 
         // Corridas que fallaron
         foreach (DB::all("SELECT id, tipo, resumen, COALESCE(fin, inicio) fecha FROM corridas WHERE cuenta_id = ? AND estado = 'fallida' AND COALESCE(fin, inicio) > ? ORDER BY id DESC LIMIT 10", [$cuenta, $desde]) as $c)

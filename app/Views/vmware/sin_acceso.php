@@ -8,12 +8,12 @@ $porCat = array_count_values(array_map($cat, $filas)); ?>
 <div class="atl-card">
   <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <div class="btn-group btn-group-sm srv-sis" role="group" aria-label="Sistema">
-      <?php foreach (['linux' => ['Linux', 'tux'], 'windows' => ['Windows', 'windows']] as $k => [$t, $ic]): ?>
+      <?php foreach (App\Services\Sistema::NOMBRES as $k => [$t, $ic]): ?>
       <a href="/sin-acceso?sistema=<?= $k ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
         <i class="bi bi-<?= $ic ?> me-1"></i><?= $t ?> <span class="badge rounded-pill <?= $fSis === $k ? 'text-bg-light' : 'text-bg-secondary' ?>"><?= (int) $porSistema[$k] ?></span></a>
       <?php endforeach ?>
     </div>
-    <span><i class="bi bi-shield-lock me-2"></i><?= $fSis === 'windows' ? 'VMs Windows encendidas que aún no están en el inventario' : 'VMs Linux encendidas que aún no están en el inventario' ?></span>
+    <span><i class="bi bi-shield-lock me-2"></i><?= ['windows' => 'VMs Windows encendidas que aún no están en el inventario', 'todos' => 'VMs encendidas que aún no están en el inventario'][$fSis] ?? 'VMs Linux encendidas que aún no están en el inventario' ?></span>
     <?php if (puede('operador') && $filas): ?><span class="ms-auto small text-body-secondary me-2" id="selCuenta"></span>
       <button type="button" data-tour="reintentar" class="btn btn-sm btn-primary me-2" data-bs-toggle="modal" data-bs-target="#mReint"><i class="bi bi-arrow-repeat me-1"></i>Reintentar las marcadas</button>
       <?php foreach (Marcas::CLASES as $clase => [$sing, $plur, $ico, $color]): ?>
@@ -36,13 +36,13 @@ $porCat = array_count_values(array_map($cat, $filas)); ?>
     <?php foreach ($filas as $v): $k = $cat($v); ?>
       <tr data-cat="<?= $k ?>"><td><input type="checkbox" class="form-check-input selvm" value="<?= $v['id'] ?>" data-nombre="<?= e($v['nombre']) ?>" data-ip="<?= e($v['ip_primaria'] ?? '') ?>"></td><td><b><?= e($v['nombre']) ?></b></td>
         <td data-order="<?= array_search($k, array_keys($CAT)) ?>"><span class="badge text-bg-<?= $CAT[$k][1] ?>"><?= e($CAT[$k][0]) ?></span></td><td><?= e($v['dns_name']) ?></td>
-        <td><?= implode(' ', array_map(fn($i) => '<code>' . e($i) . '</code>', json_decode((string) $v['ips'], true) ?: [])) ?></td><td><?= App\Services\Recoleccion::sistemaVm($v) === 'windows' ? '<i class="bi bi-windows srv-win me-1" title="Windows: solo se le prueban credenciales de Windows"></i>' : '' ?><?= e($v['os_vmware']) ?></td>
+        <td><?= implode(' ', array_map(fn($i) => '<code>' . e($i) . '</code>', json_decode((string) $v['ips'], true) ?: [])) ?></td><td><?= App\Services\Recoleccion::sistemaVm($v) === 'windows' ? '<i class="bi bi-windows srv-win me-1" title="Windows: solo se le prueban credenciales de Windows"></i>' : '<i class="bi bi-tux me-1" title="Linux"></i>' ?><?= e($v['os_vmware']) ?></td>
         <td><?php if (!$v['intentos']): ?><span class="text-body-secondary">Todavía no se intenta</span><?php endif ?>
           <?php foreach ($v['intentos'] as $i): [$d, $c] = $tip[$i['resultado']] ?? [$i['resultado'], 'secondary']; ?>
             <div><code><?= e($i['ip']) ?></code> · <?= e($i['cred']) ?> · <span class="badge text-bg-<?= $c ?>" title="<?= e($i['detalle']) ?>"><?= e($d) ?></span></div>
           <?php endforeach ?></td></tr>
     <?php endforeach ?>
-    <?php if (!$filas): ?><tr><td colspan="7" class="p-4 text-body-secondary"><?= $fSis === 'windows' ? 'Nada pendiente: todas las VMs Windows encendidas con IP están en el inventario.' : 'Nada pendiente: todas las VMs Linux encendidas con IP están en el inventario.' ?></td></tr><?php endif ?>
+    <?php if (!$filas): ?><tr><td colspan="7" class="p-4 text-body-secondary"><?= $fSis === 'todos' ? 'Nada pendiente: todas las VMs Linux y Windows encendidas con IP están en el inventario.' : ($fSis === 'windows' ? 'Nada pendiente: todas las VMs Windows encendidas con IP están en el inventario.' : 'Nada pendiente: todas las VMs Linux encendidas con IP están en el inventario.') ?></td></tr><?php endif ?>
   </tbody></table></div>
   <?php $hayMarcas = array_filter($marcadas); if ($hayMarcas): ?><p class="small text-body-secondary px-3 py-2 mb-0 border-top"><i class="bi bi-funnel me-1"></i>No se muestran aquí ni se intentan al recolectar:
     <?= implode(' · ', array_map(fn($c, $n) => '<a href="/servidores?vista=' . $c . 's"><b>' . $n . '</b> ' . e(Marcas::CLASES[$c][1]) . '</a>', array_keys($hayMarcas), $hayMarcas)) ?>. Desde esas pestañas de Servidores se pueden regresar.</p><?php endif ?>
@@ -54,7 +54,7 @@ $porCat = array_count_values(array_map($cat, $filas)); ?>
   <div class="modal-body">
     <label class="form-label fw-semibold" for="mReCred"><i class="bi bi-person-badge me-1"></i>¿Con qué usuario intentar?</label>
     <select class="form-select" name="credencial_id" id="mReCred" disabled>
-      <option value=""><?= $fSis === 'windows' ? 'Automático: todas las credenciales de Windows en orden de prioridad' : 'Automático: todas las credenciales de Linux en orden de prioridad' ?></option>
+      <option value=""><?= $fSis === 'todos' ? 'Automático: a cada VM, las credenciales de su sistema en orden de prioridad' : ($fSis === 'windows' ? 'Automático: todas las credenciales de Windows en orden de prioridad' : 'Automático: todas las credenciales de Linux en orden de prioridad') ?></option>
       <?php foreach ($creds ?? [] as $c): ?><option value="<?= (int) $c['id'] ?>"><?= e($c['nombre']) ?> — <?= e($c['usuario']) ?> · <?= $c['auth'] === 'llave' ? 'llave' : 'contraseña' ?><?= ($c['sistema'] ?? 'linux') === 'windows' ? ' · Windows' : '' ?></option><?php endforeach ?>
     </select>
     <div class="form-text" id="mReTxt">Prueba cada credencial activa, de menor a mayor prioridad, contra cada IP de la VM.</div>

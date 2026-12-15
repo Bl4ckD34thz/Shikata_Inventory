@@ -88,6 +88,8 @@ $r->post('/grupos/rol', 'GruposController@rol');
 $r->post('/grupos/aplicativo', 'GruposController@aplicativo');
 $r->get('/servidores/editar', 'InventarioController@editar');
 $r->post('/servidores/guardar', 'InventarioController@guardar');
+$r->post('/servidores/operacion', 'InventarioController@operacion');
+$r->post('/servidores/operacion/aplicar', 'InventarioController@operacionAplicar');
 $r->get('/vmware', 'InventarioController@vmware');
 $r->get('/cambios', 'InventarioController@cambios');
 $r->get('/cambios/eventos', 'InventarioController@eventos');
@@ -129,6 +131,7 @@ $r->get('/corridas/en-curso', 'InventarioController@enCurso');
 $r->post('/corridas/lanzar', 'InventarioController@lanzar');
 $r->post('/corridas/cancelar', 'InventarioController@cancelar');
 // Seguridad
+$r->get('/obsolescencia', 'ObsolescenciaController@index');
 $r->get('/cve', 'CveController@index');
 $r->post('/cve/lanzar', 'CveController@lanzar');
 $r->get('/cve/corrida', 'CveController@corrida');

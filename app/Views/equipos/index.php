@@ -91,7 +91,7 @@ srv-db01 ansible_host=10.0.20.15 entorno=Produccion</pre>
         <td><?php if ($q['servidor_id']): ?><a href="/servidores/ver?id=<?= (int) $q['servidor_id'] ?>" class="fw-bold"><?= e($q['hostname'] ?: $q['nombre'] ?: $q['ip']) ?></a>
             <?= $q['nombre'] && $q['hostname'] && strcasecmp(explode('.', $q['hostname'])[0], $q['nombre']) ? ' <small class="text-body-secondary" title="Nombre con el que se dio de alta">(' . e($q['nombre']) . ')</small>' : '' ?>
           <?php else: ?><b><?= e($q['nombre'] ?: '—') ?></b><?php endif ?></td>
-        <td><code><?= e($q['ip']) ?></code><?php if (($q['sistema'] ?? 'linux') === 'windows'): ?> <span class="badge text-bg-info-subtle text-info-emphasis border border-info-subtle" title="Windows: se le prueban solo credenciales de Windows"><i class="bi bi-windows"></i></span><?php endif ?></td>
+        <td><code><?= e($q['ip']) ?></code><?php if (($q['sistema'] ?? 'linux') === 'windows'): ?> <span class="badge text-bg-info-subtle text-info-emphasis border border-info-subtle" title="Windows: se le prueban solo credenciales de Windows"><i class="bi bi-windows"></i></span><?php else: ?> <span class="badge text-bg-light border" title="Linux"><i class="bi bi-tux"></i></span><?php endif ?></td>
         <td><?= $q['cred'] ? e($q['cred']) . ' <small class="text-body-secondary">(' . e($q['cred_usuario']) . ')</small>' : '<span class="text-body-secondary">Todas por prioridad</span>' ?></td>
         <td data-order="<?= e($q['ultimo_resultado'] ?? 'zz') ?>"><span class="badge text-bg-<?= $rc ?>" title="<?= e($q['ultimo_detalle']) ?>"><?= $rt ?></span>
           <?php if ($q['ultimo_intento']): ?><small class="text-body-secondary ms-1"><?= fecha($q['ultimo_intento'], true) ?></small><?php endif ?>

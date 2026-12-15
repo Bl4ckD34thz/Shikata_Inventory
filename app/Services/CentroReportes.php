@@ -15,10 +15,11 @@ class CentroReportes
 {
     /** clave => [título, ícono bootstrap, color, descripción] (el orden es el del reporte general) */
     public const MODULOS = [
-        'inventario' => ['Inventario Linux', 'server', 'primary', 'Plataforma, sitio, ambiente, sistema operativo, recursos, parches y reinicios de cada servidor Linux.'],
+        'inventario' => ['Inventario Linux', 'tux', 'primary', 'Plataforma, sitio, ambiente, sistema operativo, recursos, parches y reinicios de cada servidor Linux.'],
         'windows' => ['Servidores Windows', 'windows', 'info', 'Cobertura del inventario, versiones (y las que ya no tienen soporte de Microsoft), sitios, hotfix y reinicios de cada Windows.'],
         'cumplimiento' => ['Cumplimiento CSD / CIS', 'shield-check', 'success', 'Porcentaje por estándar, tramos, evolución, controles que más fallan y exclusiones vigentes.'],
         'vulnerabilidades' => ['Vulnerabilidades (CVE)', 'bug', 'danger', 'Avisos de seguridad por severidad, servidores más expuestos y los que requieren reinicio.'],
+        'obsolescencia' => ['Obsolescencia', 'hourglass-bottom', 'danger', 'Sistemas operativos fuera de soporte o por vencer, sus vulnerabilidades críticas y qué tan urgente es actualizar cada servidor.'],
         'accesos' => ['Cuentas y sudo', 'person-lock', 'serio', 'Cuentas que llegan a root, vigencia de contraseñas y lineamientos de sudo (SFIT).'],
         'salud' => ['Healthcheck', 'heart-pulse', 'info', 'Revisiones críticas y advertencias de cada servidor, las que más se repiten y el tiempo encendido.'],
         'software' => ['Software descubierto', 'radar', 'primary', 'Aplicaciones, bases de datos, middleware y agentes por servidor, con sus versiones.'],
@@ -35,6 +36,7 @@ class CentroReportes
 
     private static array $srv = [];
     private static array $ids = [];
+    private static array $filtro = [];
 
     // ================================================================== filtros
 
@@ -60,13 +62,15 @@ class CentroReportes
     public static function filtro(array $in): array
     {
         return ['plat' => trim((string) ($in['plat'] ?? '')), 'sitio' => trim((string) ($in['sitio'] ?? '')), 'amb' => trim((string) ($in['amb'] ?? '')),
-                'prod' => in_array($in['prod'] ?? '', ['si', 'no'], true) ? $in['prod'] : '', 'grupo' => (int) ($in['grupo'] ?? 0)];
+                'prod' => in_array($in['prod'] ?? '', ['si', 'no'], true) ? $in['prod'] : '', 'grupo' => (int) ($in['grupo'] ?? 0),
+                'sis' => in_array($in['sis'] ?? '', ['linux', 'windows'], true) ? $in['sis'] : ''];   // sistema: lo manda la pantalla de un módulo
     }
 
     /** Texto legible del filtro («Todos los servidores» si no hay) */
     public static function describir(int $cuenta, array $f): string
     {
         $p = [];
+        if ($f['sis']) $p[] = 'solo ' . Sistema::NOMBRES[$f['sis']][0];
         if ($f['plat']) $p[] = $f['plat'] . ($f['sitio'] ? ' · ' . $f['sitio'] : '');
         elseif ($f['sitio']) $p[] = $f['sitio'];
         if ($f['amb']) $p[] = 'ambiente ' . $f['amb'];
@@ -80,10 +84,11 @@ class CentroReportes
     {
         $map = Alcance::mapa($cuenta);
         $miembros = $f['grupo'] ? array_flip(array_map('intval', array_column(DB::all('SELECT servidor_id FROM grupo_app_servidores WHERE grupo_id = ?', [$f['grupo']]), 'servidor_id'))) : null;
-        self::$srv = [];
+        self::$srv = []; self::$filtro = $f;
         foreach (DB::all("SELECT id, uuid, uuid_fuente, vm_id, credencial_id, hostname, fqdn, ip_acceso, ips, so, so_version, kernel, arquitectura, cpu, ram_mb, swap_mb, ultimo_reinicio, ultimo_parche,
                           python, selinux, zona_horaria, fabricante, modelo, serie, entorno, aplicativo, responsable, notas, ultima_recoleccion, ultimo_error, conexion FROM servidores WHERE cuenta_id = ? AND estado = 'activo' ORDER BY hostname COLLATE NOCASE", [$cuenta]) as $s) {
             $id = (int) $s['id']; $m = $map[$id] ?? ['p' => 'Sin dato', 's' => 'Sin sitio', 'v' => '', 'a' => 'Sin ambiente', 'pr' => 0];
+            if ($f['sis'] && Sistema::de($cuenta, $id) !== $f['sis']) continue;
             if ($f['plat'] && $m['p'] !== $f['plat']) continue;
             if ($f['sitio'] && $m['s'] !== $f['sitio']) continue;
             if ($f['amb'] && $m['a'] !== $f['amb']) continue;
@@ -441,6 +446,52 @@ class CentroReportes
     }
 
     // ------------------------------------------------------------------ 4. cuentas y sudo
+    private static function mObsolescencia(int $cuenta): array
+    {
+        // Las VMs a las que aún no se entra no tienen ambiente ni grupo confirmados: solo van cuando no hay más filtro que el sistema
+        $vms = !array_filter(array_diff_key(self::$filtro, ['sis' => 1]));
+        Obsolescencia::$traducir = false;
+        $r = Obsolescencia::lista($cuenta, self::$filtro['sis'] ?: 'todos', self::$ids, $vms);
+        if (!$r) return ['vacio' => true];
+        $k = Obsolescencia::resumen($r); $nv = Obsolescencia::NIVELES; $nv['ext'][0] = 'Solo extendido'; $nv['sin'][0] = 'Sin soporte'; $nv['pronto'][0] = 'Por vencer'; $nv['nd'][0] = 'Sin identificar';   // cortos: caben en el PDF
+        $fd = fn($d) => $d ?: null;
+        $ob = array_values(array_filter($r, fn($x) => Obsolescencia::obsoleto($x))); $pv = array_values(array_filter($r, fn($x) => $x['nivel'] === 'pronto'));
+        $at = array_values(array_filter($r, fn($x) => $x['atrasado'] && in_array($x['nivel'], ['ok'], true)));
+        $h = [];
+        if ($k['urgentes']) $h[] = [self::n($k['urgentes']) . ' servidor(es) hay que actualizarlos con urgencia: están fuera de soporte y tienen avisos críticos sin corregir, o son de producción sin ningún soporte.', 'danger'];
+        if ($k['niveles']['sin']) $h[] = [self::n($k['niveles']['sin']) . ' servidor(es) corren un sistema que ya no recibe ningún parche, ni pagando soporte extendido: cada falla nueva se queda abierta.', 'danger'];
+        if ($k['niveles']['ext']) $h[] = [self::n($k['niveles']['ext']) . ' servidor(es) ya no tienen soporte normal y solo reciben parches si se contrata el extendido.', 'serio'];
+        foreach ($k['versiones'] as $v) if ($v['nivel'] === 'pronto') $h[] = [self::n($v['value']) . " servidor(es) con {$v['label']}: su soporte termina el " . date('d/m/Y', strtotime($v['fin'])) . ' (en ' . max(0, (int) ceil((strtotime($v['fin']) - time()) / 86400)) . ' días).', 'warning'];
+        if ($k['cve']) $h[] = ['La vulnerabilidad crítica más repetida en los obsoletos es ' . $k['cve'][0]['cve'] . ' (CVSS ' . ($k['cve'][0]['cvss'] ?? '—') . ', ' . $k['cve'][0]['paquete'] . '): sigue abierta en ' . self::n($k['cve'][0]['n']) . ' servidor(es).', 'danger'];
+        if ($k['sin_escaneo']) $h[] = [self::n($k['sin_escaneo']) . ' obsoleto(s) no tienen escaneo de vulnerabilidades: su riesgo real no se conoce.', 'warning'];
+        $h[] = ['El escaneo solo cuenta fallas que ya tienen parche publicado: en un sistema sin soporte las nuevas no aparecen, así que el riesgo real es mayor.', 'info'];
+        $fila = fn($x) => [$x['host'] . ($x['prod'] ? ' (PROD)' : ''), self::b(Obsolescencia::URGENCIAS[$x['urgencia']][0], Obsolescencia::URGENCIAS[$x['urgencia']][1]), $x['mostrar'], self::b($nv[$x['nivel']][0], $nv[$x['nivel']][2]), $fd($x['fin']), $fd($x['ext']),
+            $x['criticos'], $x['importantes'], $x['cvss'], implode(' ', $x['razones']), $x['destino'], $x['ip'], $x['sitio'], $x['amb'], $x['id'] ? 'En inventario' : 'Sin acceso', implode(', ', array_column(array_slice($x['peores'], 0, 20), 'cve')), $x['aplicativo'], $x['responsable'], $x['so'], $x['cve_fecha'] ? substr($x['cve_fecha'], 0, 16) : null];
+        $cols = [['Servidor', 15], ['Urgencia', 11], ['Sistema', 10], ['Soporte', 12], ['Fin de soporte', 12.5], ['Fin del extendido', 12, null, 'x'], ['Críticos', 10, 'num'], ['Importantes', 13, 'num'], ['CVSS', 8, 'num1'], ['Por qué es importante actualizar', 55, 'razon'], ['Subir a', 11],
+            ['IP', 10, 'texto', 'x'], ['Sitio', 11], ['Ambiente', 8, null, 'x'], ['Inventario', 8, null, 'x'], ['CVE críticas', 30, null, 'x'], ['Aplicativo', 12, null, 'x'], ['Responsable', 12, null, 'x'], ['Sistema operativo', 22, null, 'x'], ['Escaneo de CVE', 10, null, 'x']];
+        $sec = [['titulo' => 'Servidores obsoletos', 'nota' => 'Fuera de soporte normal, del más urgente al menos.', 'columnas' => $cols, 'filas' => array_map($fila, $ob)]];
+        if ($pv) $sec[] = ['titulo' => 'Por vencer', 'nota' => 'Su soporte normal termina en los próximos 12 meses.', 'columnas' => $cols, 'filas' => array_map($fila, $pv)];
+        if ($at) $sec[] = ['titulo' => 'Versión atrasada', 'nota' => 'La versión mayor tiene soporte, pero los parches normales ya solo salen para la última versión menor.',
+            'columnas' => [['Servidor', 15], ['Sistema', 9], ['Subir a', 8], ['Críticos', 6, 'num'], ['Importantes', 7, 'num'], ['CVSS máx.', 6, 'num1'], ['Sitio', 9], ['Ambiente', 9]],
+            'filas' => array_map(fn($x) => [$x['host'] . ($x['prod'] ? ' (PROD)' : ''), $x['mostrar'], explode(' ', $x['version'])[0] . ' ' . $x['atrasado'], $x['criticos'], $x['importantes'], $x['cvss'], $x['sitio'], $x['amb']], $at)];
+        if ($k['cve']) $sec[] = ['titulo' => 'CVE críticas en obsoletos', 'nota' => 'En cuántos servidores obsoletos sigue abierta cada una.', 'columnas' => [['CVE', 12, 'texto'], ['CVSS', 5, 'num1'], ['Paquete', 12], ['Servidores', 7, 'barra'], ['Aviso', 12, 'texto'], ['Título', 34]],
+            'filas' => array_map(fn($c) => [$c['cve'], $c['cvss'], $c['paquete'], $c['n'], $c['aviso'], $c['titulo']], $k['cve'])];
+        $sec[] = ['titulo' => 'Versiones y fechas', 'nota' => 'Fechas de soporte revisadas el ' . date('d/m/Y', strtotime(Obsolescencia::REVISADO)) . ' en las páginas de cada fabricante.', 'columnas' => [['Versión', 16], ['Servidores', 8, 'barra'], ['Soporte', 14], ['Fin de soporte', 10], ['Fin del extendido', 10]],
+            'filas' => array_map(fn($v) => [$v['label'], $v['value'], self::b($nv[$v['nivel']][0], $nv[$v['nivel']][2]), $fd($v['fin']), $fd($v['ext'])], $k['versiones'])];
+        return [
+            'kpis' => [['Servidores revisados', self::n($k['total']), 'primary', self::n($k['identificados']) . ' con versión identificada'], ['Servidores obsoletos', self::n($k['obsoletos']), $k['obsoletos'] ? 'danger' : 'success', ($k['pct'] ?? 0) . ' % de los identificados'],
+                ['Urgentes', self::n($k['urgentes']), $k['urgentes'] ? 'danger' : 'success', 'actualizar primero'], ['Obsoletos con críticos', self::n($k['con_critico']), $k['con_critico'] ? 'danger' : 'success', 'avisos críticos sin corregir'],
+                ['Obsoletos de producción', self::n($k['prod']), $k['prod'] ? 'danger' : 'success', 'de los obsoletos'], ['Por vencer', self::n($k['niveles']['pronto']), $k['niveles']['pronto'] ? 'warning' : 'success', 'en los próximos 12 meses']],
+            'graficas' => [
+                ['tipo' => 'dona', 'titulo' => 'Nivel de obsolescencia', 'items' => array_map(fn($n) => [$nv[$n][0], $k['niveles'][$n], $nv[$n][2]], array_keys($nv)), 'centro' => [($k['pct'] ?? 0) . ' %', 'obsoletos']],
+                ['tipo' => 'barras', 'titulo' => 'Servidores por versión', 'sub' => 'color = nivel de soporte', 'items' => array_map(fn($v) => [$v['label'], $v['value'], $nv[$v['nivel']][2]], array_slice($k['versiones'], 0, 12))],
+                ['tipo' => 'columnas', 'titulo' => 'Si no se actualiza nada', 'sub' => 'servidores obsoletos al cierre de cada año', 'x' => array_map(fn($x) => preg_replace('/^.* (?=\d{4}$)/', '', $x), $k['proyeccion']['x']),
+                 'series' => [['nombre' => 'Sin ningún soporte', 'vals' => $k['proyeccion']['sin'], 'color' => 'danger'], ['nombre' => 'Solo extendido de pago', 'vals' => $k['proyeccion']['ext'], 'color' => 'serio']]],
+                ...($k['cve'] ? [['tipo' => 'barras', 'titulo' => 'CVE críticas en obsoletos', 'sub' => 'en cuántos servidores', 'items' => array_map(fn($c) => [$c['cve'], $c['n'], 'danger'], array_slice($k['cve'], 0, 10))]] : []),
+            ],
+            'hallazgos' => $h, 'secciones' => $sec];
+    }
+
     private static function mAccesos(int $cuenta): array
     {
         $ult = array_filter(Accesos::ultimos($cuenta), fn($e) => isset(self::$srv[$e['servidor_id']]));
@@ -782,7 +833,7 @@ class CentroReportes
                     elseif ($t === 'pct') $r[] = ['t' => number_format((float) $v, 1) . ' %', 'c' => self::colPct((float) $v)];
                     elseif ($t === 'num1') $r[] = number_format((float) $v, 1);
                     elseif (in_array($t, ['num', 'barra'], true) && is_numeric($v)) $r[] = self::n($v);
-                    else { $lim = $completo ? 600 : 170; $r[] = mb_strlen((string) $v) > $lim ? mb_substr((string) $v, 0, $lim - 1) . '…' : (string) $v; }
+                    else { $lim = $completo ? 600 : ($t === 'razon' ? 420 : 170); $r[] = mb_strlen((string) $v) > $lim ? mb_substr((string) $v, 0, $lim - 1) . '…' : (string) $v; }
                 }
                 $out[] = $r;
             }

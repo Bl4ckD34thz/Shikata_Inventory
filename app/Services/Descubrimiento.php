@@ -225,7 +225,7 @@ class Descubrimiento
         $prods = self::porProducto($rows);
         [$titulo, $desc] = self::REPORTES[$tipo];
         $col = fn($e) => self::c(self::estado((string) $e)[0], self::estado((string) $e)[1]);
-        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
+        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . ($sis === 'todos' ? 'Linux y Windows' : Sistema::NOMBRES[$sis][0]) : ''),
             'subtitulo' => count($ult) . ' servidor(es) · descubrimiento del ' . ($fechas ? substr(min($fechas), 0, 10) . (substr(max($fechas), 0, 10) !== substr(min($fechas), 0, 10) ? ' al ' . substr(max($fechas), 0, 10) : '') : '—') . ' · ' . $desc,
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Productos distintos', (string) count($prods), 'info'], ['Instancias', (string) count($rows), 'secondary'],
                 ['Corriendo', (string) count(array_filter($rows, fn($x) => $x['estado'] === 'corriendo')), 'success']],

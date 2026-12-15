@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Csd, Estandar, Progreso, Sistema, Trabajos};
+use App\Services\{Avance, Csd, Estandar, Progreso, Sistema, Trabajos};
 
 /** Cumplimiento CSD: medición con ReporteCsd v5 (editable), resultados, cobertura del catálogo y playbook */
 class CumplimientoController extends Controller
@@ -21,19 +21,28 @@ class CumplimientoController extends Controller
     public function index(): void
     {
         $id = Cuenta::id(); $est = $this->est();
-        // Linux y Windows por separado. El estándar también es de un solo sistema: si cambian el selector, se cambia a un estándar
-        // de ese sistema; si escogen un estándar de Windows (o de Linux), el selector lo sigue
-        $sisGet = $_GET['sistema'] ?? null;
-        if (in_array($sisGet, ['linux', 'windows'], true) && ($sisGet === 'windows') !== ($est['motor'] === 'windows')) {
-            $otro = $sisGet === 'windows' ? (array_values(array_filter(Estandar::lista($id), fn($x) => $x['motor'] === 'windows'))[0] ?? null) : Estandar::defecto($id);
-            if ($otro && ($otro['motor'] === 'windows') === ($sisGet === 'windows')) { Estandar::escoger($id, (int) $otro['id']); $est = $this->est(); }
+        // Cada estándar es de un solo sistema: al cambiar el selector se escoge un estándar de ese sistema (y al escoger un estándar,
+        // el selector lo sigue: ver escoger()). En «Todos» cada servidor va con el estándar de su sistema, solo para consultar
+        $sis = Sistema::actual(); $todos = $sis === 'todos';
+        $deWin = fn() => array_values(array_filter(Estandar::lista($id), fn($x) => $x['motor'] === 'windows'))[0] ?? null;
+        if (!$todos && ($sis === 'windows') !== ($est['motor'] === 'windows')) {
+            $otro = $sis === 'windows' ? $deWin() : Estandar::defecto($id);
+            if ($otro && ($otro['motor'] === 'windows') === ($sis === 'windows')) { Estandar::escoger($id, (int) $otro['id']); $est = $this->est(); }
+            else { $_GET['sistema'] = $est['motor'] === 'windows' ? 'windows' : 'linux'; $sis = Sistema::actual(); }
         }
-        $_GET['sistema'] = $est['motor'] === 'windows' ? 'windows' : 'linux'; Sistema::actual();
-        $srv = array_values(Sistema::filtrar(Csd::medibles($id), $id));
+        $ests = [(int) $est['id'] => $est];
+        if ($todos) {
+            $lin = $est['motor'] !== 'windows' ? $est : Estandar::defecto($id); $win = $est['motor'] === 'windows' ? $est : $deWin();
+            $ests = array_column(array_filter([$lin, $win]), null, 'id'); $srv = [];
+            foreach ($ests as $x) { Csd::usar($x); $s1 = $x['motor'] === 'windows' ? 'windows' : 'linux';
+                foreach (Sistema::filtrar(Csd::medibles($id), $id, $s1) as $s) $srv[] = $s + ['est_id' => (int) $x['id'], 'est_n' => $x['nombre']]; }
+            $est = Csd::usar($lin);
+        } else $srv = array_map(fn($s) => $s + ['est_id' => (int) $est['id'], 'est_n' => $est['nombre']], array_values(Sistema::filtrar(Csd::medibles($id), $id)));
         $vig = Csd::parametros();
         $ult = [];
-        foreach (DB::all("SELECT m.* FROM csd_mediciones m JOIN (SELECT servidor_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? GROUP BY servidor_id) u ON u.id = m.id", [$id, $est['id']]) as $m)
-            $ult[$m['servidor_id']] = $m + ['viejos' => $m['estado'] === 'ok' ? Csd::umbralesViejos($m, $vig) : []];
+        $estDe = array_column($srv, 'est_id', 'id');
+        foreach ($ests as $eid => $_) foreach (DB::all("SELECT m.* FROM csd_mediciones m JOIN (SELECT servidor_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? GROUP BY servidor_id) u ON u.id = m.id", [$id, $eid]) as $m)
+            if (($estDe[$m['servidor_id']] ?? $eid) === $eid) $ult[$m['servidor_id']] = $m + ['viejos' => $m['estado'] === 'ok' && $eid === (int) $est['id'] ? Csd::umbralesViejos($m, $vig) : []];
         // Por sitio, como la app anterior: promedio, evaluados, ≥90, 75–90, <75 y sin evaluación (solo los medibles)
         $porSitio = []; $sitios = []; $sp = Csd::sitiosProd($id);
         foreach ($srv as &$s) {
@@ -71,7 +80,9 @@ class CumplimientoController extends Controller
         $permPend = [];
         if ($est['motor'] === 'playbook') { $porId = array_column($srv, null, 'id'); foreach (\App\Services\CsdPermisos::pendientes($id) as $sid => $m) if (isset($porId[$sid])) $permPend[$sid] = ['nombre' => $porId[$sid]['hostname'], 'prod' => !empty($porId[$sid]['prod'])]; }
         $creds = DB::all("SELECT id, nombre, usuario, auth, become, bastion_id FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre", [$id]);
-        $this->render('cumplimiento/index', ['titulo' => 'Cumplimiento', 'est' => $est, 'enFondo' => $enFondo, 'permPend' => $permPend, 'estandares' => Estandar::lista($id), 'oscap' => \App\Services\Oscap::resumen($id), 'srv' => $srv, 'creds' => $creds, 'porSitio' => $porSitio, 'sitios' => $sitios, 'medidosProd' => $medidosProd, 'sitio' => $sitio, 'tramo' => (string) $this->input('t'), 'ult' => $ult, 'kpi' => $kpi, 'enCurso' => $enCurso,
+        $av = Avance::cumplimiento($id, $sis, $todos ? null : $est); Csd::usar($est);
+        $this->render('cumplimiento/index', ['titulo' => 'Cumplimiento', 'est' => $est, 'todos' => $todos, 'estsN' => implode(' + ', array_column($ests, 'nombre')), 'avance' => $av,
+            'sisN' => Sistema::conteo(Csd::medibles($id), $id), 'enFondo' => $enFondo, 'permPend' => $permPend, 'estandares' => Estandar::lista($id), 'oscap' => \App\Services\Oscap::resumen($id), 'srv' => $srv, 'creds' => $creds, 'porSitio' => $porSitio, 'sitios' => $sitios, 'medidosProd' => $medidosProd, 'sitio' => $sitio, 'tramo' => (string) $this->input('t'), 'ult' => $ult, 'kpi' => $kpi, 'enCurso' => $enCurso,
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'csd' ORDER BY c.id DESC LIMIT 8", [$id])]);
     }
 
@@ -368,6 +379,7 @@ class CumplimientoController extends Controller
     {
         $e = Estandar::escoger(Cuenta::id(), $this->id());
         if (!$e) flash('Ese estándar no existe en esta cuenta.', 'error');
+        else $_SESSION['sistema'] = $e['motor'] === 'windows' ? 'windows' : 'linux';   // el selector sigue al estándar
         $vuelta = (string) $this->input('volver');
         $this->redirect(str_starts_with($vuelta, '/csd') && !str_contains($vuelta, '//') ? $vuelta : '/csd');
     }

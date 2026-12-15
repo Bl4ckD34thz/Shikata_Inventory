@@ -40,7 +40,7 @@ class GruposApp
         $rows = DB::all("SELECT s.id, s.hostname, s.fqdn, s.ip_acceso, s.so, s.kernel, s.cpu, s.ram_mb, s.entorno, s.aplicativo, s.responsable, s.ultima_recoleccion, s.conexion,
                     x.rol, x.agregado_por, x.agregado_en
                 FROM grupo_app_servidores x JOIN servidores s ON s.id = x.servidor_id
-                WHERE x.grupo_id = ? AND s.cuenta_id = ? ORDER BY s.hostname COLLATE NOCASE", [$grupo, $cuenta]);
+                WHERE x.grupo_id = ? AND s.cuenta_id = ? AND " . Operacion::sqlEnOperacion('s.estado') . " ORDER BY s.hostname COLLATE NOCASE", [$grupo, $cuenta]);
         if (!$rows) return [];
         // Ambiente y sitio (mismo criterio que Cumplimiento: «protegido» = producción)
         $med = array_column(Csd::medibles($cuenta), null, 'id');

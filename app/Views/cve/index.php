@@ -18,7 +18,7 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
     <div class="p-3">
       <div class="row g-3 mb-3">
         <?php foreach ([['shield-exclamation', $kpi['con_criticos'], 'Servidores con avisos críticos', 'danger'], ['exclamation-triangle', $kpi['con_importantes'], 'Servidores con importantes', 'warning'],
-                       ['bug', $kpi['cves'], 'CVE distintos pendientes', 'primary'], ['arrow-clockwise', $kpi['reinicio'], App\Services\Sistema::actual() === 'windows' ? 'Actualización instalada sin reiniciar' : 'Kernel nuevo sin reiniciar', 'secondary']] as [$i, $n, $t, $c]): ?>
+                       ['bug', $kpi['cves'], 'CVE distintos pendientes', 'primary'], ['arrow-clockwise', $kpi['reinicio'], ['windows' => 'Actualización instalada sin reiniciar', 'todos' => 'Actualizados sin reiniciar'][App\Services\Sistema::actual()] ?? 'Kernel nuevo sin reiniciar', 'secondary']] as [$i, $n, $t, $c]): ?>
           <div class="col-6 col-md-3"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico" style="background:var(--bs-<?= $c ?>-bg-subtle);color:var(--bs-<?= $c ?>)"></i><div><div class="v"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
         <?php endforeach ?>
       </div>

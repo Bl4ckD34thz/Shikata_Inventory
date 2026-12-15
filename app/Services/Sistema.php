@@ -4,60 +4,83 @@ namespace App\Services;
 use App\Core\Database as DB;
 
 /**
- * Linux y Windows nunca van juntos: cada sección (inventario, CVE, software, healthcheck, cuentas, postcuántico, cumplimiento,
- * dependencias…) muestra un solo sistema a la vez y el selector de arriba cambia de uno a otro.
- * La elección viaja en ?sistema=linux|windows y se recuerda en la sesión, para que al pasar de una sección a otra no cambie.
+ * Qué sistema se está viendo en cada sección (inventario, CVE, software, healthcheck, cuentas, postcuántico, cumplimiento,
+ * dependencias…): Linux, Windows o todos juntos. El selector de arriba cambia de uno a otro.
+ * La elección viaja en ?sistema=linux|windows|todos y se recuerda en la sesión, para que al pasar de una sección a otra no cambie.
  * El sistema de un servidor: manda el SO recolectado; si no hay, lo que dice VMware (igual que el inventario).
+ * Los servidores fuera de operación (ver Operacion) no salen ni cuentan en ninguna opción.
  */
 final class Sistema
 {
-    public const NOMBRES = ['linux' => ['Linux', 'tux'], 'windows' => ['Windows', 'windows']];
+    public const NOMBRES = ['linux' => ['Linux', 'tux'], 'windows' => ['Windows', 'windows'], 'todos' => ['Todos', 'collection']];
 
-    /** El sistema que se está viendo (linux por omisión) */
+    private static array $mapas = [];
+    private static array $fuera = [];
+
+    /** Lo que se está viendo: linux (por omisión), windows o todos */
     public static function actual(): string
     {
         $g = $_GET['sistema'] ?? null;
-        if ($g === 'linux' || $g === 'windows') {
+        if (is_string($g) && isset(self::NOMBRES[$g])) {
             if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['sistema'] = $g;
             return $g;
         }
-        return ($_SESSION['sistema'] ?? 'linux') === 'windows' ? 'windows' : 'linux';
+        $s = $_SESSION['sistema'] ?? 'linux';
+        return is_string($s) && isset(self::NOMBRES[$s]) ? $s : 'linux';
     }
 
-    /** servidor_id => linux|windows de toda la cuenta */
+    /** servidor_id => linux|windows de toda la cuenta (también los que están fuera de operación) */
     public static function mapa(int $cuenta): array
     {
-        static $cache = [];
-        if (isset($cache[$cuenta])) return $cache[$cuenta];
-        $m = [];
-        foreach (DB::all('SELECT s.id, s.so, v.os_vmware FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE s.cuenta_id = ?', [$cuenta]) as $r)
-            $m[(int) $r['id']] = Recoleccion::esWindows($r['so'] ?: $r['os_vmware']) ? 'windows' : 'linux';
-        return $cache[$cuenta] = $m;
+        if (!isset(self::$mapas[$cuenta])) {
+            $m = []; $f = [];
+            foreach (DB::all('SELECT s.id, s.so, s.estado, v.os_vmware FROM servidores s LEFT JOIN vm_vmware v ON v.id = COALESCE(s.vm_id, s.vm_previa) WHERE s.cuenta_id = ?', [$cuenta]) as $r) {
+                $m[(int) $r['id']] = Recoleccion::esWindows($r['so'] ?: $r['os_vmware']) ? 'windows' : 'linux';
+                if (Operacion::esFuera($r['estado'])) $f[(int) $r['id']] = true;
+            }
+            self::$mapas[$cuenta] = $m; self::$fuera[$cuenta] = $f;
+        }
+        return self::$mapas[$cuenta];
+    }
+
+    /** servidor_id => true de los que están fuera de operación */
+    public static function fuera(int $cuenta): array { self::mapa($cuenta); return self::$fuera[$cuenta]; }
+
+    /** Ids en operación del sistema pedido (el actual si no se dice) */
+    public static function ids(int $cuenta, ?string $sis = null): array
+    {
+        $sis ??= self::actual();
+        return array_keys(array_filter(array_diff_key(self::mapa($cuenta), self::fuera($cuenta)), fn($x) => $sis === 'todos' || $x === $sis));
     }
 
     /** Sistema de un servidor por id */
     public static function de(int $cuenta, int $sid): string { return self::mapa($cuenta)[$sid] ?? 'linux'; }
 
+    private static function toca(int $cuenta, int $sid, string $sis): bool
+    {
+        return !isset(self::fuera($cuenta)[$sid]) && ($sis === 'todos' || (self::mapa($cuenta)[$sid] ?? 'linux') === $sis);
+    }
+
     /** Deja solo las filas del sistema ($clave = columna con el id del servidor; si la fila no tiene id, cuenta como Linux) */
     public static function filtrar(array $filas, int $cuenta, ?string $sis = null, string $clave = 'id'): array
     {
-        $sis ??= self::actual(); $m = self::mapa($cuenta);
-        return array_filter($filas, fn($f) => ($m[(int) ($f[$clave] ?? 0)] ?? 'linux') === $sis);
+        $sis ??= self::actual();
+        return array_filter($filas, fn($f) => self::toca($cuenta, (int) ($f[$clave] ?? 0), $sis));
     }
 
     /** Para arreglos indexados por servidor_id (los «últimos» de cada módulo) */
     public static function filtrarLlaves(array $porId, int $cuenta, ?string $sis = null): array
     {
-        $sis ??= self::actual(); $m = self::mapa($cuenta);
-        return array_filter($porId, fn($sid) => ($m[(int) $sid] ?? 'linux') === $sis, ARRAY_FILTER_USE_KEY);
+        $sis ??= self::actual();
+        return array_filter($porId, fn($sid) => self::toca($cuenta, (int) $sid, $sis), ARRAY_FILTER_USE_KEY);
     }
 
-    /** ['linux' => n, 'windows' => n] de una lista de filas */
+    /** ['linux' => n, 'windows' => n, 'todos' => n] de una lista de filas */
     public static function conteo(array $filas, int $cuenta, string $clave = 'id'): array
     {
         $m = self::mapa($cuenta); $n = ['linux' => 0, 'windows' => 0];
-        foreach ($filas as $f) $n[$m[(int) ($f[$clave] ?? 0)] ?? 'linux']++;
-        return $n;
+        foreach ($filas as $f) { $id = (int) ($f[$clave] ?? 0); if (!isset(self::$fuera[$cuenta][$id])) $n[$m[$id] ?? 'linux']++; }
+        return $n + ['todos' => $n['linux'] + $n['windows']];
     }
 
     /** La URL actual con otro sistema (conserva los demás filtros) */

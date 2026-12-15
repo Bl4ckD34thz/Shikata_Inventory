@@ -22,6 +22,7 @@ def val(x):
 
 def main(d):
     avisos, reglas, meses, generado = {}, {}, [], ''
+    veces = {}   # una misma KB sale en varios boletines: su mes es el que trae más CVE de ella
     for f in sorted(glob.glob(os.path.join(d, '*.json'))):
         try:
             doc = json.load(open(f, encoding='utf-8-sig'))
@@ -48,20 +49,24 @@ def main(d):
                 if r.get('Type') != 2 or not r.get('FixedBuild'): continue
                 kb = (val(r.get('Description')) or '').strip()
                 if not re.match(r'^\d{6,8}$', kb): continue
+                if not re.match(r'^\d+\.\d+\.\d+\.\d+$', r['FixedBuild']): continue   # «1.000» (Internet Explorer): no es un build de Windows
                 for pid in r.get('ProductID') or []:
                     p = servidor.get(pid)
                     if not p: continue
                     clave = 'KB%s|%s' % (kb, p)
                     a = avisos.get(clave)
                     if not a:
-                        a = avisos[clave] = {'t': '%s · %s (%s)' % (r.get('SubType') or 'Actualización de seguridad', p, mes), 's': None, 'f': fecha,
+                        a = avisos[clave] = {'t': '%s · %s' % (r.get('SubType') or 'Actualización de seguridad', p), 's': None, 'f': '',
                                              'u': 'https://support.microsoft.com/help/%s' % kb, 'kb': kb, 'b': r['FixedBuild'], 'p': p, 'c': []}
                         reglas.setdefault(p, []).append([r['FixedBuild'], clave])
+                    veces.setdefault(clave, {}).setdefault((fecha, mes), set()).add(cve)
                     s = sev.get(pid)
                     if s in SEV and (a['s'] is None or SEV[s] > SEV[a['s']]): a['s'] = s
                     if not any(x[0] == cve for x in a['c']):
                         a['c'].append([cve, cvss.get(pid), (imp.get(pid) or '').lower(), titulo])
-    for a in avisos.values():
+    for k, a in avisos.items():
+        a['f'], mes = min(veces[k], key=lambda m: (-len(veces[k][m]), m[0]))
+        a['t'] += ' (%s)' % mes
         a['s'] = a['s'] or 'Moderate'
     if not avisos:
         print('ningún boletín CVRF con productos de Windows Server en %s' % d, file=sys.stderr)

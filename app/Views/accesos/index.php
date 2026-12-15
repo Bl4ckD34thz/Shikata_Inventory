@@ -33,6 +33,8 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
     </div></div></div>
 </div>
 
+<div class="mb-3"><?php $av = ['id' => 'gAvA', 'titulo' => 'Avance de Cuentas y sudo', 'icono' => 'bar-chart-steps', 'd' => $avance]; require __DIR__ . '/../layout/_avance.php'; ?></div>
+
 <div class="atl-card">
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <span><i class="bi bi-hdd-stack me-2"></i>Servidores</span><small class="text-body-secondary" id="selCuenta"></small>

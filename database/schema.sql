@@ -654,3 +654,13 @@ CREATE TABLE IF NOT EXISTS dep_aceptados (
     usuario TEXT, fecha TEXT DEFAULT (datetime('now','localtime')),
     UNIQUE (cuenta_id, clave)
 );
+
+-- Servidores que salieron de operación (apagados, por dar de baja, baja) o regresaron: quién, cuándo y por qué
+CREATE TABLE IF NOT EXISTS operacion_eventos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    servidor_id INTEGER, corrida_id INTEGER, hostname TEXT,
+    de TEXT, a TEXT, motivo TEXT, por TEXT, prod INTEGER DEFAULT 0,
+    fecha TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_oper_ev ON operacion_eventos(cuenta_id, fecha);

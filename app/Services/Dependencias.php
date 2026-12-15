@@ -340,7 +340,11 @@ class Dependencias
     public static function delSistema(int $cuenta, array $x, ?string $sis): bool
     {
         if (!$sis) return true;
-        $m = Sistema::mapa($cuenta);
+        $m = array_diff_key(Sistema::mapa($cuenta), Sistema::fuera($cuenta));
+        if ($sis === 'todos') {   // Linux y Windows: solo se quitan los flujos de servidores fuera de operación
+            foreach ([$x['o'], $x['d']] as $n) if ((string) $n !== '' && $n[0] === 's' && isset(Sistema::fuera($cuenta)[(int) substr($n, 1)])) return false;
+            return true;
+        }
         $es = fn(string $n) => $n !== '' && $n[0] === 's' && ($m[(int) substr($n, 1)] ?? null) === $sis;
         return $es((string) $x['o']) || $es((string) $x['d']);
     }
@@ -472,6 +476,7 @@ class Dependencias
     {
         $todos = self::flujos($cuenta); $acep = self::aceptados($cuenta);
         $info = []; foreach (Mapa::servidoresBase($cuenta) as $x) $info['s' . $x['id']] = $x;
+        $todos = array_filter($todos, fn($x) => self::delSistema($cuenta, $x, 'todos'));   // sin los que ya no están en operación
         $fl = array_filter($todos, fn($x) => $gestion || !$x['gestion']);
         $cru = []; $cla = []; $ext = []; $pue = []; $nue = [];
         $hace7 = date('Y-m-d H:i:s', strtotime('-7 days'));

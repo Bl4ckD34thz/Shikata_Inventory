@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Accesos, Csd, Progreso, Sistema, Trabajos};
+use App\Services\{Accesos, Avance, Csd, Progreso, Sistema, Trabajos};
 
 /** Accesos: cuentas privilegiadas, vigencias y lineamientos de sudo (SFIT). Escaneo de solo lectura. */
 class AccesosController extends Controller
@@ -29,10 +29,10 @@ class AccesosController extends Controller
         $kpi = ['escaneados' => count($ok), 'root' => count(array_filter($rows, fn($x) => Accesos::esPrivilegiada($x) && in_array($x['nivel'], ['TOTAL', 'UID0'], true))),
             'escalan' => count(array_filter($rows, fn($x) => $x['nivel'] === 'PARCIAL_REVISAR')), 'criticos' => array_sum(array_column($ok, 'criticos')), 'altos' => array_sum(array_column($ok, 'altos')),
             'vencidas' => ($vig['cuenta_vencida'] ?? 0) + ($vig['pass_vencida'] ?? 0), 'por_vencer' => ($vig['por_vencer'] ?? 0) + ($vig['debe_cambiar'] ?? 0),
-            'sfit' => array_count_values(array_map(fn($e) => $e['sfit_estado'] ?: 'no_corrido', $ok)),
+            'sfit' => array_count_values(array_map(fn($e) => $e['sfit_estado'] ?: 'no_corrido', Sistema::actual() === 'todos' ? Sistema::filtrarLlaves($ok, $id, 'linux') : $ok)),   // SFIT es de sudo: solo Linux
             'sa' => array_count_values(array_map(fn($e) => $e['sa_estado'] ?: 'no_corrido', $ok))];
         $creds = DB::all('SELECT id, nombre, usuario, auth, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre', [$id]);
-        $this->render('accesos/index', ['titulo' => 'Cuentas y sudo', 'srv' => $srv, 'sisN' => $sisN,
+        $this->render('accesos/index', ['avance' => Avance::accesos($id, Sistema::actual()), 'titulo' => 'Cuentas y sudo', 'srv' => $srv, 'sisN' => $sisN,
             'ult' => $ult, 'creds' => $creds, 'kpi' => $kpi,
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'acc' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'acc' ORDER BY c.id DESC LIMIT 8", [$id])]);
@@ -117,7 +117,7 @@ class AccesosController extends Controller
         $ids = implode(',', array_map('intval', array_column($ult, 'id')) ?: [0]);
         $codigos = DB::all("SELECT codigo, severidad, MIN(mensaje) mensaje, COUNT(*) n, COUNT(DISTINCT escaneo_id) servidores FROM acc_sfit WHERE escaneo_id IN ($ids)
             GROUP BY codigo, severidad ORDER BY CASE severidad WHEN 'ERROR' THEN 0 WHEN 'WARNING' THEN 1 WHEN 'ATTENTION' THEN 2 ELSE 3 END, servidores DESC");
-        $this->render('accesos/sfit', ['titulo' => 'Lineamientos de sudo (SFIT)', 'ult' => $ult, 'codigos' => $codigos, 'map' => Accesos::mapaServidores($id)]);
+        $this->render('accesos/sfit', ['avance' => Avance::accesos($id, 'linux'), 'titulo' => 'Lineamientos de sudo (SFIT)', 'ult' => $ult, 'codigos' => $codigos, 'map' => Accesos::mapaServidores($id)]);
     }
 
     /** Roles esperados: qué nivel de acceso a root debería tener cada cuenta */

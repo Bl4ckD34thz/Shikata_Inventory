@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Gcp, Marcas, Plataforma, Recoleccion, Trabajos};
+use App\Services\{Gcp, Marcas, Operacion, Plataforma, Recoleccion, Trabajos};
 
 class InventarioController extends Controller
 {
@@ -27,10 +27,11 @@ class InventarioController extends Controller
             'linux' => count($linux), 'pendientes' => count(array_diff($ids, $conSrv)),
             'servidores' => $k("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'"),
             'servidoresLinux' => $k("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND COALESCE(so, '') NOT LIKE '%windows%'"),
-            'sinVm' => $k('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND vm_id IS NULL'),
+            'sinVm' => $k('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND vm_id IS NULL AND ' . Operacion::sqlEnOperacion()),
+            'oper' => self::avisosOperacion($id),
             'vcenters' => DB::all('SELECT * FROM vcenters WHERE cuenta_id = ? ORDER BY nombre', [$id]),
             'creds' => $k('SELECT COUNT(*) FROM credenciales WHERE cuenta_id = ? AND activo = 1'),
-            'so' => DB::all("SELECT COALESCE(NULLIF(so,''),'?') so, COUNT(*) n FROM servidores WHERE cuenta_id = ? GROUP BY 1 ORDER BY n DESC LIMIT 8", [$id]),
+            'so' => DB::all("SELECT COALESCE(NULLIF(so,''),'?') so, COUNT(*) n FROM servidores WHERE cuenta_id = ? AND " . Operacion::sqlEnOperacion() . " GROUP BY 1 ORDER BY n DESC LIMIT 8", [$id]),
             'osvm' => DB::all("SELECT COALESCE(os_vmware,'?') so, COUNT(*) n FROM vm_vmware WHERE cuenta_id = ? AND desaparecida_en IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 8", [$id]),
             'corridas' => DB::all('SELECT * FROM corridas WHERE cuenta_id = ? ORDER BY id DESC LIMIT 5', [$id]),
             'ultCambios' => DB::all('SELECT tipo, COUNT(*) n FROM cambios_vmware WHERE corrida_id = (SELECT MAX(corrida_id) FROM cambios_vmware WHERE cuenta_id = ?) GROUP BY tipo ORDER BY n DESC', [$id]),
@@ -39,11 +40,48 @@ class InventarioController extends Controller
             'sisN' => \App\Services\Sistema::conteo(DB::all("SELECT id FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$id]), $id)]);
     }
 
+    /** Lo que se avisa arriba del tablero y de Servidores: producción apagada, candado y los que volvieron */
+    private static function avisosOperacion(int $id): array
+    {
+        return ['prod' => Operacion::produccion($id), 'ret' => Operacion::retenidos($id), 'remedir' => Operacion::porRemedir($id)];
+    }
+
+    /** Confirmar la baja definitiva de un servidor o regresarlo a operación */
+    public function operacion(): void
+    {
+        try {
+            $e = (string) $this->input('estado');
+            $s = Operacion::aMano(Cuenta::id(), $this->id(), $e, trim((string) $this->input('crq')));
+            Auth::evento('estado_operacion', ($s['hostname'] ?: $s['uuid']) . ': ' . ($e === 'baja' ? 'baja definitiva, ' . strtoupper(trim((string) $this->input('crq'))) : 'regresado a operación'));
+            flash($e === 'baja' ? "{$s['hostname']} quedó como baja definitiva." : "{$s['hostname']} regresó a operación: vuelve a medirlo.");
+        } catch (\RuntimeException $x) { flash($x->getMessage(), 'error'); }
+        $this->redirect('/servidores', ['vista' => 'fuera']);
+    }
+
+    /** El candado detuvo el cambio y un administrador confirma que sí es correcto */
+    public function operacionAplicar(): void
+    {
+        if (!puede('admin')) { flash('Solo un administrador puede aplicar los cambios que detuvo el candado.', 'error'); $this->redirect('/servidores', ['vista' => 'fuera']); }
+        $o = $this->input('origen') === 'gcp' ? 'gcp' : 'vmware'; $id = Cuenta::id();
+        // «Ya no existe» solo si todos los orígenes activos se barrieron bien la última vez
+        $ok = !DB::val("SELECT COUNT(*) FROM vcenters WHERE cuenta_id = ? AND activo = 1 AND COALESCE(ultimo_estado, '') <> 'ok'", [$id]);
+        $r = Operacion::sincronizar($id, $o, $this->id(), $o === 'gcp' || $ok, fn() => null, null, true);
+        Auth::evento('estado_operacion', "Aplicó lo que detuvo el candado: {$r['salen']} servidor(es) fuera de operación");
+        flash("{$r['salen']} servidor(es) salieron de operación." . ($ok ? '' : ' Los que ya no existen esperan a que todos los vCenters se barran bien.'));
+        $this->redirect('/servidores', ['vista' => 'fuera']);
+    }
+
     public function servidores(): void
     {
         $id = Cuenta::id();
+        if ($this->input('estado') === 'apagadas') $this->redirect('/servidores', ['vista' => 'fuera']);   // liga de antes
+        $fuera = Operacion::lista($id);
+        if ($this->input('exportar') === 'fuera')
+            $this->csv('shikata_fuera_de_operacion_' . date('Ymd_His') . '.csv', ['Servidor', 'Máquina', 'IP', 'Sistema', 'Sitio', 'Producción', 'Estado', 'Motivo', 'Desde', 'Quién', 'Número de cambio', 'Último cumplimiento %', 'Fecha de la medición', 'Último SFIT', 'Fecha de SFIT'],
+                array_map(fn($s) => [$s['hostname'], $s['maquina'], $s['ip_acceso'], $s['windows'] ? 'Windows' : 'Linux', $s['sitio_ef'], $s['prod'] ? 'Sí' : 'No', Operacion::ESTADOS[$s['estado']][0], $s['estado_motivo'], $s['estado_desde'],
+                    $s['estado_por'], $s['estado_crq'], $s['csd']['pct'] ?? '', $s['csd']['fecha'] ?? '', $s['acc']['sfit_estado'] ?? '', $s['acc']['fecha'] ?? ''], $fuera));
         $q = trim((string) $this->input('q', ''));
-        $sql = self::SQL; $p = [$id];
+        $sql = self::SQL . ' AND ' . Operacion::sqlEnOperacion('s.estado'); $p = [$id];
         if ($q !== '') {
             $sql .= " AND (s.hostname LIKE ? OR s.fqdn LIKE ? OR s.ips LIKE ? OR s.uuid LIKE ? OR s.aplicativo LIKE ? OR v.nombre LIKE ? OR v.ips LIKE ? OR s.so LIKE ? OR s.responsable LIKE ?)";
             array_push($p, ...array_fill(0, 9, "%$q%"));
@@ -64,7 +102,7 @@ class InventarioController extends Controller
             $f['sistema'] = \App\Services\Recoleccion::esWindows($f['so'] ?: $f['os_vmware']) ? 'windows' : 'linux';
         }
         unset($f);
-        // Apagadas (según VMware o GCP) se esconden por defecto; los físicos nunca. «Apagada desde» = último cambio a apagada/suspendida
+        // Una apagada que sigue aquí espera el siguiente barrido (o la detuvo el candado); las demás están en «Fuera de operación»
         $desdeV = array_column(DB::all("SELECT vm_id, MAX(fecha) f FROM cambios_vmware WHERE cuenta_id = ? AND tipo IN ('apagada','suspendida') GROUP BY vm_id", [$id]), 'f', 'vm_id');
         $desdeG = array_column(DB::all("SELECT vm_id, MAX(fecha) f FROM cambios_gcp WHERE cuenta_id = ? AND tipo IN ('apagada','suspendida') GROUP BY vm_id", [$id]), 'f', 'vm_id');
         foreach ($filas as &$f) {
@@ -72,15 +110,12 @@ class InventarioController extends Controller
             else { $f['apagada'] = $f['vm_id'] && $f['vm'] && !$f['desaparecida_en'] && $f['power'] !== 'poweredOn'; $f['apagada_desde'] = $desdeV[$f['vm_id']] ?? null; }
         }
         unset($f);
-        $fEst = $this->input('estado') === 'apagadas' ? 'apagadas' : '';
+        $fEst = '';
         $fSis = \App\Services\Sistema::actual();
         $porSistema = array_count_values(array_column($filas, 'sistema')) + ['linux' => 0, 'windows' => 0];
-        $filas = array_values(array_filter($filas, fn($f) => $f['sistema'] === $fSis));
-        $todas = $filas;
-        $filas = array_values(array_filter($filas, fn($f) => $fEst === 'apagadas' ? $f['apagada'] : !$f['apagada']));
+        $porSistema['todos'] = $porSistema['linux'] + $porSistema['windows'];
+        $filas = array_values(array_filter($filas, fn($f) => $fSis === 'todos' || $f['sistema'] === $fSis));
         $fSitio = (string) $this->input('sitio', ''); $fPlat = (string) $this->input('plataforma', '');
-        $enFiltro = fn($f) => ($fSitio === '' || ($f['sitio_ef'] ?? 'Sin sitio') === $fSitio) && ($fPlat === '' || $f['plataforma'] === $fPlat);
-        $porEstado = ['encendidas' => count(array_filter($todas, fn($f) => !$f['apagada'] && $enFiltro($f))), 'apagadas' => count(array_filter($todas, fn($f) => $f['apagada'] && $enFiltro($f)))];
         $porSitio = array_count_values(array_map(fn($f) => $f['sitio_ef'] ?? 'Sin sitio', array_filter($filas, fn($f) => $fPlat === '' || $f['plataforma'] === $fPlat)));
         $porPlat = array_count_values(array_column(array_filter($filas, fn($f) => $fSitio === '' || ($f['sitio_ef'] ?? 'Sin sitio') === $fSitio), 'plataforma'));
         ksort($porSitio);
@@ -124,8 +159,8 @@ class InventarioController extends Controller
             $this->csv('shikata_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
                 'VIPs en este nodo', 'VIPs del cluster', 'Servicios', 'Estado del cluster', 'Alertas del cluster'], $filasCsv);
         }
-        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'porEstado' => $porEstado, 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
-            'vista' => in_array($this->input('vista'), ['clusters', 'appliances', 'templates'], true) ? $this->input('vista') : 'servidores',
+        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'fuera' => $fuera, 'oper' => self::avisosOperacion($id), 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
+            'vista' => in_array($this->input('vista'), ['clusters', 'appliances', 'templates', 'fuera'], true) ? $this->input('vista') : 'servidores',
             'marcadas' => array_map(fn($c) => Marcas::listar($id, $c), array_combine(array_keys(Marcas::CLASES), array_keys(Marcas::CLASES))),
             'sinDatoCluster' => (int) DB::val('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND cluster_info IS NULL AND ultima_recoleccion IS NOT NULL', [$id])]);
     }
@@ -184,6 +219,15 @@ class InventarioController extends Controller
             if ((string) $v !== (string) $s[$k]) { $d[$k] = $v; $cambios[] = $k; if (!in_array($k, self::PROPIOS, true)) $manual[] = $k; }
         }
         foreach ((array) ($_POST['liberar'] ?? []) as $k) $manual = array_diff($manual, [$k]);
+        if (isset($d['estado'])) {
+            // La baja definitiva pide número de cambio (pestaña «Fuera de operación»); cualquier otro estado a mano ya no lo mueve el barrido
+            if ($d['estado'] === 'baja' || !in_array($d['estado'], ['activo', 'en construcción', 'en baja'], true)) { unset($d['estado']); $cambios = array_diff($cambios, ['estado']); }
+            else {
+                $vuelve = Operacion::esFuera($s['estado']) && !Operacion::esFuera($d['estado']);
+                $d += ['estado_auto' => 0, 'estado_desde' => date('Y-m-d H:i:s'), 'estado_motivo' => null, 'estado_crq' => null, 'estado_por' => $d['estado'] === 'en baja' ? (Auth::usuario()['usuario'] ?? null) : null];
+                if ($vuelve) $d['remedir'] = date('Y-m-d H:i:s');
+            }
+        }
         $d['manual'] = json_encode(array_values(array_unique($manual)));
         $d['actualizado_en'] = date('Y-m-d H:i:s');
         DB::update('servidores', (int) $s['id'], $d);
@@ -301,14 +345,15 @@ class InventarioController extends Controller
         foreach ($vms as $v) {
             if (isset($con[$v['id']])) continue;
             $sis = Recoleccion::sistemaVm($v); $porSistema[$sis]++;
-            if ($sis !== $fSis) continue;
+            if ($fSis !== 'todos' && $sis !== $fSis) continue;
             $v['intentos'] = DB::all('SELECT i.ip, i.resultado, i.detalle, i.fecha, c.nombre cred FROM intentos i LEFT JOIN credenciales c ON c.id = i.credencial_id
                 WHERE i.vm_id = ? AND i.corrida_id = (SELECT MAX(corrida_id) FROM intentos WHERE vm_id = ?) ORDER BY i.id', [$v['id'], $v['id']]);
             $filas[] = $v;
         }
+        $porSistema['todos'] = $porSistema['linux'] + $porSistema['windows'];
         $this->render('vmware/sin_acceso', ['titulo' => 'Sin acceso', 'filas' => $filas, 'fSis' => $fSis, 'porSistema' => $porSistema,
             'marcadas' => Marcas::conteo($id),
-            'creds' => DB::all("SELECT id, nombre, usuario, auth, become, sistema FROM credenciales WHERE cuenta_id = ? AND activo = 1 AND COALESCE(sistema, 'linux') = ? ORDER BY prioridad, nombre", [$id, $fSis])]);
+            'creds' => DB::all("SELECT id, nombre, usuario, auth, become, sistema FROM credenciales WHERE cuenta_id = ? AND activo = 1" . ($fSis === 'todos' ? '' : " AND COALESCE(sistema, 'linux') = ?") . ' ORDER BY prioridad, nombre', $fSis === 'todos' ? [$id] : [$id, $fSis])]);
     }
 
     /** Clasifica VMs (appliance / template): salen de «Sin acceso» y ninguna recolección las vuelve a intentar */

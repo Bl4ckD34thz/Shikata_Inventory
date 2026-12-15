@@ -4,7 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/app/bootstrap.php';
 
 use App\Core\Database as DB;
-use App\Services\{Barrido, Csd, Gcp, Recoleccion};
+use App\Services\{Barrido, Csd, Gcp, Operacion, Recoleccion};
 
 $id = (int) ($argv[1] ?? 0);
 $c = DB::one('SELECT * FROM corridas WHERE id = ?', [$id]);
@@ -41,9 +41,20 @@ try {
     if ($c['tipo'] === 'vmware' || $c['tipo'] === 'completo' || $c['tipo'] === 'barrido') {
         $vcs = DB::all('SELECT * FROM vcenters WHERE cuenta_id = ? AND activo = 1' . (!empty($p['vcenter_id']) ? ' AND id = ' . (int) $p['vcenter_id'] : ''), [$c['cuenta_id']]);
         if (!$vcs) throw new RuntimeException('La cuenta no tiene vCenters activos.');
+        $barridos = [];
         foreach ($vcs as $vc) {
-            try { $r = Barrido::ejecutar($vc, $log, $id); $log("✔ {$vc['nombre']}: $r"); $resumen[] = "{$vc['nombre']}: $r"; }
+            try { $r = Barrido::ejecutar($vc, $log, $id); $log("✔ {$vc['nombre']}: $r"); $resumen[] = "{$vc['nombre']}: $r"; $barridos[] = (int) $vc['id']; }
             catch (Throwable $t) { $m = $logError("✖ {$vc['nombre']}: ", $t); $resumen[] = "{$vc['nombre']}: ERROR $m"; }
+        }
+        // Apagadas, bajas y las que volvieron: se actualiza su estado de operación. «Ya no existe» solo se cree si se barrieron
+        // todos los vCenters activos (si falta uno, la VM pudo moverse para allá)
+        $existencia = count($barridos) >= (int) DB::val('SELECT COUNT(*) FROM vcenters WHERE cuenta_id = ? AND activo = 1', [$c['cuenta_id']]);
+        foreach ($barridos as $vid) {
+            try {
+                $o = Operacion::sincronizar((int) $c['cuenta_id'], 'vmware', $vid, $existencia, $log, $id);
+                if ($o['salen'] || $o['regresan']) $resumen[] = "{$o['salen']} fuera de operación, {$o['regresan']} de regreso";
+                if ($o['retenidos']) $resumen[] = "{$o['retenidos']} cambios de estado detenidos por el candado";
+            } catch (Throwable $t) { $logError('✖ Estado de operación: ', $t); }
         }
     }
     // Google Cloud (Cloud Asset Inventory, solo lectura): el barrido «gcp» y también el completo si hay conexiones
@@ -59,6 +70,8 @@ try {
                     $r = Recoleccion::ejecutarGcp($id, $g, $log, true, array_map('intval', $p['gcp_vms'])); $log("✔ $r"); $resumen[] = $r; continue;
                 }
                 $r = Gcp::ejecutar($g, $log, $id); $resumen[] = $r;
+                $o = Operacion::sincronizar((int) $c['cuenta_id'], 'gcp', (int) $g['id'], !Gcp::$parcial, $log, $id);
+                if ($o['salen'] || $o['regresan']) $resumen[] = "{$o['salen']} fuera de operación, {$o['regresan']} de regreso";
                 // Después de la lista, el escaneo por IAP de las Linux (si la conexión tiene credencial del SO)
                 if ($g['credencial_id'] && empty($p['sin_escaneo']) && $c['tipo'] !== 'barrido') { $r = Recoleccion::ejecutarGcp($id, $g, $log, !empty($p['reintentar'])); $log("✔ $r"); $resumen[] = $r; }
             }

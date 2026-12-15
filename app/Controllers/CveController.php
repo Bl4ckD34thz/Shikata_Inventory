@@ -132,7 +132,7 @@ class CveController extends Controller
     public function aviso(): void
     {
         $cuenta = Cuenta::id(); $a = (string) $this->input('a');
-        $ult = array_filter(Cve::ultimos($cuenta), fn($e) => $e['estado'] === 'ok');
+        $ult = array_filter(Sistema::filtrarLlaves(Cve::ultimos($cuenta), $cuenta, 'todos'), fn($e) => $e['estado'] === 'ok');
         $ids = implode(',', array_map('intval', array_column($ult, 'id')) ?: [0]);
         $rows = DB::all("SELECT h.*, e.servidor_id, e.host, e.ip, e.fecha, e.kernel_corre FROM cve_hallazgos h JOIN cve_escaneos e ON e.id = h.escaneo_id WHERE h.escaneo_id IN ($ids) AND h.aviso = ? ORDER BY e.host", [$a]);
         if (!$rows) { flash('Ningún servidor tiene pendiente ese aviso en su último escaneo.', 'info'); $this->redirect('/cve/avisos'); }

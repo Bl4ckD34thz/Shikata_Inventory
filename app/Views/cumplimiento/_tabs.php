@@ -6,18 +6,20 @@ $esPb = $estT['motor'] === 'playbook';
 ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
 <?php if (!empty($conSis)) require __DIR__ . '/../layout/_sistema.php'; ?>
+  <?php if (!empty($todos)): ?><span class="small text-body-secondary"><i class="bi bi-patch-check me-1"></i><?= e($estsN) ?></span><?php endif ?>
   <form method="post" action="/csd/estandar/escoger" class="d-flex align-items-center gap-2" id="fEst"><?= csrf_field() ?>
     <input type="hidden" name="volver" value="<?= e(strtok($_SERVER['REQUEST_URI'] ?? '/csd', '?') === '/csd/servidor' ? '/csd' : strtok($_SERVER['REQUEST_URI'] ?? '/csd', '?')) ?>">
     <label class="small text-body-secondary text-nowrap" for="selEst"><i class="bi bi-patch-check me-1"></i>Estándar</label>
-    <select class="form-select form-select-sm fw-semibold" name="id" id="selEst" style="min-width:260px" onchange="this.form.submit()">
+    <select class="form-select form-select-sm fw-semibold" name="id" id="selEst" style="min-width:260px" onchange="if (this.value) this.form.submit()">
+      <?php if (!empty($todos)): ?><option value="" selected>Ver un solo estándar…</option><?php endif ?>
       <optgroup label="CSD de la cuenta (importados en zip)">
-        <?php foreach ($listaT as $x) if ($x['motor'] === 'playbook'): ?><option value="<?= (int) $x['id'] ?>" <?= (int) $x['id'] === (int) $estT['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
+        <?php foreach ($listaT as $x) if ($x['motor'] === 'playbook'): ?><option value="<?= (int) $x['id'] ?>" <?= empty($todos) && (int) $x['id'] === (int) $estT['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
       </optgroup>
       <optgroup label="Incluidos (OpenSCAP)">
-        <?php foreach ($listaT as $x) if ($x['motor'] === 'openscap'): ?><option value="<?= (int) $x['id'] ?>" <?= (int) $x['id'] === (int) $estT['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
+        <?php foreach ($listaT as $x) if ($x['motor'] === 'openscap'): ?><option value="<?= (int) $x['id'] ?>" <?= empty($todos) && (int) $x['id'] === (int) $estT['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
       </optgroup>
       <optgroup label="Incluidos (Windows)">
-        <?php foreach ($listaT as $x) if ($x['motor'] === 'windows'): ?><option value="<?= (int) $x['id'] ?>" <?= (int) $x['id'] === (int) $estT['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
+        <?php foreach ($listaT as $x) if ($x['motor'] === 'windows'): ?><option value="<?= (int) $x['id'] ?>" <?= empty($todos) && (int) $x['id'] === (int) $estT['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endif ?>
       </optgroup>
     </select>
     <span class="badge <?= $esPb ? 'text-bg-primary' : 'text-bg-info' ?>"><?= $esPb ? 'playbook propio' : ($estT['motor'] === 'windows' ? 'Windows · PowerShell' : 'OpenSCAP') ?></span>

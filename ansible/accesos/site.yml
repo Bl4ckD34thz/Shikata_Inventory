@@ -38,6 +38,21 @@
       delegate_to: localhost
       become: false
 
+    # «Defaults requiretty»: sudo exige terminal y el pipelining no la pide. Solo en esos servidores se apaga, con los módulos
+    # temporales en /dev/shm (Ansible los borra). En los demás sigue prendido: no se copia nada y fapolicyd no estorba
+    - name: ¿sudo exige terminal (requiretty)?
+      raw: grep -hsE '^[[:space:]]*Defaults[^#]*requiretty' /etc/sudoers /etc/sudoers.d/* | grep -qv '!requiretty' && echo EXIGE_TTY || true
+      register: rtty
+      changed_when: false
+      failed_when: false
+
+    - name: Pedir terminal en este servidor
+      when: "'EXIGE_TTY' in (rtty.stdout | default(''))"
+      set_fact:
+        ansible_pipelining: false
+        ansible_ssh_pipelining: false
+        ansible_remote_tmp: /dev/shm/.ansible-shikata
+
     - name: sudo-auditor (solo lectura, por stdin)
       when: auditor | bool
       shell: |
@@ -109,9 +124,43 @@
             fi
             cd "$T" || exit 0
             # sin terminal (setsid) y con tope: si root tiene la contraseña vencida, sudo -l se queda esperando
-            S=""; command -v setsid >/dev/null 2>&1 && S="setsid -w"
+            # util-linux < 2.24 (RHEL 6/7) no conoce -w: imprime la ayuda y sale rc 1 sin correr perl.
+            # Sin -w también sirve: sh -c no tiene control de trabajos, el hijo no es líder de grupo y setsid no hace fork.
+            S=""
+            if command -v setsid >/dev/null 2>&1; then
+              if setsid -w true </dev/null >/dev/null 2>&1; then S="setsid -w"; else S="setsid"; fi
+            fi
             TO=""; command -v timeout >/dev/null 2>&1 && TO="timeout -k 10 600"
-            $S $TO perl -T "$T/sfit.pl" -e -n </dev/null > "$T/out" 2>&1; rc=$?
+            # perl mínimo (RHEL 9 perl-interpreter) no trae Sys::Hostname ni File::Copy: se ponen sustitutos
+            # mínimos en el temporal, SOLO para el módulo que falte (-I va antes que los del sistema)
+            INC=""
+            if ! perl -MSys::Hostname -e1 >/dev/null 2>&1; then
+              mkdir -p "$T/inc/Sys" && INC="-I$T/inc"
+              cat > "$T/inc/Sys/Hostname.pm" <<'EOP'
+            package Sys::Hostname;
+            sub import { my $c = caller; no strict 'refs'; *{"${c}::hostname"} = \&hostname; }
+            sub hostname { my $h = ''; if (open(my $f, '<', '/proc/sys/kernel/hostname')) { $h = <$f>; close $f; } $h = '' unless defined $h; chomp $h; return $h; }
+            1;
+            EOP
+            fi
+            if ! perl -MFile::Copy -e1 >/dev/null 2>&1; then
+              mkdir -p "$T/inc/File" && INC="-I$T/inc"
+              cat > "$T/inc/File/Copy.pm" <<'EOP'
+            package File::Copy;
+            sub import { my $c = caller; no strict 'refs'; *{"${c}::copy"} = \&copy; *{"${c}::move"} = \&move; }
+            sub _dest { my ($a, $b) = @_; if (-d $b) { (my $n = $a) =~ s{.*/}{}; $b = "$b/$n"; } return $b; }
+            sub copy {
+              my ($a, $b) = @_; $b = _dest($a, $b);
+              open(my $i, '<', $a) or return 0; binmode $i;
+              open(my $o, '>', $b) or return 0; binmode $o;
+              my $buf; while (1) { my $r = sysread($i, $buf, 65536); return 0 unless defined $r; last unless $r; print {$o} $buf or return 0; }
+              close $i; return close($o) ? 1 : 0;
+            }
+            sub move { my ($a, $b) = @_; $b = _dest($a, $b); return 1 if rename($a, $b); copy($a, $b) or return 0; unlink $a; return 1; }
+            1;
+            EOP
+            fi
+            $S $TO perl -T $INC "$T/sfit.pl" -e -n </dev/null > "$T/out" 2>&1; rc=$?
             csv=$(ls -t /var/log/sfitout/*.CSV 2>/dev/null | grep -v unfiltered | head -1)
             echo "##SFITINFO|rc=$rc|filtros=$FILT|csv=$csv"
             if [ -z "$csv" ] || grep -qxF "$(basename "$csv")" "$T/antes"; then echo "##SFITERR|SFIT no generó CSV (rc $rc): $(tail -3 "$T/out" | tr '\n' ' ' | cut -c1-300)"; exit 0; fi
@@ -134,3 +183,9 @@
             path: "{{ tmp.stdout }}"
             state: absent
           when: tmp.stdout is defined and tmp.stdout is match('/dev/shm/shikata_sfit\.')
+
+    - name: Borrar la carpeta temporal de Ansible en /dev/shm
+      when: "'EXIGE_TTY' in (rtty.stdout | default(''))"
+      raw: rmdir /dev/shm/.ansible-shikata 2>/dev/null || true
+      changed_when: false
+      failed_when: false

@@ -1,5 +1,5 @@
 <?php
-/* Selector Linux | Windows: cada sección muestra un solo sistema. Antes del require: opcional $sisN = ['linux' => n, 'windows' => n] */
+/* Selector Linux | Windows | Todos. Antes del require: opcional $sisN = ['linux' => n, 'windows' => n, 'todos' => n] */
 use App\Services\Sistema;
 $sisAct = Sistema::actual(); $sisN = $sisN ?? null;
 ?>

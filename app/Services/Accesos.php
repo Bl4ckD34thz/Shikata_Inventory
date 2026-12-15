@@ -577,7 +577,7 @@ class Accesos
         $prod = fn($sid) => !empty($map[$sid]['prod']) ? 'PROD' : '';
         $fechaMin = $ult ? min(array_column($ult, 'fecha')) : null; $fechaMax = $ult ? max(array_column($ult, 'fecha')) : null;
         [$titulo] = self::REPORTES[$tipo];
-        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
+        $r = ['titulo' => $titulo . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . ($sis === 'todos' ? 'Linux y Windows' : Sistema::NOMBRES[$sis][0]) : ''),
             'subtitulo' => count($ult) . ' servidor(es) · escaneos del ' . ($fechaMin ? substr($fechaMin, 0, 10) . ($fechaMax && substr($fechaMax, 0, 10) !== substr($fechaMin, 0, 10) ? ' al ' . substr($fechaMax, 0, 10) : '') : '—'),
             'resumen' => [], 'secciones' => []];
         $priv = array_values(array_filter($rows, [self::class, 'esPrivilegiada']));

@@ -14,9 +14,14 @@ $pasos = [
   ['Barrido VMware', $vms > 0, '/corridas', 'Saca VMs, power, DNS, IPs, datacenter, SO según VMware y UUID.'],
   ['Recolección del SO', $servidores > 0, '/corridas', 'Ansible entra por cada IP de cada VM Linux y arma el inventario por UUID.'],
 ];
-$win = $sis === 'windows'; $g = $graf; $w = $g['win'];
-/* Linux y Windows nunca van juntos: el selector cambia todo el tablero (mosaicos, pulso y gráficas) */
-$arriba = $win
+$win = $sis === 'windows'; $todos = $sis === 'todos'; $conWin = $win || $todos; $g = $graf; $w = $g['win'];
+/* El selector (Linux, Windows o todos) cambia todo el tablero: mosaicos, pulso y gráficas */
+$arriba = $todos
+  ? [['VMs en VMware', $vms, 'boxes', '/vmware', null], ['Encendidas', $encendidas, 'power', '/vmware', [$encendidas, $vms, 'de las VMs']],
+     ['Linux y Windows candidatas', $linux + $w['candidatas'], 'collection', '/vmware', [$linux + $w['candidatas'], $encendidas, 'de las encendidas']],
+     ['Servidores en inventario', $sisN['todos'], 'server', '/servidores?sistema=todos', [$sisN['todos'], $linux + $w['candidatas'], 'de las candidatas']],
+     ['Sin acceso', $pendientes + $w['pendientes'], 'shield-lock', '/sin-acceso?sistema=todos', [$pendientes + $w['pendientes'], $linux + $w['candidatas'], 'de las candidatas']]]
+  : ($win
   ? [['VMs en VMware', $vms, 'boxes', '/vmware', null], ['Encendidas', $encendidas, 'power', '/vmware', [$encendidas, $vms, 'de las VMs']],
      ['Windows candidatas', $w['candidatas'], 'windows', '/vmware?f=windows', [$w['candidatas'], $encendidas, 'de las encendidas']],
      ['Windows en inventario', $w['inventario'], 'server', '/servidores?sistema=windows', [$w['inventario'], $w['candidatas'], 'de las Windows candidatas']],
@@ -24,10 +29,11 @@ $arriba = $win
   : [['VMs en VMware', $vms, 'boxes', '/vmware', null], ['Encendidas', $encendidas, 'power', '/vmware', [$encendidas, $vms, 'de las VMs']],
      ['Linux candidatas', $linux, 'tux', '/vmware?f=linux', [$linux, $encendidas, 'de las encendidas']],
      ['Linux en inventario', $servidoresLinux, 'server', '/servidores', [$servidoresLinux, $linux, 'de las Linux candidatas']],
-     ['Linux sin acceso', $pendientes, 'shield-lock', '/sin-acceso', [$pendientes, $linux, 'de las Linux candidatas']]];
+     ['Linux sin acceso', $pendientes, 'shield-lock', '/sin-acceso', [$pendientes, $linux, 'de las Linux candidatas']]]);
 ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><?php require __DIR__ . '/layout/_sistema.php'; ?>
-  <small class="text-body-secondary">Todo el tablero muestra solo <?= $win ? 'Windows' : 'Linux' ?>; cambia de sistema con el selector.</small></div>
+  <small class="text-body-secondary"><?= $todos ? 'El tablero junta Linux y Windows; con el selector ves uno solo.' : ($win ? 'Todo el tablero muestra solo Windows; cambia de sistema con el selector.' : 'Todo el tablero muestra solo Linux; cambia de sistema con el selector.') ?></small></div>
+<?php require __DIR__ . '/layout/_operacion.php'; ?>
 <div class="row g-3 mb-3">
   <?php // [título, número, ícono, liga, [parte, total, texto de la proporción]]
   foreach ($arriba as [$t, $n, $i, $u, $prop]):
@@ -44,7 +50,7 @@ $arriba = $win
 
 <?php
 /* ---------- Gráficas: se calculan en vivo (App\Services\Tablero), crecen solas conforme entran datos ---------- */
-$sisQ = $win ? '?sistema=windows' : '';
+$sisQ = $sis !== 'linux' ? "?sistema=$sis" : '';
 $card = fn($id, $ico, $tit, $sub = '') => '<div class="card-header d-flex align-items-center"><span><i class="bi bi-' . $ico . ' me-2"></i>' . $tit
   . ($sub ? ' <small class="text-body-secondary fw-normal ms-1">' . $sub . '</small>' : '') . '</span>'
   . '<button type="button" class="sg-btn-tabla ms-auto" data-sg-tabla="' . $id . '" title="Ver como tabla" aria-label="Ver como tabla"><i class="bi bi-table"></i></button></div>';
@@ -80,16 +86,16 @@ if ($win) $charts['gAcc'] = ['dona', ['titulo' => 'Servidores por su peor hallaz
   'vacio' => 'Revisa los Windows en Cuentas y sudo: aquí sale cuántos tienen cuentas con privilegio fuera de su rol.', 'items' => $a['revisados'] ? [
   ['label' => 'Crítico', 'value' => $a['sev']['crit'], 'color' => 'var(--sg-crit)', 'href' => '/accesos?sistema=windows'], ['label' => 'Alto', 'value' => $a['sev']['alto'], 'color' => 'var(--sg-serio)', 'href' => '/accesos?sistema=windows'],
   ['label' => 'Por revisar', 'value' => $a['sev']['revisar'], 'color' => 'var(--sg-warn)', 'href' => '/accesos?sistema=windows'], ['label' => 'Sin hallazgos', 'value' => $a['sev']['ok'], 'color' => 'var(--sg-ok)', 'href' => '/accesos?sistema=windows']] : []]];
-else $charts['gAcc'] = ['dona', ['titulo' => 'Lineamientos de sudo según SFIT', 'centro' => ['valor' => number_format($a['revisados']), 'texto' => 'revisados'],
-  'vacio' => 'Revisa servidores en Cuentas y sudo: aquí sale cuántos cumplen los lineamientos de sudo según SFIT.', 'items' => $a['revisados'] ? [
+else $charts['gAcc'] = ['dona', ['titulo' => 'Lineamientos de sudo según SFIT', 'centro' => ['valor' => number_format($a['sfitN']), 'texto' => $todos ? 'Linux revisados' : 'revisados'],
+  'vacio' => 'Revisa servidores en Cuentas y sudo: aquí sale cuántos cumplen los lineamientos de sudo según SFIT.', 'items' => $a['sfitN'] ? [
   ['label' => 'No cumple', 'value' => $a['no_cumple'], 'color' => 'var(--sg-crit)'], ['label' => 'Cumple con avisos', 'value' => $a['warnings'], 'color' => 'var(--sg-warn)'],
   ['label' => 'Cumple', 'value' => $a['cumple'], 'color' => 'var(--sg-ok)'], ['label' => 'Sin SFIT', 'value' => $a['sin'], 'color' => 'var(--sg-neutro)']] : []]];
 $sevTxt = ['Crítico', 'Alto', 'Medio', 'Por definir', 'Según su rol'];
-$charts['gAccTop'] = ['barrasH', ['titulo' => $win ? 'Cuentas administradoras en más servidores' : 'Cuentas que llegan a root en más servidores', 'serie' => 'Servidores', 'vacio' => 'Aún no hay revisiones de accesos.',
+$charts['gAccTop'] = ['barrasH', ['titulo' => $win ? 'Cuentas administradoras en más servidores' : ($todos ? 'Cuentas con root o administrador en más servidores' : 'Cuentas que llegan a root en más servidores'), 'serie' => 'Servidores', 'vacio' => 'Aún no hay revisiones de accesos.',
   'items' => array_map(fn($t) => ['label' => $t['usuario'], 'value' => (int) $t['n'], 'color' => ['var(--sg-crit)', 'var(--sg-serio)', 'var(--sg-warn)', 'var(--sg-neutro)', 'var(--sg-ok)'][(int) $t['peor']] ?? 'var(--sg-neutro)',
     'nota' => 'Peor hallazgo: ' . ($sevTxt[(int) $t['peor']] ?? ''), 'href' => '/accesos/cuentas' . $sisQ], $a['top'])]];
 /* Windows: endurecimiento del acceso (lo que en Linux cubren OpenSCAP y Aplicar CIS) */
-if ($win) { $en = $g['endurecimiento'];
+if ($conWin) { $en = $g['endurecimiento'];
   $charts['gEnd'] = ['barrasH', ['titulo' => 'Endurecimiento del acceso', 'serie' => 'Servidores', 'vacio' => 'Revisa los Windows en Cuentas y sudo: aquí sale cuántos tienen UAC apagado, RDP sin NLA, sin LAPS o WDigest en texto claro.',
     'items' => $en['revisados'] ? array_map(fn($x) => ['label' => $x[0], 'value' => $en[$x[1]], 'color' => $en[$x[1]] ? $x[2] : 'var(--sg-ok)', 'nota' => $x[3], 'href' => '/accesos?sistema=windows'], [
       ['RDP sin NLA', 'nla', 'var(--sg-serio)', 'Escritorio remoto sin autenticación previa a nivel de red'],
@@ -138,7 +144,7 @@ $vm = $g['vmware'];
 $charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x'], 'series' => [['nombre' => 'Encendidas', 'vals' => $vm['series'][0]['vals'], 'color' => 'var(--sg-1)'],
   ['nombre' => 'Apagadas', 'vals' => $vm['series'][1]['vals'], 'color' => 'var(--sg-neutro)']], 'vacio' => 'Se llena con el barrido de VMware.']];
 /* ---------- Windows: su propia sección (cobertura, versiones, datacenter, hotfix y reinicios) ---------- */
-if ($win) { $wCob = $w['candidatas'] ? round($w['inventario'] / $w['candidatas'] * 100) : 0;
+if ($conWin) { $wCob = $w['candidatas'] ? round($w['inventario'] / $w['candidatas'] * 100) : 0;
 $charts['gWinCob'] = ['dona', ['titulo' => 'Windows en inventario', 'centro' => ['valor' => $wCob . ' %', 'texto' => 'en inventario'], 'items' => $w['candidatas'] ? [
   ['label' => 'En inventario', 'value' => $w['inventario'], 'color' => 'var(--sg-ok)', 'href' => '/servidores?sistema=windows'],
   ['label' => 'Sin acceso', 'value' => $w['pendientes'], 'color' => 'var(--sg-warn)', 'href' => '/sin-acceso?sistema=windows']] : [],
@@ -207,6 +213,11 @@ foreach ($pulso as $k => $d) {
 </div>
 
 <div class="row g-3 mb-3">
+  <div class="col-xl-6"><?php $av = ['id' => 'gAvC', 'titulo' => 'Avance del cumplimiento', 'icono' => 'bar-chart-steps', 'd' => $g['avance']['csd']]; require __DIR__ . '/layout/_avance.php'; ?></div>
+  <div class="col-xl-6"><?php $av = ['id' => 'gAvA', 'titulo' => 'Avance de Cuentas y sudo', 'icono' => 'bar-chart-steps', 'd' => $g['avance']['acc']]; require __DIR__ . '/layout/_avance.php'; ?></div>
+</div>
+
+<div class="row g-3 mb-3">
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gSo', 'pie-chart', $win ? 'Versiones de Windows' : 'Servidores por SO', $win ? 'en inventario' : '') ?><div class="p-3" id="gSo"></div></div></div>
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gSit', 'geo-alt', 'Servidores por sitio') ?><div class="p-3" id="gSit"></div></div></div>
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gPeo', 'sort-down', 'Los 10 más bajos', e($g['peores']['estandar'])) ?><div class="p-3" id="gPeo"></div></div></div>
@@ -231,14 +242,14 @@ foreach ($pulso as $k => $d) {
 <?php endif ?>
 
 <div class="row g-3 mb-3">
-  <div class="col-lg-5"><div class="atl-card h-100"><?= $card('gCve', 'bug', 'Vulnerabilidades (CVE)', $v['reinicio'] ? $v['reinicio'] . ($win ? ' con actualizaciones instaladas sin reiniciar' : ' con kernel nuevo sin reiniciar') : 'último escaneo de cada servidor') ?><div class="p-3" id="gCve"></div></div></div>
+  <div class="col-lg-5"><div class="atl-card h-100"><?= $card('gCve', 'bug', 'Vulnerabilidades (CVE)', $v['reinicio'] ? $v['reinicio'] . ($win ? ' con actualizaciones instaladas sin reiniciar' : ($todos ? ' con actualizaciones sin reiniciar' : ' con kernel nuevo sin reiniciar')) : 'último escaneo de cada servidor') ?><div class="p-3" id="gCve"></div></div></div>
   <div class="col-lg-7"><div class="atl-card h-100"><?= $card('gCveTop', 'list-ol', $win ? 'Actualizaciones pendientes más comunes' : 'Avisos más comunes en la flota', 'críticos e importantes · clic para ver los servidores') ?><div class="p-3" id="gCveTop"></div></div></div>
 </div>
 <div class="row g-3 mb-3">
-  <div class="col-lg-5"><div class="atl-card h-100"><?= $card('gAcc', 'person-lock', $win ? 'Cuentas y administradores' : 'Cuentas y sudo', ($a['vencidas'] || $a['por_vencer'] ? $a['vencidas'] . ' vencidas · ' . $a['por_vencer'] . ' por vencer' : 'último escaneo de cada servidor')) ?><div class="p-3" id="gAcc"></div></div></div>
-  <div class="col-lg-7"><div class="atl-card h-100"><?= $win ? $card('gAccTop', 'person-exclamation', 'Administradores en la flota', 'grupo Administradores · sin contar el Administrador integrado · color = peor hallazgo') : $card('gAccTop', 'person-exclamation', 'Cuentas con root en la flota', 'sin contar root · color = peor hallazgo contra su rol') ?><div class="p-3" id="gAccTop"></div></div></div>
+  <div class="col-lg-5"><div class="atl-card h-100"><?= $card('gAcc', 'person-lock', $win ? 'Cuentas y administradores' : ($todos ? 'Cuentas y sudo (SFIT, solo Linux)' : 'Cuentas y sudo'), ($a['vencidas'] || $a['por_vencer'] ? $a['vencidas'] . ' vencidas · ' . $a['por_vencer'] . ' por vencer' : 'último escaneo de cada servidor')) ?><div class="p-3" id="gAcc"></div></div></div>
+  <div class="col-lg-7"><div class="atl-card h-100"><?= $win ? $card('gAccTop', 'person-exclamation', 'Administradores en la flota', 'grupo Administradores · sin contar el Administrador integrado · color = peor hallazgo') : ($todos ? $card('gAccTop', 'person-exclamation', 'Cuentas con root o administrador', 'sin contar root ni el Administrador integrado · color = peor hallazgo') : $card('gAccTop', 'person-exclamation', 'Cuentas con root en la flota', 'sin contar root · color = peor hallazgo contra su rol')) ?><div class="p-3" id="gAccTop"></div></div></div>
 </div>
-<?php if ($win): ?>
+<?php if ($conWin): ?>
 <div class="d-flex align-items-center mt-4 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-windows me-1"></i>Windows</h6>
   <small class="ms-auto text-body-secondary">Inventario de los servidores Windows: lo que dice VMware y lo que se recolectó por OpenSSH (solo lectura)</small></div>
 <div class="row g-3 mb-3">
@@ -268,10 +279,10 @@ foreach ($pulso as $k => $d) {
 <div class="d-flex align-items-center mt-4 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-hdd-stack me-1"></i>Operación de la flota</h6>
   <small class="ms-auto text-body-secondary">Lo que juntan Servidores, Software descubierto, Healthcheck, Postcuántico y VMware</small></div>
 <div class="row g-3 mb-3">
-  <div class="col-lg-4"><div class="atl-card h-100"><?= $win ? $card('gPar', 'bandaid', 'Parches Windows', 'días desde el último hotfix') : $card('gPar', 'bandaid', 'Parches Linux', 'días desde el último paquete instalado') ?><div class="p-3" id="gPar"></div></div></div>
-  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gReb', 'arrow-repeat', $win ? 'Reinicios Windows' : 'Reinicios Linux', 'días desde el último arranque') ?><div class="p-3"><div id="gReb"></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $win ? $card('gPar', 'bandaid', 'Parches Windows', 'días desde el último hotfix') : ($todos ? $card('gPar', 'bandaid', 'Parches', 'días desde el último paquete (Linux) u hotfix (Windows)') : $card('gPar', 'bandaid', 'Parches Linux', 'días desde el último paquete instalado')) ?><div class="p-3" id="gPar"></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gReb', 'arrow-repeat', $win ? 'Reinicios Windows' : ($todos ? 'Reinicios' : 'Reinicios Linux'), 'días desde el último arranque') ?><div class="p-3"><div id="gReb"></div>
     <div class="row g-3 mt-1"><div class="col-6"><div class="sg-kpi"><i class="bi bi-hourglass-split ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $re['viejo'] ?>"><?= number_format($re['viejo']) ?></div><div class="t">más de 180 días sin reiniciar</div></div></div></div>
-      <div class="col-6"><div class="sg-kpi"><i class="bi bi-bug ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $v['reinicio'] ?>"><?= number_format($v['reinicio']) ?></div><div class="t"><?= $win ? 'con actualizaciones instaladas sin reiniciar (CVE)' : 'con kernel nuevo sin reiniciar (CVE)' ?></div></div></div></div></div>
+      <div class="col-6"><div class="sg-kpi"><i class="bi bi-bug ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $v['reinicio'] ?>"><?= number_format($v['reinicio']) ?></div><div class="t"><?= $win ? 'con actualizaciones instaladas sin reiniciar (CVE)' : ($todos ? 'con kernel o actualizaciones sin reiniciar (CVE)' : 'con kernel nuevo sin reiniciar (CVE)') ?></div></div></div></div></div>
     <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i><?= $win ? 'Un Windows con hotfix instalado y sin reiniciar no lo aplica hasta el siguiente arranque.' : 'Un servidor sin reiniciar en meses suele tener un kernel parchado que aún no corre.' ?></p></div></div></div>
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gAmb', 'layers', 'Ambientes', $amSin && !$am ? 'ningún servidor tiene ambiente asignado' : '') ?><div class="p-3" id="gAmb"></div></div></div>
 </div>

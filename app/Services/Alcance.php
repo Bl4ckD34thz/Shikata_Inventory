@@ -21,7 +21,7 @@ class Alcance
                     g.id g_id, g.proyecto g_proyecto, g.ambiente g_ambiente
                     FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id LEFT JOIN vcenters vc ON vc.id = v.vcenter_id
                     LEFT JOIN vm_gcp g ON g.servidor_id = s.id AND g.desaparecida_en IS NULL
-                    WHERE s.cuenta_id = ?", [$cuenta]) as $s) {
+                    WHERE s.cuenta_id = ? AND " . Operacion::sqlEnOperacion('s.estado'), [$cuenta]) as $s) {
             $p = $s['g_id'] ? 'GCP' : Plataforma::de($s['vm_id'] ? (int) $s['vm_id'] : null, $s['fabricante'], $s['modelo']);
             $s['sitio_ef'] = Plataforma::sitio($s['datacenter'], $s['sitio'], $p);
             $amb = Ambientes::resolver($s, $ctx);

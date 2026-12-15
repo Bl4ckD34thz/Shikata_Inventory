@@ -35,6 +35,7 @@ $menu = [
         ['/csd/estandares', 'Estándares (CSD / CIS)', 'collection', 'consulta'],
         ['/cis', 'Aplicar CIS', 'tools', 'operador'],
         ['/cve', 'Vulnerabilidades', 'bug', 'consulta'],
+        ['/obsolescencia', 'Obsolescencia', 'hourglass-bottom', 'consulta'],
         ['/accesos', 'Cuentas y sudo', 'person-lock', 'consulta'],
         ['/postcuantico', 'Preparación postcuántica', 'shield-lock', 'consulta'],
         ['/verificar', 'Verificar documento', 'patch-check', 'consulta'],

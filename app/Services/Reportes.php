@@ -81,7 +81,7 @@ class Reportes
     {
         $rows = DB::all("SELECT s.*, v.nombre vm, v.power, v.datacenter, v.cluster, v.host_esx, v.os_vmware, v.bios_uuid, c.nombre vcenter, cr.nombre cred
             FROM servidores s JOIN vm_vmware v ON v.id = s.vm_id JOIN vcenters c ON c.id = v.vcenter_id LEFT JOIN credenciales cr ON cr.id = s.credencial_id
-            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND v.desaparecida_en IS NULL AND COALESCE(s.so, '') NOT LIKE '%windows%' ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
+            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND v.desaparecida_en IS NULL AND COALESCE(s.so, '') NOT LIKE '%windows%'AND " . Operacion::sqlEnOperacion('s.estado') . " ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
         $filas = [];
         foreach ($rows as $s) {
             $s['sitio_ef'] = Plataforma::sitio($s['datacenter'], $s['sitio'], 'VMware');
@@ -104,6 +104,7 @@ class Reportes
             $sisVm = Recoleccion::sistemaVm($v);
             if ($v['es_template']) $est = 'Template de VMware';
             elseif ($v['marca']) { $est = (Marcas::CLASES[$v['marca']][0] ?? $v['marca']) . ' (clasificada)'; $det = trim(($v['marca_tipo'] ?? '') . ($v['marca_nota'] ? ' · ' . $v['marca_nota'] : '')); $fi = $v['marca_en']; }
+            elseif ($s && Operacion::esFuera($s['estado'])) { $est = 'Fuera de operación: ' . mb_strtolower(Operacion::ESTADOS[$s['estado']][0]); $det = (string) $s['estado_motivo']; $fi = $s['estado_desde']; }
             elseif ($s && $s['ultima_recoleccion']) { $est = 'Conectada por SSH'; $fi = $s['ultima_recoleccion']; }
             elseif ($v['power'] !== 'poweredOn') $est = 'Apagada';
             elseif (!$sisVm) $est = 'Otro SO (fuera de alcance)';
@@ -142,7 +143,7 @@ class Reportes
     {
         $rows = DB::all("SELECT s.*, v.nombre vm, v.power, v.datacenter, v.cluster, v.host_esx, v.os_vmware, v.bios_uuid, c.nombre vcenter, cr.nombre cred
             FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id LEFT JOIN vcenters c ON c.id = v.vcenter_id LEFT JOIN credenciales cr ON cr.id = s.credencial_id
-            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND s.so LIKE '%windows%' AND (v.id IS NULL OR v.desaparecida_en IS NULL) ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
+            WHERE s.cuenta_id = ? AND s.ultima_recoleccion IS NOT NULL AND s.so LIKE '%windows%' AND (v.id IS NULL OR v.desaparecida_en IS NULL)AND " . Operacion::sqlEnOperacion('s.estado') . " ORDER BY s.hostname COLLATE NOCASE", [$cuenta]);
         $filas = [];
         foreach ($rows as $s) {
             $sitio = Plataforma::sitio($s['datacenter'], $s['sitio'], $s['vm_id'] ? 'VMware' : 'Físico');
@@ -172,6 +173,7 @@ class Reportes
             $s = $srv[$v['id']] ?? null; $i = $int[$v['id']] ?? null; $det = ''; $fi = null;
             if ($v['es_template']) $est = 'Template de VMware';
             elseif ($v['marca']) { $est = (Marcas::CLASES[$v['marca']][0] ?? $v['marca']) . ' (clasificada)'; $det = trim(($v['marca_tipo'] ?? '') . ($v['marca_nota'] ? ' · ' . $v['marca_nota'] : '')); $fi = $v['marca_en']; }
+            elseif ($s && Operacion::esFuera($s['estado'])) { $est = 'Fuera de operación: ' . mb_strtolower(Operacion::ESTADOS[$s['estado']][0]); $det = (string) $s['estado_motivo']; $fi = $s['estado_desde']; }
             elseif ($s && $s['ultima_recoleccion']) { $est = 'Conectada (OpenSSH)'; $fi = $s['ultima_recoleccion']; }
             elseif ($v['power'] !== 'poweredOn') $est = 'Apagada';
             elseif (!Recoleccion::ipsPropias($v['ips'], $comp)) $est = 'Sin IP propia en VMware Tools';
@@ -199,7 +201,7 @@ class Reportes
         $uno = [];
         foreach (DB::all('SELECT g.*, c.nombre conexion, s.hostname s_hostname, s.fqdn s_fqdn, s.so s_so, s.kernel s_kernel, s.ram_mb s_ram, s.swap_mb s_swap, s.uuid s_uuid, s.cpu s_cpu,
                     s.ultimo_parche s_parche, s.ultimo_reinicio s_reinicio, s.ultima_recoleccion s_recoleccion, s.ip_acceso s_ip, s.entorno s_entorno, s.aplicativo s_aplicativo, s.responsable s_responsable,
-                    s.python s_python, s.selinux s_selinux, s.zona_horaria s_tz, s.arquitectura s_arq, cr.nombre s_cred
+                    s.estado s_estado, s.python s_python, s.selinux s_selinux, s.zona_horaria s_tz, s.arquitectura s_arq, cr.nombre s_cred
                     FROM vm_gcp g JOIN gcp_conexiones c ON c.id = g.conexion_id LEFT JOIN servidores s ON s.id = g.servidor_id LEFT JOIN credenciales cr ON cr.id = s.credencial_id
                     WHERE g.cuenta_id = ? AND g.desaparecida_en IS NULL AND g.gke = 0 ORDER BY g.proyecto, g.nombre', [$cuenta]) as $v)
             if (!isset($uno[$v['instance_id']]) || $v['visto_en'] > $uno[$v['instance_id']]['visto_en']) $uno[$v['instance_id']] = $v;
@@ -216,7 +218,7 @@ class Reportes
     {
         $filas = [];
         foreach (self::vmsGcp($cuenta) as $v) {
-            if (!$v['s_recoleccion'] || $v['familia'] !== 'linux') continue;
+            if (!$v['s_recoleccion'] || $v['familia'] !== 'linux' || Operacion::esFuera($v['s_estado'])) continue;
             [$ip0, $ip1, $alias, $todas] = self::aliasGcp($v);
             $fqdn = $v['s_fqdn'] && str_contains($v['s_fqdn'], '.') ? $v['s_fqdn'] : ($v['hostname'] ?: $v['s_fqdn']);
             $filas[] = [explode('.', (string) $v['s_hostname'])[0], $v['estado'] === 'RUNNING' ? 'Running' : ucfirst(strtolower($v['estado'])), self::f($v['s_parche']), $v['proyecto'], $v['nombre'], $fqdn,

@@ -35,7 +35,7 @@ class GruposController extends Controller
             'fallidos' => $tab === 'cumplimiento' && $estSel ? GruposApp::controlesFallidos($m, $estSel, $hosts) : [],
             'software' => $tab === 'software' ? GruposApp::software($m, $hosts) : [],
             // Para el modal «Agregar servidores»: el inventario que aún no está en el grupo
-            'disponibles' => DB::all('SELECT id, hostname, ip_acceso, so, entorno, aplicativo FROM servidores WHERE cuenta_id = ?' . ($ids ? ' AND id NOT IN (' . implode(',', $ids) . ')' : '') . ' ORDER BY hostname COLLATE NOCASE', [$cuenta]),
+            'disponibles' => DB::all('SELECT id, hostname, ip_acceso, so, entorno, aplicativo FROM servidores WHERE cuenta_id = ? AND ' . \App\Services\Operacion::sqlEnOperacion() . ($ids ? ' AND id NOT IN (' . implode(',', $ids) . ')' : '') . ' ORDER BY hostname COLLATE NOCASE', [$cuenta]),
             'creds' => DB::all('SELECT id, nombre, usuario, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, id', [$cuenta])]);
     }
 

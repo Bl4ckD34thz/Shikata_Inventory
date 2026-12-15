@@ -77,6 +77,12 @@ class Barrido
             DB::update('vcenters', (int) $vc['id'], ['ultimo_estado' => 'error', 'ultimo_error' => $r['error'], 'ultimo_barrido' => date('Y-m-d H:i:s')]);
             throw new \RuntimeException($r['error']);
         }
+        // Candado: un vCenter que de pronto no enseña ninguna VM casi siempre perdió permisos; no se toma como «se borró todo»
+        if (!$r['vms'] && DB::val('SELECT 1 FROM vm_vmware WHERE vcenter_id = ? AND desaparecida_en IS NULL LIMIT 1', [$vc['id']])) {
+            $m = 'El vCenter contestó pero no enseñó ninguna VM (¿la cuenta del barrido perdió permisos?). No se cambió nada en el inventario.';
+            DB::update('vcenters', (int) $vc['id'], ['ultimo_estado' => 'error', 'ultimo_error' => $m, 'ultimo_barrido' => date('Y-m-d H:i:s')]);
+            throw new \RuntimeException($m);
+        }
         $log("{$r['version']}: " . count($r['vms']) . ' VMs');
         if ($h = self::fijarHuella($vc, $r)) $log("Huella SHA-256 del certificado fijada: $h (si cambia, el barrido se detiene)");
         $ahora = date('Y-m-d H:i:s');
@@ -216,7 +222,9 @@ class Barrido
         foreach (DB::all('SELECT id, uuid FROM servidores WHERE cuenta_id = ?', [$cuenta]) as $s) {
             $f = Uuid::formas($s['uuid']); if (!$f) continue;
             $vm = DB::val('SELECT id FROM vm_vmware WHERE cuenta_id = ? AND bios_uuid IN (' . implode(',', array_fill(0, count($f), '?')) . ') AND desaparecida_en IS NULL ORDER BY visto_en DESC LIMIT 1', [$cuenta, ...$f]);
-            DB::run('UPDATE servidores SET vm_id = ? WHERE id = ?', [$vm ?: null, $s['id']]);
+            // Si ya no hay VM viva, se recuerda la última que tuvo: así se sabe que «ya no existe» y no pasa por físico (ver Operacion)
+            $prev = $vm ?: DB::val('SELECT id FROM vm_vmware WHERE cuenta_id = ? AND bios_uuid IN (' . implode(',', array_fill(0, count($f), '?')) . ') ORDER BY visto_en DESC LIMIT 1', [$cuenta, ...$f]);
+            DB::run('UPDATE servidores SET vm_id = ?, vm_previa = ? WHERE id = ?', [$vm ?: null, $prev ?: null, $s['id']]);
             if ($vm) $n++;
         }
         return $n;

@@ -3,7 +3,7 @@ use App\Services\Gcp;
 $lnk = fn(array $c) => '/gcp' . (($qs = http_build_query(array_filter(array_merge(['ambiente' => $f['ambiente'], 'familia' => $f['familia'] === '' ? 'todas' : ($f['familia'] === 'linux' ? '' : $f['familia']), 'estado' => $f['estado'], 'gke' => $f['gke'] ? 1 : '', 'ver' => $f['ver'] === 'desaparecidas' ? 'desaparecidas' : '', 'vista' => $vista === 'reporte' ? 'reporte' : '', 'ssh' => $f['ssh'], 'clase' => $f['clase']], $c), fn($v) => $v !== '' && $v !== null))) !== '' ? '?' . e($qs) : '');
 // Por defecto la vista abre en Linux (familia sin parámetro); «Todos» viaja como familia=todas
 $chip = fn(string $txt, ?int $n, bool $act, string $href, string $extra = '') => '<a href="' . $href . '" class="btn btn-sm py-0 ' . ($act ? 'btn-primary' : 'btn-outline-secondary') . '">' . $extra . e($txt) . ($n !== null ? ' <span class="badge rounded-pill ' . ($act ? 'text-bg-light' : 'text-bg-secondary') . '">' . $n . '</span>' : '') . '</a>';
-$fam = ['linux' => ['Linux', 'ubuntu'], 'windows' => ['Windows', 'windows'], 'otro' => ['Otro / sin licencia', 'question-circle']];
+$fam = ['linux' => ['Linux', 'tux'], 'windows' => ['Windows', 'windows'], 'otro' => ['Otro / sin licencia', 'question-circle']];
 $est = ['RUNNING' => 'success', 'TERMINATED' => 'secondary', 'STOPPING' => 'warning', 'SUSPENDED' => 'warning', 'STAGING' => 'info', 'PROVISIONING' => 'info'];
 ?>
 <style>

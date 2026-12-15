@@ -243,7 +243,7 @@ class Salud
         $res = self::resultados(array_column(array_filter($ult, fn($e) => $e['estado'] === 'ok'), 'id'), false);
         $map = Descubrimiento::mapa($cuenta);
         $f = array_column($ult, 'fecha');
-        $r = ['titulo' => 'Healthcheck de servidores' . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . Sistema::NOMBRES[$sis][0] : ''),
+        $r = ['titulo' => 'Healthcheck de servidores' . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . ($sis === 'todos' ? 'Linux y Windows' : Sistema::NOMBRES[$sis][0]) : ''),
             'subtitulo' => count($ult) . ' servidor(es) · ' . ($f ? substr(min($f), 0, 16) . (substr(max($f), 0, 10) !== substr(min($f), 0, 10) ? ' al ' . substr(max($f), 0, 16) : '') : '—') . ' · solo lectura',
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Con críticos', (string) count(array_filter($ult, fn($e) => $e['peor'] === 'CRIT')), 'danger'],
                 ['Con advertencias', (string) count(array_filter($ult, fn($e) => $e['peor'] === 'WARN')), 'warning'], ['Sin respuesta', (string) count(array_filter($ult, fn($e) => $e['estado'] !== 'ok')), 'secondary']], 'secciones' => []];

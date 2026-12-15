@@ -1,5 +1,5 @@
 # Shikata: guarda por host si quedó inalcanzable o falló, en el JSON que indique ATALAYA_RESULTADO.
-import json, os
+import json, os, re
 from ansible.plugins.callback import CallbackBase
 
 DOCUMENTATION = '''
@@ -20,6 +20,21 @@ class CallbackModule(CallbackBase):
         super().__init__()
         self.r = {}
 
+    @staticmethod
+    def _corto(t):
+        # Errores de red de pywinrm/requests (larguísimos) en una frase: el puerto y la causa
+        pm = re.search(r"port=(\d+)", t)
+        pt = pm.group(1) if pm else ''
+        if re.search(r'ConnectTimeout|timed out', t, re.I):
+            return f"no conecta al puerto {pt} (tiempo agotado: firewall o servicio apagado)"
+        if re.search(r'refused|rechaz', t, re.I):
+            return f"puerto {pt} cerrado (conexión rechazada)"
+        if re.search(r'SOCKS|unreachable', t, re.I) and re.search(r'General SOCKS|Host unreachable|Network unreachable', t, re.I):
+            return f"el salto no llega al puerto {pt}"
+        if 'RemoteDisconnected' in t:
+            return "el servidor cerró la conexión sin responder"
+        return t
+
     def _msg(self, res):
         d = res._result or {}
         m = str(d.get('msg') or d.get('stderr') or d.get('module_stderr') or '')
@@ -27,10 +42,13 @@ class CallbackModule(CallbackBase):
         det = []
         for i, it in enumerate(d.get('results') or [], 1):
             if isinstance(it, dict) and (it.get('failed') or it.get('unreachable')):
-                t = ' '.join(str(it.get('stderr') or it.get('msg') or it.get('module_stderr') or '').split())[:240]
-                det.append(f"pedazo {i}" + (f" (rc {it.get('rc')})" if it.get('rc') not in (None, 0) else '') + (f": {t}" if t else ''))
+                t = self._corto(' '.join(str(it.get('stderr') or it.get('msg') or it.get('module_stderr') or '').split()))[:240]
+                det.append((f"pedazo {i}" + (f" (rc {it.get('rc')})" if it.get('rc') not in (None, 0) else ''), t))
         if det:
-            m = (m + ' · ' if m else '') + ' | '.join(det)
+            # Si todos los pedazos fallaron igual (p. ej. sin red), una sola vez
+            if len(det) > 1 and len({(x[0].split(' (')[1] if ' (' in x[0] else '', x[1]) for x in det}) == 1:
+                det = [(f"los {len(det)} pedazos" + (' (' + det[0][0].split(' (')[1] if ' (' in det[0][0] else ''), det[0][1])]
+            m = (m + ' · ' if m else '') + ' | '.join(a + (f": {t}" if t else '') for a, t in det)
         lineas = [l for l in m.splitlines() if l.strip() and not any(c in l for c in '═║╔╚╗╝│─')]
         return '\n'.join(lineas)[-600:]
 

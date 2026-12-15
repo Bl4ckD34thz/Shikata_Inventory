@@ -10,6 +10,8 @@ $cnt = array_count_values(array_map(fn($e) => $e['sfit_estado'] ?: 'no_corrido',
     <div class="col-6 col-md-3"><div class="sg-kpi"><i class="bi bi-<?= $ic ?> ico" style="background:var(--bs-<?= $c ?>-bg-subtle);color:var(--bs-<?= $c ?>)"></i><div><div class="v"><?= (int) $n ?></div><div class="t"><?= $k === 'error' ? 'Sin SFIT o no se pudo correr' : e($t) ?></div></div></div></div>
   <?php endforeach ?>
 </div>
+<div class="mb-3"><?php $av = ['id' => 'gAvA', 'titulo' => 'Avance de Cuentas y sudo', 'icono' => 'bar-chart-steps', 'd' => $avance]; require __DIR__ . '/../layout/_avance.php'; ?></div>
+
 <div class="row g-3">
   <div class="col-xl-7"><div class="atl-card h-100">
     <div class="card-header"><i class="bi bi-hdd-stack me-2"></i>Veredicto por servidor</div>

@@ -8,6 +8,11 @@ $fila = function ($t, $v, $campo = null) use ($manual) { return '<tr><th class="
   <span class="badge text-bg-<?= $s['uuid_fuente'] === 'so' ? 'success' : 'warning' ?>">UUID leído <?= $s['uuid_fuente'] === 'so' ? 'del SO' : 'de VMware (sin sudo)' ?></span>
   <?php if (puede('operador')): ?><a data-tour="editar" class="btn btn-primary btn-sm ms-auto" href="/servidores/editar?id=<?= $s['id'] ?>"><i class="bi bi-pencil me-1"></i>Editar</a><?php endif ?>
 </div>
+<?php if (App\Services\Operacion::esFuera($s['estado'])): [$oT, $oC, $oI] = App\Services\Operacion::ESTADOS[$s['estado']]; ?>
+<div class="alert alert-<?= $oC === 'dark' ? 'secondary' : $oC ?> small d-flex flex-wrap align-items-center gap-2"><span class="badge text-bg-<?= $oC ?>"><i class="bi bi-<?= $oI ?> me-1"></i><span><?= e($oT) ?></span></span>
+  <div><b>Fuera de operación</b> <span>desde</span> <?= fecha($s['estado_desde'], true) ?><?= $s['estado_motivo'] ? ' · ' . e($s['estado_motivo']) : '' ?><?= $s['estado_por'] ? ' · ' . e($s['estado_por']) : '' ?><?= $s['estado_crq'] ? ' · <code>' . e($s['estado_crq']) . '</code>' : '' ?>. <span>No se escanea ni cuenta en los módulos; lo que ves es su último resultado.</span></div>
+  <a class="btn btn-sm btn-outline-secondary ms-auto" href="/servidores?vista=fuera">Ver todos</a></div>
+<?php elseif ($s['remedir']): ?><div class="alert alert-info small"><i class="bi bi-arrow-repeat me-2"></i><span>Volvió a operación</span> <?= fecha($s['remedir'], true) ?>. <span>Sus mediciones de antes pueden ya no ser ciertas: vuelve a medirlo.</span></div><?php endif ?>
 <?php if ($s['ultimo_error']): ?><div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-2"></i><?= e($s['ultimo_error']) ?></div><?php endif ?>
 <div class="row g-3">
   <div class="col-lg-6"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-boxes me-2"></i>VMware</div>

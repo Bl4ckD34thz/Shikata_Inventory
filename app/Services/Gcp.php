@@ -9,6 +9,8 @@ use App\Core\{Config, Database as DB, Secreto};
  */
 class Gcp
 {
+    /** El último barrido trajo una lista incompleta (no se puede afirmar que algo «ya no existe») */
+    public static bool $parcial = false;
     /** ambiente => [etiqueta, color] */
     public const AMBIENTES = ['PRD' => 'danger', 'PRD-DR' => 'danger', 'PCI' => 'danger', 'QAS' => 'warning', 'UAT' => 'warning', 'PRF' => 'info',
                               'DEV' => 'success', 'SBX' => 'secondary', 'POC' => 'secondary', 'INFRA' => 'primary', 'OTRO' => 'light'];
@@ -334,7 +336,8 @@ class Gcp
         $txt = count($ins) . ' instancias (' . count(array_filter($ins, fn($i) => $i['gke'])) . ' nodos GKE, ' . count($lin) . ' Linux, '
              . count(array_filter($ins, fn($i) => !$i['gke'] && $i['familia'] === 'windows')) . ' Windows) en '
              . count(array_unique(array_column($ins, 'proyecto'))) . ' proyectos';
-        if (!empty($r['aviso'])) $log('⚠ ' . $r['aviso']);
+        self::$parcial = !empty($r['aviso']);
+        if (self::$parcial) $log('⚠ ' . $r['aviso']);
         $nInv = count(array_filter($ins, fn($i) => !empty($i['os_largo'])));
         $txt .= "; $nInv con inventario de SO (agente OS Config)";
         $log("✔ $txt");

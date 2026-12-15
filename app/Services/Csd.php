@@ -374,6 +374,8 @@ class Csd
             $s['amb'] = Ambientes::resolver($s, $ctxAmb);
             $s['prod'] = $s['amb']['protegido'];
             $s['motivo'] = match (true) {
+                // Fuera de operación (apagado, por dar de baja o baja): no se escanea ni cuenta
+                Operacion::esFuera($s['estado']) => 'Fuera de operación: ' . mb_strtolower(Operacion::ESTADOS[$s['estado']][0]),
                 // Clasificada a mano como appliance o template (Servidores / Sin acceso): no se toca
                 !empty($s['vm_marca']) => 'Clasificada como ' . strtolower(Marcas::CLASES[$s['vm_marca']][0] ?? $s['vm_marca']),
                 // Apagada según VMware o GCP: no se intenta (Ansible no llegaría y quedaría como error)

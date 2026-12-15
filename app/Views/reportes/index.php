@@ -1,7 +1,7 @@
 <?php
 use App\Services\CentroReportes;
 $colorCss = fn($c) => ['serio' => '#ea580c', 'dark' => 'var(--bs-emphasis-color)'][$c] ?? "var(--bs-$c)";
-$q = array_filter(['plat' => $f['plat'], 'sitio' => $f['sitio'], 'amb' => $f['amb'], 'prod' => $f['prod'], 'grupo' => $f['grupo'] ?: null], fn($v) => $v !== '' && $v !== null);
+$q = array_filter(['plat' => $f['plat'], 'sitio' => $f['sitio'], 'amb' => $f['amb'], 'prod' => $f['prod'], 'grupo' => $f['grupo'] ?: null, 'sis' => $f['sis']], fn($v) => $v !== '' && $v !== null);
 $url = fn(array $x) => '/reportes/generar?' . http_build_query($q + $x);
 $conDatos = array_filter($mods, fn($m) => !$m['vacio']);
 ?>
