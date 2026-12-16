@@ -19,10 +19,16 @@ class Uuid
         return implode('-', [$rev($p[0]), $rev($p[1]), $rev($p[2]), $p[3], $p[4]]);
     }
 
+    /**
+     * Las VMs clonadas o restauradas conservan el BIOS UUID de la original. La primera ficha lo usa tal cual; cada gemela viva
+     * lleva «uuid+vmN» (N = id de su VM), porque la llave del inventario no se puede repetir. base() regresa el UUID real.
+     */
+    public static function base(?string $u): string { return (string) preg_replace('/\+vm\d+$/', '', trim((string) $u)); }
+
     /** Ambas formas, para buscar */
     public static function formas(?string $u): array
     {
-        $u = self::normal($u);
+        $u = self::normal(self::base($u));
         return $u ? array_values(array_unique([$u, self::invertido($u)])) : [];
     }
 }

@@ -1,0 +1,38 @@
+# Shikata · Software instalado. SOLO LECTURA: no instala, no cambia, no deja archivos y no usa sudo.
+#  Trae la lista completa de paquetes (rpm o dpkg) con su editor y fecha de instalación, más snap y flatpak si existen.
+#  La política (permitido / no permitido) se evalúa en Shikata, no en el servidor. Usa «raw»: no necesita Python en el servidor.
+- name: Software instalado
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Leer el software instalado
+      raw: |
+        LC_ALL=C; export LC_ALL
+        echo '##OS'; cat /etc/os-release 2>/dev/null || cat /etc/redhat-release 2>/dev/null
+        if command -v rpm >/dev/null 2>&1; then
+          echo '##RPM'
+          rpm -qa --qf '%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{VENDOR}\t%{INSTALLTIME}\n'
+        elif command -v dpkg-query >/dev/null 2>&1; then
+          echo '##DPKG'; dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\t${Maintainer}\n'
+        else
+          echo '##SINGESTOR'
+        fi
+        if command -v snap >/dev/null 2>&1; then echo '##SNAP'; timeout 20 snap list 2>/dev/null </dev/null; fi
+        if command -v flatpak >/dev/null 2>&1; then echo '##FLATPAK'; timeout 20 flatpak list --system --app --columns=application,version,origin 2>/dev/null </dev/null; fi
+        echo '##FIN'
+      register: inv
+      changed_when: false
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in inv.stdout"
+        fail_msg: "La lectura del software se cortó (rc {{ inv.rc }}): {{ inv.stderr | default('') | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ inv.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost

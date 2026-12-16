@@ -46,14 +46,14 @@ class Firmas
      * Firma y registra un archivo que va a salir. Nunca rompe la descarga: si algo falla lo deja en la bitácora y sigue.
      * Devuelve el id de la firma (también lo manda en la cabecera X-Shikata-Firma).
      */
-    public static function registrar(string $ruta, string $nombre): ?int
+    public static function registrar(string $ruta, string $nombre, ?int $cuenta = null, ?string $usuario = null): ?int
     {
         try {
             $k = self::llaves();
             $sha = hash_file('sha256', $ruta); $bytes = (int) filesize($ruta); $fecha = date('c');
             $msg = self::mensaje($sha, $nombre, $bytes, $fecha, $k['huella']);
             $dsa = $k['dsa_priv'] ? base64_encode(Pq::dsaFirmar((string) file_get_contents($k['dsa_priv']), $msg)) : null;
-            $id = DB::insert('firmas', ['sha256' => $sha, 'archivo' => $nombre, 'bytes' => $bytes, 'cuenta_id' => Cuenta::id() ?: null, 'usuario' => Auth::usuario()['usuario'] ?? null,
+            $id = DB::insert('firmas', ['sha256' => $sha, 'archivo' => $nombre, 'bytes' => $bytes, 'cuenta_id' => $cuenta ?? (Cuenta::id() ?: null), 'usuario' => $cuenta ? $usuario : (Auth::usuario()['usuario'] ?? null),   // desde una corrida no hay sesión: se pasan
                 'fecha' => $fecha, 'mensaje' => $msg, 'firma_mldsa' => $dsa, 'firma_ed25519' => base64_encode(sodium_crypto_sign_detached($msg, $k['ed_sec'])), 'llave' => $k['huella']]);
             if (!headers_sent()) header('X-Shikata-Firma: ' . $id . ' sha256=' . $sha);
             return (int) $id;

@@ -24,6 +24,15 @@ if (PHP_SAPI === 'cli-server') {
             header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mt) . ' GMT');
             header('X-Content-Type-Options: nosniff');
             if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) { http_response_code(304); return true; }
+            // Texto (CSS, JS, SVG) comprimido si el navegador lo acepta; imágenes y fuentes ya vienen comprimidas
+            if (in_array($ext, ['css', 'js', 'svg', 'json'], true)) {
+                header('Vary: Accept-Encoding');
+                if (filesize($real) > 2048 && preg_match('/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i', (string) ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''))
+                    && ($z = gzencode((string) file_get_contents($real), 5)) !== false) {
+                    header('Content-Encoding: gzip'); header('Content-Length: ' . strlen($z)); echo $z;
+                    return true;
+                }
+            }
             header('Content-Length: ' . filesize($real));
             readfile($real);
             return true;
@@ -93,6 +102,7 @@ $r->post('/servidores/operacion/aplicar', 'InventarioController@operacionAplicar
 $r->get('/vmware', 'InventarioController@vmware');
 $r->get('/cambios', 'InventarioController@cambios');
 $r->get('/cambios/eventos', 'InventarioController@eventos');
+$r->post('/cambios/nota', 'InventarioController@notaCambio');
 $r->post('/notificaciones/vistas', 'PerfilController@notificacionesVistas');
 $r->post('/notificaciones/limpiar', 'PerfilController@notificacionesLimpiar');
 $r->get('/sin-acceso', 'InventarioController@sinAcceso');
@@ -150,6 +160,23 @@ $r->post('/descubrimiento/lanzar', 'DescubrimientoController@lanzar');
 $r->get('/descubrimiento/corrida', 'DescubrimientoController@corrida');
 $r->get('/descubrimiento/progreso', 'DescubrimientoController@progreso');
 $r->get('/descubrimiento/reporte', 'DescubrimientoController@reporte');
+// Software instalado: la política solo la cambia un administrador (/admin/software/…)
+$r->get('/software', 'SoftwareController@index');
+$r->get('/software/catalogo', 'SoftwareController@catalogo');
+$r->get('/software/producto', 'SoftwareController@producto');
+$r->get('/software/servidor', 'SoftwareController@servidor');
+$r->get('/software/cambios', 'SoftwareController@cambios');
+$r->get('/software/politica', 'SoftwareController@politica');
+$r->post('/software/lanzar', 'SoftwareController@lanzar');
+$r->get('/software/corrida', 'SoftwareController@corrida');
+$r->get('/software/progreso', 'SoftwareController@progreso');
+$r->get('/software/reporte', 'SoftwareController@reporte');
+$r->post('/admin/software/regla', 'SoftwareController@regla');
+$r->post('/admin/software/regla/borrar', 'SoftwareController@reglaBorrar');
+$r->post('/admin/software/sugeridas', 'SoftwareController@sugeridas');
+$r->post('/admin/software/marcar', 'SoftwareController@marcar');
+$r->post('/admin/software/excepcion', 'SoftwareController@excepcion');
+$r->post('/admin/software/excepcion/borrar', 'SoftwareController@excepcionBorrar');
 $r->get('/salud', 'SaludController@index');
 $r->get('/salud/clusters', 'SaludController@clusters');
 $r->get('/salud/servidor', 'SaludController@servidor');
@@ -174,6 +201,26 @@ $r->get('/admin/cripto/llaves-firma', 'CriptoController@llavesFirma');
 $r->get('/verificar', 'CriptoController@verificar');
 $r->post('/verificar', 'CriptoController@verificar');
 $r->get('/verificar/paquete', 'CriptoController@paqueteFirma');
+// Parches
+$r->get('/parches', 'ParchesController@index');
+$r->get('/parches/buscar', 'ParchesController@buscar');
+$r->get('/parches/ver', 'ParchesController@ver');
+$r->get('/parches/registro', 'ParchesController@registro');
+$r->get('/parches/log', 'ParchesController@log');
+$r->get('/parches/progreso', 'ParchesController@progreso');
+$r->get('/parches/reporte', 'ParchesController@reporte');
+$r->post('/parches/guardar', 'ParchesController@guardar');
+$r->post('/parches/agregar', 'ParchesController@agregar');
+$r->post('/parches/quitar', 'ParchesController@quitar');
+$r->post('/parches/lanzar', 'ParchesController@lanzar');
+$r->post('/parches/snapshot', 'ParchesController@snapshotManual');
+$r->post('/parches/estado', 'ParchesController@estado');
+$r->post('/parches/programar', 'ParchesController@programar');
+$r->get('/parches/reportes', 'ParchesController@reportes');
+$r->get('/parches/pdf', 'ParchesController@pdf');
+$r->get('/parches/firma', 'ParchesController@firmaPdf');
+$r->post('/parches/comprobar', 'ParchesController@comprobar');
+$r->post('/parches/ajustes', 'ParchesController@ajustes');
 $r->get('/programaciones', 'ProgramacionesController@index');
 $r->get('/programaciones/horario', 'ProgramacionesController@horario');
 $r->post('/programaciones/guardar', 'ProgramacionesController@guardar');

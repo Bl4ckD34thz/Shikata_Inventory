@@ -14,6 +14,7 @@ Shikata bundles the following components so it can run without internet access. 
 | Inter (Fontsource) | 5.3.1 | SIL OFL 1.1 | `public/vendor/fuentes/` |
 | JetBrains Mono (Fontsource) | 5.3.1 | SIL OFL 1.1 | `public/vendor/fuentes/` |
 | DejaVu Sans | — | Bitstream Vera / public domain | `resources/fuentes_pdf/` |
+| Liberation Sans, Liberation Mono | 2.1.5 | SIL OFL 1.1 | `resources/fuentes_pdf/` (license: `LICENSE-Liberation`) |
 | GTFOBins data (program list and functions only) | — | GPL-3.0 | embedded in `herramientas/sudo-auditor/sudo_shikata_auditor.py` |
 
 Exact versions of the web libraries: `public/vendor/VERSIONES.json`.

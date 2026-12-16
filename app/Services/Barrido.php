@@ -215,17 +215,37 @@ class Barrido
         if (!(int) $a['es_template'] && (int) $d['es_template']) $anota($id, $nom, 'plantilla');
     }
 
-    /** Liga servidores (UUID del SO) con su VM (UUID de VMware, en cualquiera de sus dos formas) */
+    /**
+     * Liga servidores (UUID del SO) con su VM (UUID de VMware, en cualquiera de sus dos formas).
+     * Si varias VMs vivas comparten UUID (clones, restauradas), cada ficha conserva la suya y ninguna se queda con la de otra.
+     */
     public static function ligar(int $cuenta): int
     {
-        $n = 0;
-        foreach (DB::all('SELECT id, uuid FROM servidores WHERE cuenta_id = ?', [$cuenta]) as $s) {
+        $vms = [];
+        foreach (DB::all("SELECT id, LOWER(bios_uuid) u, ips, power, desaparecida_en FROM vm_vmware WHERE cuenta_id = ? AND bios_uuid IS NOT NULL ORDER BY visto_en DESC, id DESC", [$cuenta]) as $v) $vms[$v['u']][] = $v;
+        $srv = []; $liga = []; $usada = [];
+        foreach (DB::all('SELECT id, uuid, vm_id, vm_previa, ip_acceso FROM servidores WHERE cuenta_id = ? ORDER BY id', [$cuenta]) as $s) {
             $f = Uuid::formas($s['uuid']); if (!$f) continue;
-            $vm = DB::val('SELECT id FROM vm_vmware WHERE cuenta_id = ? AND bios_uuid IN (' . implode(',', array_fill(0, count($f), '?')) . ') AND desaparecida_en IS NULL ORDER BY visto_en DESC LIMIT 1', [$cuenta, ...$f]);
+            $s['c'] = array_merge(...array_map(fn($u) => $vms[$u] ?? [], $f)); $srv[(int) $s['id']] = $s;
+            // Si la IP por la que se entra no es de su VM sino de una gemela viva, la liga está mal: se decide abajo
+            $tiene = fn($v) => !$v['desaparecida_en'] && in_array($s['ip_acceso'], json_decode((string) $v['ips'], true) ?: [], true);
+            $de = array_map(fn($v) => (int) $v['id'], array_filter($s['c'], $tiene));
+            if ($de && !in_array((int) $s['vm_id'], $de, true)) continue;
+            foreach ($s['c'] as $v) if (!$v['desaparecida_en'] && (int) $v['id'] === (int) $s['vm_id'] && !isset($usada[$v['id']])) { $liga[(int) $s['id']] = (int) $v['id']; $usada[$v['id']] = true; }
+        }
+        $n = 0;
+        foreach ($srv as $id => $s) {
+            if (!isset($liga[$id])) {
+                $lib = array_values(array_filter($s['c'], fn($v) => !$v['desaparecida_en'] && !isset($usada[$v['id']])));
+                // La que reporta la IP por la que se entra, luego una encendida, luego la vista más reciente
+                $peso = fn($v) => (in_array($s['ip_acceso'], json_decode((string) $v['ips'], true) ?: [], true) ? 2 : 0) + ($v['power'] === 'poweredOn' ? 1 : 0);
+                usort($lib, fn($a, $b) => $peso($b) <=> $peso($a));
+                if ($lib) { $liga[$id] = (int) $lib[0]['id']; $usada[$lib[0]['id']] = true; }
+            }
             // Si ya no hay VM viva, se recuerda la última que tuvo: así se sabe que «ya no existe» y no pasa por físico (ver Operacion)
-            $prev = $vm ?: DB::val('SELECT id FROM vm_vmware WHERE cuenta_id = ? AND bios_uuid IN (' . implode(',', array_fill(0, count($f), '?')) . ') ORDER BY visto_en DESC LIMIT 1', [$cuenta, ...$f]);
-            DB::run('UPDATE servidores SET vm_id = ?, vm_previa = ? WHERE id = ?', [$vm ?: null, $prev ?: null, $s['id']]);
-            if ($vm) $n++;
+            $prev = $liga[$id] ?? ($s['vm_id'] ?: ($s['vm_previa'] ?: ($s['c'][0]['id'] ?? null)));
+            DB::run('UPDATE servidores SET vm_id = ?, vm_previa = ? WHERE id = ?', [$liga[$id] ?? null, $prev ? (int) $prev : null, $id]);
+            if (isset($liga[$id])) $n++;
         }
         return $n;
     }

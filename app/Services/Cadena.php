@@ -18,6 +18,8 @@ class Cadena
         'cambios_vmware' => ['Cambios VMware', ['cuenta_id', 'vcenter_id', 'corrida_id', 'vm_nombre', 'tipo', 'antes', 'despues', 'fecha', 'usuario_vc']],
         'cambios_gcp'    => ['Cambios GCP', ['cuenta_id', 'conexion_id', 'corrida_id', 'vm_nombre', 'proyecto', 'tipo', 'antes', 'despues', 'fecha']],
         'eventos_vmware' => ['Eventos vCenter', ['cuenta_id', 'vcenter_id', 'evento_key', 'tipo', 'fecha', 'usuario', 'vm_moref', 'vm_nombre', 'antes', 'despues', 'mensaje']],
+        'parches_registro' => ['Registro de parches', ['cuenta_id', 'ventana_id', 'ventana', 'folio', 'servidor_id', 'host', 'corrida_id', 'accion', 'estado', 'resumen', 'cambios', 'por', 'fecha']],
+        'parches_reportes' => ['Reportes de parches', ['cuenta_id', 'ventana_id', 'corrida_id', 'folio', 'ventana', 'cambio', 'archivo', 'ruta', 'bytes', 'sha256', 'huella_datos', 'firma_id', 'servidores', 'resultado', 'por', 'fecha']],
     ];
     private const GENESIS = 'shikata-genesis';
 

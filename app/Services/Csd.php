@@ -773,7 +773,9 @@ class Csd
 
     public static function borrarDir(string $d): void
     {
-        if (!is_dir($d) || !str_starts_with(realpath($d), BASE_PATH . '/storage/')) return;
+        // storage puede ser un enlace (p. ej. a /var/lib/shikata): se comparan las rutas ya resueltas
+        $st = realpath(BASE_PATH . '/storage');
+        if (!is_dir($d) || !$st || !str_starts_with((string) realpath($d), $st . '/')) return;
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($d, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
         foreach ($it as $f) $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
         @rmdir($d);

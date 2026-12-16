@@ -23,6 +23,7 @@ class CentroReportes
         'accesos' => ['Cuentas y sudo', 'person-lock', 'serio', 'Cuentas que llegan a root, vigencia de contraseñas y lineamientos de sudo (SFIT).'],
         'salud' => ['Healthcheck', 'heart-pulse', 'info', 'Revisiones críticas y advertencias de cada servidor, las que más se repiten y el tiempo encendido.'],
         'software' => ['Software descubierto', 'radar', 'primary', 'Aplicaciones, bases de datos, middleware y agentes por servidor, con sus versiones.'],
+        'instalado' => ['Software instalado y política', 'box-seam', 'warning', 'Todo el software de cada servidor contra la política: no permitido, con excepción, por revisar y los cambios recientes.'],
         'postcuantico' => ['Preparación postcuántica', 'shield-lock', 'dark', 'SSH híbrido postcuántico contra solo clásico, versiones de OpenSSH y algoritmos débiles.'],
         'grupos' => ['Grupos de aplicación', 'grid-1x2', 'warning', 'Cada aplicativo como un todo: servidores, cumplimiento y vulnerabilidades del grupo.'],
         'cambios' => ['Cambios VMware / GCP', 'activity', 'secondary', 'Máquinas nuevas, desaparecidas, apagadas y cambios de recursos de los últimos 90 días.'],
@@ -618,6 +619,43 @@ class CentroReportes
             ]];
     }
 
+    // ------------------------------------------------------------------ software instalado y política
+    private static function mInstalado(int $cuenta): array
+    {
+        $por = array_filter(Software::porServidor(self::$ids));
+        if (!$por) return ['vacio' => true, 'kpis' => [['Servidores', '0', 'secondary', 'escanea en Software instalado']], 'hallazgos' => [['Todavía no hay escaneos de software instalado en este alcance.', 'secondary']]];
+        $sids = array_keys($por); $cat = Software::catalogo($sids);
+        $n = array_fill_keys(array_keys(Software::ESTADOS), 0);
+        foreach ($cat as $c) { if ($c['estado'] !== 'no_permitido' || $c['srv'] > $c['exc']) $n[$c['estado']]++; if ($c['exc']) $n['excepcion']++; }
+        $malos = count(array_filter($por, fn($p) => !empty($p['no_permitido'])));
+        $no = array_values(array_filter($cat, fn($c) => $c['estado'] === 'no_permitido' && $c['srv'] > $c['exc'])); $rev = array_values(array_filter($cat, fn($c) => $c['estado'] === 'revisar'));
+        $cam = Software::cambios($sids, 30, 20000); $tc = array_count_values(array_column($cam, 'tipo'));
+        $fila = fn($x) => [self::host((int) $x['servidor_id'], (string) $x['host']), self::$srv[(int) $x['servidor_id']]['sitio'], $x['nombre'], (string) $x['version'], $x['editor']];
+        $h = [$malos ? ["$malos servidor(es) tienen software no permitido (" . count($no) . ' producto(s) distintos).', 'danger'] : ['Ningún servidor tiene software no permitido sin excepción.', 'success']];
+        if ($n['revisar']) $h[] = [self::n($n['revisar']) . ' software distintos no los cubre ninguna regla: falta decidir si se permiten.', 'warning'];
+        if ($cam) $h[] = ['En los últimos 30 días: ' . ($tc['alta'] ?? 0) . ' instalaciones nuevas, ' . ($tc['baja'] ?? 0) . ' desinstalaciones y ' . ($tc['version'] ?? 0) . ' cambios de versión.', 'info'];
+        return [
+            'kpis' => [['Servidores con inventario', self::n(count($por)), 'primary', 'de ' . count(self::$ids) . ' del alcance'], ['Software distinto', self::n(count($cat)), 'info', ''], ['Servidores con no permitido', self::n($malos), $malos ? 'danger' : 'success', self::pctDe($malos, count($por))],
+                ['Con excepción', self::n($n['excepcion']), 'info', 'productos'], ['Por revisar', self::n($n['revisar']), $n['revisar'] ? 'warning' : 'success', 'productos']],
+            'graficas' => [
+                ['tipo' => 'dona', 'titulo' => 'Software por clasificación', 'items' => array_map(fn($k) => [Software::ESTADOS[$k][0], $n[$k], Software::ESTADOS[$k][1]], array_keys($n))],
+                ['tipo' => 'barras', 'titulo' => 'No permitido', 'sub' => 'en cuántos servidores', 'items' => array_map(fn($c) => [$c['nombre'], $c['srv'] - $c['exc']], array_slice($no, 0, 10)), 'un_color' => true],
+                ['tipo' => 'barras', 'titulo' => 'Por revisar', 'sub' => 'en cuántos servidores', 'items' => array_map(fn($c) => [$c['nombre'], (int) $c['srv']], array_slice($rev, 0, 10)), 'un_color' => true],
+            ],
+            'hallazgos' => $h,
+            'secciones' => [
+                ['titulo' => 'Software no permitido', 'nota' => 'Una fila por software encontrado en cada servidor.',
+                 'columnas' => [['Servidor', 14], ['Sitio', 9], ['Software', 22], ['Versión', 12, 'texto'], ['Editor', 16], ['Motivo', 22]],
+                 'filas' => array_map(fn($x) => [...$fila($x), (string) $x['motivo']], iterator_to_array(Software::detalle($sids, 'no_permitido'), false))],
+                ['titulo' => 'Excepciones vigentes', 'nota' => 'Software no permitido aceptado en un servidor hasta la fecha indicada.',
+                 'columnas' => [['Servidor', 14], ['Sitio', 9], ['Software', 20], ['Versión', 12, 'texto'], ['Editor', 14], ['Motivo', 20], ['Folio', 10, 'texto'], ['Vence', 8]],
+                 'filas' => array_map(fn($x) => [...$fila($x), (string) $x['exc_motivo'], (string) $x['exc_folio'], (string) $x['exc_vence']], iterator_to_array(Software::detalle($sids, 'excepcion'), false))],
+                ['titulo' => 'Software por revisar', 'nota' => 'Ninguna regla lo cubre. Va primero lo que está en más servidores.',
+                 'columnas' => [['Software', 26], ['Editor', 20], ['Sistema', 8], ['Servidores', 7, 'barra'], ['Versiones', 7, 'num']],
+                 'filas' => array_map(fn($c) => [$c['nombre'], $c['editor'], $c['sistema'] === 'windows' ? 'Windows' : 'Linux', (int) $c['srv'], (int) $c['nver']], $rev)],
+            ]];
+    }
+
     // ------------------------------------------------------------------ 7. postcuántico
     private static function mPostcuantico(int $cuenta): array
     {
@@ -744,7 +782,7 @@ class CentroReportes
                       WHERE c.cuenta_id = ? AND c.inicio >= datetime('now', 'localtime', '-90 days') ORDER BY c.id DESC", [$cuenta]);
         if (!$c) return ['vacio' => true, 'kpis' => [['Corridas (90 días)', '0', 'secondary', '']], 'hallazgos' => []];
         $nom = ['barrido' => 'Barrido VMware', 'vmware' => 'VMware', 'recoleccion' => 'Recolección', 'completo' => 'Todo', 'csd' => 'Cumplimiento', 'cve' => 'Vulnerabilidades', 'acc' => 'Cuentas y sudo', 'sal' => 'Healthcheck',
-                'dsc' => 'Descubrimiento', 'dep' => 'Dependencias', 'pqc' => 'Postcuántico', 'cis' => 'Aplicar CIS', 'gcp' => 'GCP', 'equipos' => 'Equipos por IP'];
+                'dsc' => 'Descubrimiento', 'sw' => 'Software instalado', 'dep' => 'Dependencias', 'pqc' => 'Postcuántico', 'cis' => 'Aplicar CIS', 'par' => 'Parches', 'gcp' => 'GCP', 'equipos' => 'Equipos por IP'];
         $t = []; foreach ($c as $x) { $k = $nom[$x['tipo']] ?? $x['tipo']; $t[$k] ??= ['ok' => 0, 'mal' => 0]; $t[$k][$x['estado'] === 'terminada' ? 'ok' : 'mal']++; }
         uasort($t, fn($a, $b) => array_sum($b) <=> array_sum($a));
         $fall = count(array_filter($c, fn($x) => in_array($x['estado'], ['fallida', 'cancelada'], true)));

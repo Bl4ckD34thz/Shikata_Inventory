@@ -5,7 +5,8 @@ if (puede('operador') && in_array($c['estado'], ['en_cola', 'corriendo'], true))
   $parC = json_decode((string) ($c['parametros'] ?? ''), true) ?: [];
   $avisoC = $c['tipo'] === 'cis' && ($parC['modo'] ?? '') === 'aplicar'
     ? '¿Cancelar la corrida #' . (int) $c['id'] . '? Está APLICANDO CIS: los servidores que vayan a medias quedan como estén (revisa sus respaldos).'
-    : '¿Cancelar la corrida #' . (int) $c['id'] . '? Se detienen el playbook y sus conexiones; lo que ya terminó se conserva.'; ?>
+    : ($c['tipo'] === 'par' ? '¿Cancelar la corrida #' . (int) $c['id'] . '? Los servidores que ya empezaron a instalar SIGUEN instalando por su cuenta (cortarlos a medias los dañaría); los que faltan ya no se tocan. Después usa «Revisar si terminó».'
+    : '¿Cancelar la corrida #' . (int) $c['id'] . '? Se detienen el playbook y sus conexiones; lo que ya terminó se conserva.'); ?>
 <form method="post" action="/corridas/cancelar" class="ms-2" id="atlCancelar" onsubmit="return confirm(this.dataset.aviso)" data-aviso="<?= e($avisoC) ?>">
   <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $c['id'] ?>"><input type="hidden" name="volver" value="<?= e(strtok($_SERVER['REQUEST_URI'] ?? '', '#')) ?>">
   <button class="btn btn-outline-danger btn-sm"><i class="bi bi-stop-circle me-1"></i>Cancelar</button>

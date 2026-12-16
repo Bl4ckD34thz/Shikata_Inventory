@@ -28,11 +28,13 @@ try {
         Csd::usar(!empty($p['estandar_id']) ? (int) $p['estandar_id'] : 1);
         $resumen[] = \App\Services\Oscap::validar($id, (int) $c['cuenta_id'], $p['servidores'] ?? [], !empty($p['prod']), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null);
     } elseif ($c['tipo'] === 'cis') $resumen[] = \App\Services\CisAplicar::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'par') $resumen[] = \App\Services\Parches::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'cve') $resumen[] = \App\Services\Cve::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'sal') $resumen[] = \App\Services\Salud::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'respaldo') $resumen[] = \App\Services\Respaldos::ejecutar($id, $log);
     elseif ($c['tipo'] === 'pqc') $resumen[] = \App\Services\Postcuantico::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'dsc') $resumen[] = \App\Services\Descubrimiento::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'sw') $resumen[] = \App\Services\Software::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'dep') $resumen[] = \App\Services\Dependencias::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'acc') $resumen[] = \App\Services\Accesos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'csd' && ($p['accion'] ?? '') === 'permisos') $resumen[] = \App\Services\CsdPermisos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);

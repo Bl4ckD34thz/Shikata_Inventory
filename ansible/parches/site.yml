@@ -1,0 +1,186 @@
+# Shikata · Parches. accion = validar | descargar | parchar | revisar | reiniciar | verificar | diagnostico | detener
+#  validar y verificar : solo lectura.
+#  descargar / parchar : yum/dnf corre como unidad de systemd en el servidor, así que un corte de SSH no lo interrumpe;
+#                        aquí solo se sigue el avance. «revisar» se vuelve a enganchar a una que siga corriendo.
+#  Los resultados van a report_dir/<host>_<parte>.txt. En el servidor no queda nada (solo /run mientras corre).
+- name: Parches
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: "{{ bloques | default([5]) }}"   # p. ej. [1, 5]: primero uno solo (canario) y luego de 5 en 5
+  # Un servidor con error detiene los bloques que siguen
+  max_fail_percentage: "{{ 0 if (detener | default(true)) else 100 }}"
+  vars:
+    guion: "{{ lookup('file', 'parches.sh') }}"
+    ops: "{{ opciones | default([]) | map('quote') | join(' ') }}"
+  tasks:
+    - name: Validar suscripción, repositorios, espacio y cluster
+      when: accion == 'validar'
+      shell: "bash -s -- validar {{ ops }}"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_validar
+      changed_when: false
+      timeout: 2400
+
+    - name: Guardar validación
+      when: accion == 'validar'
+      copy: {content: "{{ r_validar.stdout }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_validar.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    - name: Foto de antes (montajes, servicios, puertos)
+      when: accion in ['parchar', 'reiniciar']
+      shell: "bash -s -- foto"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_antes
+      changed_when: false
+      timeout: 420
+
+    - name: Guardar la foto de antes
+      when: accion in ['parchar', 'reiniciar']
+      copy: {content: "{{ r_antes.stdout }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_antes.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    # ---------------------------------------------------------------- descargar / parchar
+    - name: "{{ 'Descargar los parches (no instala)' if accion == 'descargar' else 'Instalar los parches' }}"
+      when: accion in ['descargar', 'parchar']
+      shell: "bash -s -- iniciar {{ accion }} {{ ops }}"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_ini
+      timeout: 180
+      failed_when: "'SHK_INICIADO' not in r_ini.stdout and 'SHK_YA_CORRE' not in r_ini.stdout"
+
+    - name: Anotar que arrancó   # si Shikata se interrumpe, con esto sabe que en el servidor puede seguir corriendo
+      when: accion in ['descargar', 'parchar']
+      copy: {content: "{{ accion }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_iniciado.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    - name: "{{ 'Descargando' if accion == 'descargar' else 'Instalando' }}"
+      when: accion in ['descargar', 'parchar', 'revisar']
+      shell: "bash -s -- avance"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_av
+      changed_when: false
+      until: "'SHK_FIN' in (r_av.stdout | default(''))"
+      retries: 1400          # ~4 h
+      delay: 8
+      timeout: 120
+
+    - name: Resultado
+      when: accion in ['descargar', 'parchar', 'revisar']
+      shell: "bash -s -- resultado"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_res
+      changed_when: false
+      timeout: 600
+
+    - name: Guardar resultado
+      when: accion in ['descargar', 'parchar', 'revisar']
+      copy: {content: "{{ r_res.stdout }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_resultado.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    - name: Limpiar lo temporal del servidor
+      when: accion in ['descargar', 'parchar', 'revisar']
+      shell: "bash -s -- limpiar"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      changed_when: false
+
+    - name: ¿Terminó bien?
+      when: accion in ['descargar', 'parchar', 'revisar']
+      assert:
+        that: "r_res.stdout_lines | select('equalto', 'rc=0') | list | length > 0"
+        fail_msg: "yum/dnf terminó con error: revisa el log de este servidor."
+        quiet: true
+
+    # ---------------------------------------------------------------- reiniciar
+    - name: ¿Es seguro reiniciar?
+      when: accion == 'reiniciar'
+      shell: "bash -s -- prereinicio"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_pre
+      changed_when: false
+      timeout: 180
+
+    - name: Detener si el reinicio no es seguro
+      when: accion == 'reiniciar'
+      assert:
+        that:
+          - "'bloqueo=' in r_pre.stdout_lines"
+          - "permitir_cluster | default(false) or 'cluster=' in r_pre.stdout_lines or 'cluster_mant=1' in r_pre.stdout_lines"
+          - "permitir_fstab | default(false) or 'fstab=' in r_pre.stdout_lines"
+        fail_msg: "No se reinició: {{ r_pre.stdout_lines | select('match', '^(bloqueo|cluster|fstab)=.') | join(' · ') }}"
+        quiet: true
+
+    - name: Quitar kernels viejos (deja 2)
+      when: accion == 'reiniciar' and (limpiar_kernels | default(false))
+      shell: "bash -s -- kernels"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_ker
+      failed_when: false
+      timeout: 900
+
+    - name: Arranque en modo texto (multi-user.target)
+      when: accion == 'reiniciar' and (modo_texto | default(false))
+      shell: '[ "$(systemctl get-default)" = multi-user.target ] || systemctl set-default multi-user.target'
+      changed_when: false
+
+    - name: Anotar que se va a reiniciar
+      when: accion == 'reiniciar'
+      copy: {content: "1", dest: "{{ report_dir }}/{{ inventory_hostname }}_reiniciando.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    - name: Reiniciando (espera a que regrese)
+      when: accion == 'reiniciar'
+      reboot:
+        reboot_timeout: 2400
+        connect_timeout: 10
+        post_reboot_delay: 15
+        msg: "Reinicio por ventana de parches"
+      timeout: 2700
+
+    # ---------------------------------------------------------------- después
+    - name: Foto de después (montajes, servicios, puertos)
+      when: accion in ['reiniciar', 'verificar']
+      shell: "bash -s -- foto completa"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_des
+      changed_when: false
+      timeout: 1200
+
+    - name: Guardar la foto de después
+      when: accion in ['reiniciar', 'verificar']
+      copy: {content: "{{ r_des.stdout }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_despues.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    # ---------------------------------------------------------------- si algo se atora
+    - name: Diagnóstico de la tarea
+      when: accion in ['diagnostico', 'detener']
+      shell: "bash -s -- diagnostico"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_dg
+      changed_when: false
+      timeout: 120
+
+    - name: Guardar diagnóstico
+      when: accion in ['diagnostico', 'detener']
+      copy: {content: "{{ r_dg.stdout }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_diagnostico.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false
+
+    - name: Detener la tarea (solo si no ha empezado a instalar)
+      when: accion == 'detener'
+      shell: "bash -s -- detener"
+      args: {stdin: "{{ guion }}", executable: /bin/bash}
+      register: r_dt
+      timeout: 180
+
+    - name: Guardar respuesta
+      when: accion == 'detener'
+      copy: {content: "{{ r_dt.stdout }}", dest: "{{ report_dir }}/{{ inventory_hostname }}_detener.txt", mode: "0600"}
+      delegate_to: localhost
+      become: false

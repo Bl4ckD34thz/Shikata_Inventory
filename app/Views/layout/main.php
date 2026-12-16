@@ -19,6 +19,7 @@ $menu = [
         ['/conexiones', 'Conexiones', 'plug', 'operador'],
         ['/equipos', 'Equipos por IP', 'pc-display', 'consulta'],
         ['/descubrimiento', 'Software descubierto', 'radar', 'consulta'],
+        ['/software', 'Software instalado', 'box-seam', 'consulta'],
         ['/dependencias', 'Dependencias de aplicaciones', 'diagram-2', 'consulta'],
         ['/corridas', 'Barridos y recolección', 'arrow-repeat', 'consulta'],
     ],
@@ -28,6 +29,7 @@ $menu = [
     ],
     'Automatización' => [
         ['/programaciones', 'Programaciones', 'calendar-check', 'consulta'],
+        ['/parches', 'Parches', 'shield-plus', 'consulta'],
         ['/admin/alertas', 'Alertas de cambios', 'bell', 'admin'],
     ],
     'Seguridad' => [

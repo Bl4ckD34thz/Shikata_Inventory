@@ -1,4 +1,4 @@
-<?php use App\Services\Barrido; $tot = array_sum(array_column($resumen, 'n')); ?>
+<?php use App\Services\Barrido; $tot = array_sum(array_column($resumen, 'n')); $edita = puede('operador'); ?>
 <?php foreach ($avisos as [$col, $ic, $txt]): ?>
   <div class="alert alert-<?= $col ?> py-2 small mb-2"><i class="bi bi-<?= $ic ?> me-1"></i><?= $txt ?></div>
 <?php endforeach ?>
@@ -14,7 +14,7 @@
     <?php endforeach ?>
   </div>
   <form class="d-flex gap-2 ms-auto"><input type="hidden" name="periodo" value="<?= e($periodo) ?>"><input type="hidden" name="tipo" value="<?= e($tipo) ?>"><input type="hidden" name="origen" value="<?= e($origen) ?>">
-    <input class="form-control form-control-sm" name="q" value="<?= e($q) ?>" placeholder="VM, IP, nombre anterior…" style="width:230px"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
+    <input class="form-control form-control-sm" name="q" value="<?= e($q) ?>" placeholder="VM, IP, folio, nota…" style="width:230px"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
     <a class="btn btn-sm btn-outline-success" href="/cambios?<?= e(http_build_query(['periodo' => $periodo, 'tipo' => $tipo, 'q' => $q, 'origen' => $origen, 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
     <a class="btn btn-sm btn-outline-secondary" href="/cambios/eventos"><i class="bi bi-journal-text me-1"></i>Eventos del vCenter</a></form>
 </div>
@@ -28,18 +28,49 @@
 
 <div class="atl-card">
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
-    <thead class="table-light"><tr><th>Fecha</th><th>Origen</th><th>VM</th><th>Cambio</th><th>Antes</th><th></th><th>Después</th><th>Quién</th><th>Servidor</th></tr></thead><tbody>
+    <thead class="table-light"><tr><th>Fecha</th><th>Origen</th><th>VM</th><th>Cambio</th><th>Antes</th><th></th><th>Después</th><th>Quién</th><th>Servidor</th><th>Cambio / nota</th></tr></thead><tbody>
     <?php foreach ($filas as $f): ?>
-      <tr><td class="text-nowrap"><?= fecha($f['fecha'], true) ?></td>
+      <tr id="c-<?= $f['origen'] ?>-<?= (int) $f['id'] ?>"><td class="text-nowrap"><?= fecha($f['fecha'], true) ?></td>
         <td><?= $f['origen'] === 'gcp' ? '<span class="badge text-bg-info"><i class="bi bi-google me-1"></i>GCP</span>' : '<span class="badge text-bg-secondary"><i class="bi bi-hdd-stack me-1"></i>VMware</span>'
           . (($dc = $f['datacenter'] ?: $f['vcenter']) ? '<div class="text-body-secondary text-nowrap" style="font-size:.75rem"><i class="bi bi-building me-1"></i>' . e($dc) . '</div>' : '') ?></td>
         <td><b><?= e($f['vm_nombre']) ?></b><?= $f['proyecto'] ? '<div class="text-body-secondary" style="font-size:.75rem">' . e($f['proyecto']) . '</div>' : '' ?><?= $f['desaparecida_en'] && $f['tipo'] !== 'desaparecio' ? ' <span class="badge text-bg-dark">ya no está</span>' : '' ?></td>
         <td><?= cambio_badge($f['tipo']) ?></td>
         <td class="text-body-secondary"><?= e($f['antes']) ?></td><td class="text-body-secondary"><?= $f['antes'] !== null && $f['despues'] !== null ? '<i class="bi bi-arrow-right"></i>' : '' ?></td><td><b><?= e($f['despues']) ?></b></td>
         <td class="text-nowrap"><?= $f['usuario_vc'] ? '<i class="bi bi-person me-1 text-body-secondary"></i>' . e($f['usuario_vc']) : ($f['origen'] === 'vmware' ? '<span class="text-body-secondary" title="Sin evento en el vCenter que lo explique (o el barrido aún no leía eventos)">—</span>' : '') ?></td>
-        <td><?= $f['srv_id'] ? '<a href="/servidores/ver?id=' . $f['srv_id'] . '">' . e($f['hostname']) . '</a>' : '' ?></td></tr>
+        <td><?= $f['srv_id'] ? '<a href="/servidores/ver?id=' . $f['srv_id'] . '">' . e($f['hostname']) . '</a>' : '' ?></td>
+        <td style="min-width:150px;max-width:280px"><div class="d-flex align-items-start gap-1">
+          <div class="flex-grow-1 text-break"<?= $f['nota_por'] ? ' title="' . e($f['nota_por'] . ' · ' . fecha($f['nota_en'], true)) . '"' : '' ?>><?= $f['folio'] ? '<code>' . e($f['folio']) . '</code>' : '' ?><?= $f['nota'] ? '<div class="text-body-secondary" style="font-size:.75rem">' . nl2br(e($f['nota'])) . '</div>' : '' ?></div>
+          <?php if ($edita): ?><button type="button" class="btn btn-sm btn-link p-0 px-1" data-nota="<?= (int) $f['id'] ?>" data-origen="<?= $f['origen'] ?>" data-vm="<?= e($f['vm_nombre']) ?>" data-folio="<?= e($f['folio']) ?>" data-texto="<?= e($f['nota']) ?>" title="Editar el cambio y la nota" aria-label="Editar el cambio y la nota"><i class="bi bi-pencil"></i></button><?php endif ?>
+        </div></td></tr>
     <?php endforeach ?>
-    <?php if (!$filas): ?><tr><td colspan="9" class="p-4 text-body-secondary">
+    <?php if (!$filas): ?><tr><td colspan="10" class="p-4 text-body-secondary">
       <?= $tot || $tipo || $q ? 'Nada con ese filtro.' : 'Sin cambios registrados todavía. Se detectan comparando cada barrido de VMware o de GCP contra el anterior: el siguiente barrido ya mostrará lo que cambie.' ?></td></tr><?php endif ?>
   </tbody></table></div>
 </div>
+
+<?php if ($edita && $filas): ?>
+<div class="modal fade" id="mNota" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="/cambios/nota">
+  <?= csrf_field() ?><input type="hidden" name="id"><input type="hidden" name="origen">
+  <input type="hidden" name="volver" value="<?= e(http_build_query(['periodo' => $periodo, 'tipo' => $tipo, 'q' => $q, 'origen' => $origen])) ?>">
+  <div class="modal-header"><h5 class="modal-title"><i class="bi bi-pencil text-primary me-2"></i><span id="mNotaVm"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+  <div class="modal-body">
+    <label class="form-label" for="mNotaFolio">Folio del cambio</label>
+    <input class="form-control mb-3" id="mNotaFolio" name="folio" maxlength="60" placeholder="CRQ, WO, ticket…" autocomplete="off">
+    <label class="form-label" for="mNotaTexto">Nota</label>
+    <textarea class="form-control" id="mNotaTexto" name="nota" rows="3" maxlength="1000"></textarea>
+    <div class="form-text">Deja los dos campos vacíos para quitarla.</div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
+</form></div></div>
+<script>
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-nota]'); if (!b) return;
+  const m = document.getElementById('mNota'), f = m.querySelector('form');
+  f.elements.id.value = b.dataset.nota; f.elements.origen.value = b.dataset.origen;
+  f.elements.folio.value = b.dataset.folio; f.elements.nota.value = b.dataset.texto;
+  document.getElementById('mNotaVm').textContent = b.dataset.vm;
+  m.addEventListener('shown.bs.modal', () => f.elements.folio.focus(), { once: true });
+  bootstrap.Modal.getOrCreateInstance(m).show();
+});
+</script>
+<?php endif ?>

@@ -17,6 +17,23 @@ class CallbackModule(CallbackBase):
     CALLBACK_NAME = 'atalaya_csd'
     CALLBACK_NEEDS_ENABLED = True
 
+    # Parches (ansible/parches/site.yml): además, el inicio de cada tarea y el avance real de yum/dnf, que llega en los reintentos
+    parches = False
+
+    def v2_playbook_on_start(self, playbook):
+        self.parches = os.path.basename(os.path.dirname(os.path.abspath(playbook._file_name))) == 'parches'
+
+    def v2_runner_on_start(self, host, task):
+        if self.parches:
+            self._w(host.get_name(), 'inicia', task.get_name())
+
+    def v2_runner_retry(self, result):
+        if not self.parches:
+            return
+        for ln in str(result._result.get('stdout', '')).splitlines():
+            if ln.startswith('SHK_AV|'):
+                self._w(result._host.get_name(), 'avance', ln[7:])
+
     def _w(self, host, estado, tarea=''):
         f = os.environ.get('ATALAYA_CSD_PROG')
         if not f:

@@ -26,12 +26,15 @@ Everything runs **from one server, without agents**: Shikata connects over SSH (
 |---|---|
 | **Inventory** | Sweeps vCenter (VMs, power, IPs, datacenter, UUID) and GCP (via IAP), then collects real OS data over SSH. Physical hosts and IP lists via Ansible inventories. Tracks changes between sweeps. |
 | **Discovery** | Detects what runs on each server: app servers, databases, SAP, message brokers, containers, clusters, monitoring/security/backup agents, Java versions. |
+| **Installed software** | Every package (rpm/dpkg/snap/flatpak) and Windows program per server, checked against your allowed / not allowed policy, with expiring exceptions. Reports only: it never blocks or uninstalls. |
 | **Health** | Server and cluster health checks (disk, memory, CPU, failed units, mounts, NTP, Pacemaker/Corosync, Oracle RAC, Veritas VCS) with trend against the previous run. |
 | **Compliance** | CIS Level 1/2 with OpenSCAP: measure, simulate and apply remediations (canary → batches, `/etc` backup first). Import your own standards from Excel. |
 | **Vulnerabilities** | Pending security advisories and CVEs per server from Red Hat OVAL data (downloadable offline). |
 | **Accounts & sudo** | Who reaches root (directly or via shell escapes), expired/expiring accounts, expected roles, and sudo rule auditing with **sudo-auditor** (bundled, GPL-3.0). |
 | **Post-quantum readiness** | Reads each server's SSH key exchange offer (without logging in) and flags hybrid PQ (`mlkem768x25519`, `sntrup761x25519`) vs. classic and weak algorithms. |
 | **Crypto** | Hybrid post-quantum encrypted backups (ML-KEM-768 + X25519) and signed reports (ML-DSA-65 + Ed25519) that can be verified outside Shikata. |
+| **Patching** | yum/dnf maintenance windows for the RHEL family: validation, snapshot, scheduled download, canary, install, reboot and before/after comparison. Beta: try it on a non-production server first. |
+| **Patch reports** | Signed PDF per window with evidence and fixed CVEs, encrypted at rest. The default template is neutral; set your own company, customer, color and footer in *Patches → Reports → Formato*. |
 | **Automation** | Scheduled runs (cron-like), progress bars, audit log. |
 | **Multi-account** | Several customers/projects in one install, each with its own servers, credentials, environments and logo; roles (admin / operator / read-only). |
 | **i18n** | Spanish and English (switch in the top bar or on the login page). English coverage is partial in this beta. |
@@ -93,7 +96,7 @@ Some features take material that is **not** part of this repository because it b
 
 ```
 app/            PHP application (controllers, services, views)
-ansible/        read-only playbooks used by the scans
+ansible/        playbooks used by the scans (read-only), CIS remediation and patching
 bin/            CLI tools, scheduler, installers
 database/       SQLite schema (migrations run automatically)
 herramientas/   standalone tools (sudo-auditor)

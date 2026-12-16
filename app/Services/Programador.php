@@ -16,6 +16,7 @@ class Programador
         'barrido'  => ['Barrido de cambios (VMware + GCP)', 'binoculars', 'Solo consulta VMware y Google Cloud, sin entrar a los servidores (1–2 min): detecta VMs nuevas, borradas, renombradas, apagadas/encendidas y cambios de CPU, RAM, IP o ubicación. Ideal cada 1–2 horas.', false],
         'sal'      => ['Healthcheck', 'heart-pulse', 'CPU, memoria, discos, montajes, hora, servicios y clusters.', true],
         'dsc'      => ['Descubrimiento de software', 'radar', 'Qué corre en cada servidor (bases de datos, middleware, agentes).', true],
+        'sw'       => ['Software instalado', 'box-seam', 'Todos los paquetes y programas de cada servidor, comparados contra la política de software permitido.', true],
         'dep'      => ['Dependencias de aplicaciones', 'diagram-2', 'Fotos de las conexiones entre servidores (quién consume qué y por qué puerto). Programada varias veces al día, el mapa sale más completo.', true],
         'csd'      => ['Medición de cumplimiento', 'shield-check', 'Mide el estándar de seguridad configurado (solo lectura).', true],
         'acc'      => ['Auditoría de cuentas y sudo', 'person-lock', 'Cuentas, vencimientos y reglas de sudo de cada servidor.', true],
@@ -189,7 +190,7 @@ class Programador
     /** Página de la corrida según el módulo */
     public static function urlCorrida(string $tipo, int $id): string
     {
-        return (['sal' => '/salud/corrida', 'dsc' => '/descubrimiento/corrida', 'csd' => '/csd/corrida', 'acc' => '/accesos/corrida', 'cve' => '/cve/corrida', 'pqc' => '/postcuantico/corrida', 'dep' => '/dependencias/corrida', 'respaldo' => '/corridas/ver'][$tipo] ?? '/corridas/ver') . '?id=' . $id;
+        return (['sal' => '/salud/corrida', 'dsc' => '/descubrimiento/corrida', 'sw' => '/software/corrida', 'csd' => '/csd/corrida', 'acc' => '/accesos/corrida', 'cve' => '/cve/corrida', 'pqc' => '/postcuantico/corrida', 'dep' => '/dependencias/corrida', 'respaldo' => '/corridas/ver'][$tipo] ?? '/corridas/ver') . '?id=' . $id;
     }
 
     /** Una vuelta del programador: lanza lo que ya tocó. Devuelve líneas para el log. */

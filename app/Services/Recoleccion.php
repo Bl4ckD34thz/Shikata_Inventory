@@ -549,6 +549,30 @@ class Recoleccion
         return 'sudo falló: ' . mb_substr(trim(preg_replace('/\s+/', ' ', $t)), 0, 160) . '.' . $base;
     }
 
+    /**
+     * Qué ficha del inventario le toca a este equipo: [ficha o null si es alta, uuid con el que se guarda].
+     * Un clon o una VM restaurada trae el mismo BIOS UUID que la original: si las dos siguen vivas son dos servidores, no uno.
+     */
+    private static function ficha(int $cuenta, string $uuid, array $vm, string $ip): array
+    {
+        $f = Uuid::formas($uuid); $vmId = (int) ($vm['id'] ?? 0);
+        $fichas = DB::all('SELECT s.id, s.uuid, s.vm_id, s.ip_acceso, s.manual, s.entorno, s.sitio, v.id IS NOT NULL AND v.desaparecida_en IS NULL viva
+                           FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE s.cuenta_id = ? AND (s.uuid IN (?, ?) OR s.uuid LIKE ? OR s.uuid LIKE ?) ORDER BY LENGTH(s.uuid), s.id',
+                          [$cuenta, $f[0], $f[1] ?? $f[0], $f[0] . '+vm%', ($f[1] ?? $f[0]) . '+vm%']);
+        $llave = fn(array $x) => $uuid . (preg_match('/\+vm\d+$/', (string) $x['uuid'], $m) ? $m[0] : '');
+        if (!$vmId) {   // equipo por IP: la ficha de esa IP si hay varias; si no, la primera
+            foreach ($fichas as $x) if ($x['ip_acceso'] === $ip) return [$x, $llave($x)];
+            return $fichas ? [$fichas[0], $llave($fichas[0])] : [null, $uuid];
+        }
+        // Dos gemelas vivas que reportan la misma IP (VIP, cluster o red aislada): por el UUID no se sabe cuál contestó
+        foreach (DB::all('SELECT nombre, ips FROM vm_vmware WHERE cuenta_id = ? AND id <> ? AND desaparecida_en IS NULL AND LOWER(bios_uuid) IN (?, ?)', [$cuenta, $vmId, $f[0], $f[1] ?? $f[0]]) as $g)
+            if (in_array($ip, json_decode((string) $g['ips'], true) ?: [], true))
+                throw new \RuntimeException("La IP $ip también la reporta «{$g['nombre']}», que es un clon con el mismo UUID: no se sabe cuál contestó. No se guardó nada.");
+        foreach ($fichas as $x) if ((int) $x['vm_id'] === $vmId) return [$x, $llave($x)];
+        foreach ($fichas as $x) if (!$x['viva']) return [$x, $llave($x)];   // la VM se movió o se volvió a crear: es la misma ficha
+        return [null, $fichas ? "$uuid+vm$vmId" : $uuid];
+    }
+
     /** Alta o actualización del servidor por UUID; respeta los campos editados a mano */
     private static function guardar(int $cuenta, array $vm, array $d, int $cred, string $ip, ?array $eq = null): int
     {
@@ -583,17 +607,17 @@ class Recoleccion
         $comun = ['vm_id' => $vm['id'] ?? null, 'ip_acceso' => $ip, 'credencial_id' => $cred, 'conexion' => 'ok',
                   'ultimo_error' => $sudoFallo ? self::motivoSudo($d) : null,
                   'ultima_recoleccion' => date('Y-m-d H:i:s'), 'uuid_fuente' => $fuente, 'actualizado_en' => date('Y-m-d H:i:s')];
-        $ex = DB::one('SELECT id, manual, entorno, sitio FROM servidores WHERE cuenta_id = ? AND uuid IN (?, ?)', [$cuenta, $uuid, Uuid::invertido($uuid)]);
+        [$ex, $llave] = self::ficha($cuenta, $uuid, $vm, $ip);
         if ($ex) {
             $manual = json_decode((string) $ex['manual'], true) ?: [];
             foreach ($manual as $campo) unset($datos[$campo]);
-            if ($fuente === 'so') $comun['uuid'] = $uuid;
+            if ($fuente === 'so') $comun['uuid'] = $llave;
             if ($comun['vm_id'] === null) unset($comun['vm_id']);
             foreach (['entorno', 'sitio'] as $k) if (empty($ex[$k]) && !empty($eq[$k])) $comun[$k] = $eq[$k];
             DB::update('servidores', (int) $ex['id'], $datos + $comun);
             return (int) $ex['id'];
         }
         if ($comun['vm_id'] === null) unset($comun['vm_id']);   // equipo por IP: Barrido::ligar lo liga si resulta ser VM
-        return DB::insert('servidores', $datos + $comun + ['cuenta_id' => $cuenta, 'uuid' => $uuid, 'entorno' => $eq['entorno'] ?? null, 'sitio' => $eq['sitio'] ?? null]);
+        return DB::insert('servidores', $datos + $comun + ['cuenta_id' => $cuenta, 'uuid' => $llave, 'entorno' => $eq['entorno'] ?? null, 'sitio' => $eq['sitio'] ?? null]);
     }
 }

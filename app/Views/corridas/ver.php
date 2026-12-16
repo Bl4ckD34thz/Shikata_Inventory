@@ -1,4 +1,4 @@
-<?php $tipos = ['vmware' => 'Barrido VMware', 'recoleccion' => 'Recolección del SO', 'completo' => 'VMware + SO', 'barrido' => 'Barrido de cambios (VMware + GCP)', 'equipos' => 'Equipos por IP', 'gcp' => 'Barrido GCP']; ?>
+<?php $tipos = ['vmware' => 'Barrido VMware', 'recoleccion' => 'Recolección del SO', 'completo' => 'VMware + SO', 'barrido' => 'Barrido de cambios (VMware + GCP)', 'equipos' => 'Equipos por IP', 'gcp' => 'Barrido GCP', 'par' => 'Parches']; ?>
 <div class="atl-card p-4 mb-3">
   <div class="d-flex align-items-center mb-3">
     <div><h5 class="mb-0"><?= e($tipos[$c['tipo']] ?? $c['tipo']) ?></h5><small class="text-body-secondary">lanzó <?= e($c['usuario']) ?> · <?= fecha($c['inicio'], true) ?></small></div>

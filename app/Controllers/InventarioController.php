@@ -184,7 +184,10 @@ class InventarioController extends Controller
         $s = DB::one(self::SQL . ' AND s.id = ?', [$id, $this->id()]);
         if (!$s) { flash('No existe en esta cuenta.', 'error'); $this->redirect('/servidores'); }
         $vm = $s['vm_id'] ? DB::one('SELECT v.*, c.nombre vcenter FROM vm_vmware v JOIN vcenters c ON c.id = v.vcenter_id WHERE v.id = ?', [$s['vm_id']]) : null;
-        $this->render('servidores/ver', ['titulo' => $s['hostname'] ?: $s['vm'] ?: $s['uuid'], 's' => $s, 'vm' => $vm,
+        // Clones y restauradas: VMs vivas con el mismo BIOS UUID que esta
+        $gemelas = $vm && $vm['bios_uuid'] ? DB::all('SELECT v.id, v.nombre, v.power, v.datacenter, s.id sid FROM vm_vmware v LEFT JOIN servidores s ON s.vm_id = v.id AND s.cuenta_id = v.cuenta_id
+            WHERE v.cuenta_id = ? AND v.id <> ? AND v.desaparecida_en IS NULL AND LOWER(v.bios_uuid) = LOWER(?) ORDER BY v.nombre', [$id, $vm['id'], $vm['bios_uuid']]) : [];
+        $this->render('servidores/ver', ['gemelas' => $gemelas, 'titulo' => $s['hostname'] ?: $s['vm'] ?: $s['uuid'], 's' => $s, 'vm' => $vm,
             'historial' => $s['vm_id'] ? DB::all('SELECT * FROM cambios_vmware WHERE vm_id = ? ORDER BY fecha DESC LIMIT 50', [$s['vm_id']]) : [],
             'cred' => $s['credencial_id'] ? DB::one('SELECT nombre, usuario FROM credenciales WHERE id = ?', [$s['credencial_id']]) : null,
             'intentos' => $s['vm_id'] ? DB::all('SELECT i.*, c.nombre cred FROM intentos i LEFT JOIN credenciales c ON c.id = i.credencial_id WHERE i.vm_id = ? ORDER BY i.id DESC LIMIT 20', [$s['vm_id']]) : []]);
@@ -275,7 +278,8 @@ class InventarioController extends Controller
                     FROM cambios_vmware k LEFT JOIN vm_vmware v ON v.id = k.vm_id LEFT JOIN vcenters vc ON vc.id = k.vcenter_id LEFT JOIN servidores s ON s.vm_id = k.vm_id
                   UNION ALL
                   SELECT 'gcp', k.id, k.cuenta_id, k.corrida_id, k.vm_id, k.vm_nombre, k.proyecto, k.tipo, k.antes, k.despues, k.fecha, NULL, g.desaparecida_en, s.id, s.hostname, NULL, NULL
-                    FROM cambios_gcp k LEFT JOIN vm_gcp g ON g.id = k.vm_id LEFT JOIN servidores s ON s.id = g.servidor_id) c";
+                    FROM cambios_gcp k LEFT JOIN vm_gcp g ON g.id = k.vm_id LEFT JOIN servidores s ON s.id = g.servidor_id) c
+                  LEFT JOIN cambios_notas n ON n.origen = c.origen AND n.cambio_id = c.id";
         $w = 'c.cuenta_id = ?'; $p = [$id];
         if ($periodo === 'ultimo' && ($uV || $uG)) { $w .= " AND ((c.origen = 'vmware' AND c.corrida_id = ?) OR (c.origen = 'gcp' AND c.corrida_id = ?))"; array_push($p, $uV, $uG); }
         elseif (ctype_digit($periodo)) { $w .= " AND c.fecha >= datetime('now','localtime', ?)"; $p[] = "-$periodo days"; }
@@ -283,13 +287,37 @@ class InventarioController extends Controller
         if ($origen !== '') { $w .= ' AND c.origen = ?'; $p[] = $origen; }
         $resumen = DB::all("SELECT c.tipo, COUNT(*) n FROM $base WHERE $w GROUP BY c.tipo ORDER BY n DESC", $p);
         if ($tipo !== '') { $w .= ' AND c.tipo = ?'; $p[] = $tipo; }
-        if ($q !== '') { $w .= ' AND (c.vm_nombre LIKE ? OR c.antes LIKE ? OR c.despues LIKE ? OR c.proyecto LIKE ? OR c.usuario_vc LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
-        $filas = DB::all("SELECT c.* FROM $base WHERE $w ORDER BY c.fecha DESC, c.tipo, c.vm_nombre LIMIT 3000", $p);
+        if ($q !== '') { $w .= ' AND (c.vm_nombre LIKE ? OR c.antes LIKE ? OR c.despues LIKE ? OR c.proyecto LIKE ? OR c.usuario_vc LIKE ? OR n.folio LIKE ? OR n.nota LIKE ?)'; array_push($p, ...array_fill(0, 7, "%$q%")); }
+        $filas = DB::all("SELECT c.*, n.folio, n.nota, n.por nota_por, n.en nota_en FROM $base WHERE $w ORDER BY c.fecha DESC, c.tipo, c.vm_nombre LIMIT 3000", $p);
         if ($this->input('exportar'))
-            $this->csv('shikata_cambios_' . date('Ymd_His') . '.csv', ['Fecha', 'Origen', 'Datacenter', 'VM', 'Proyecto GCP', 'Cambio', 'Antes', 'Después', 'Quién (vCenter)', 'Servidor'],
-                array_map(fn($f) => [$f['fecha'], $f['origen'] === 'gcp' ? 'GCP' : 'VMware', $f['datacenter'] ?: $f['vcenter'], $f['vm_nombre'], $f['proyecto'], \App\Services\Barrido::TIPOS[$f['tipo']][0] ?? $f['tipo'], $f['antes'], $f['despues'], $f['usuario_vc'], $f['hostname']], $filas));
+            $this->csv('shikata_cambios_' . date('Ymd_His') . '.csv', ['Fecha', 'Origen', 'Datacenter', 'VM', 'Proyecto GCP', 'Cambio', 'Antes', 'Después', 'Quién (vCenter)', 'Servidor', 'Folio del cambio', 'Nota', 'Nota de', 'Fecha de la nota'],
+                array_map(fn($f) => [$f['fecha'], $f['origen'] === 'gcp' ? 'GCP' : 'VMware', $f['datacenter'] ?: $f['vcenter'], $f['vm_nombre'], $f['proyecto'], \App\Services\Barrido::TIPOS[$f['tipo']][0] ?? $f['tipo'], $f['antes'], $f['despues'], $f['usuario_vc'], $f['hostname'], $f['folio'], $f['nota'], $f['nota_por'], $f['nota_en']], $filas));
         $this->render('vmware/cambios', ['titulo' => 'Cambios en VMware y GCP', 'filas' => $filas, 'resumen' => $resumen, 'tipo' => $tipo, 'q' => $q, 'periodo' => $periodo,
             'origen' => $origen, 'porOrigen' => $porOrigen, 'avisos' => self::avisosVigilancia($id)]);
+    }
+
+    /** Folio (CRQ, WO, ticket) y nota de un cambio detectado. Los dos vacíos = se quita. El registro del cambio no se toca (lleva sello). */
+    public function notaCambio(): void
+    {
+        $id = Cuenta::id(); $cid = $this->id();
+        $origen = $this->input('origen') === 'gcp' ? 'gcp' : 'vmware';
+        parse_str((string) $this->input('volver', ''), $v);
+        $volver = url('/cambios', array_filter(array_intersect_key($v, array_flip(['periodo', 'tipo', 'q', 'origen'])), 'is_string'));
+        $k = DB::one("SELECT vm_nombre, tipo FROM cambios_$origen WHERE id = ? AND cuenta_id = ?", [$cid, $id]);
+        if (!$k) { flash('Ese cambio no existe en esta cuenta.', 'error'); $this->redirect('/cambios'); }
+        $folio = mb_substr((string) $this->input('folio', ''), 0, 60); $nota = mb_substr((string) $this->input('nota', ''), 0, 1000);
+        $antes = DB::one('SELECT folio, nota FROM cambios_notas WHERE origen = ? AND cambio_id = ?', [$origen, $cid]);
+        if ((string) ($antes['folio'] ?? '') !== $folio || (string) ($antes['nota'] ?? '') !== $nota) {
+            if ($folio === '' && $nota === '') DB::run('DELETE FROM cambios_notas WHERE origen = ? AND cambio_id = ?', [$origen, $cid]);
+            else DB::run("INSERT INTO cambios_notas (cuenta_id, origen, cambio_id, folio, nota, por, en) VALUES (?, ?, ?, ?, ?, ?, datetime('now','localtime'))
+                          ON CONFLICT (origen, cambio_id) DO UPDATE SET folio = excluded.folio, nota = excluded.nota, por = excluded.por, en = excluded.en",
+                [$id, $origen, $cid, $folio ?: null, $nota ?: null, Auth::usuario()['usuario'] ?? null]);
+            // En la bitácora (sellada) queda lo que decía antes y lo que dice ahora
+            $txt = fn($f, $n) => trim("$f · $n", ' ·') ?: '(vacía)';
+            Auth::evento('cambio_nota', "$origen #$cid {$k['vm_nombre']} ({$k['tipo']}): " . $txt($antes['folio'] ?? '', $antes['nota'] ?? '') . ' → ' . $txt($folio, $nota));
+            flash($folio === '' && $nota === '' ? 'Nota quitada.' : 'Nota guardada.');
+        }
+        $this->redirect($volver . "#c-$origen-$cid");
     }
 
     /** Lo que debilita la detección de cambios: vCenters con permisos de más, sin eventos, sin barrido programado, sin alertas */

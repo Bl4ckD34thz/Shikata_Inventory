@@ -174,6 +174,18 @@ CREATE TABLE IF NOT EXISTS cambios_gcp (
 CREATE INDEX IF NOT EXISTS ix_cambios_gcp_cuenta ON cambios_gcp(cuenta_id, fecha);
 CREATE INDEX IF NOT EXISTS ix_cambios_gcp_vm ON cambios_gcp(vm_id, fecha);
 
+-- Con qué cambio autorizado (CRQ, WO, ticket) se hizo cada actividad detectada, y una nota.
+-- Va aparte: cambios_vmware y cambios_gcp llevan sello de integridad y no se editan.
+CREATE TABLE IF NOT EXISTS cambios_notas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    origen TEXT NOT NULL,        -- vmware / gcp
+    cambio_id INTEGER NOT NULL,  -- id en cambios_vmware o cambios_gcp
+    folio TEXT, nota TEXT,
+    por TEXT, en TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (origen, cambio_id)
+);
+
 -- Clusters detectados en la recolección (se recalculan con cada recolección)
 CREATE TABLE IF NOT EXISTS clusters (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -664,3 +676,98 @@ CREATE TABLE IF NOT EXISTS operacion_eventos (
     fecha TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_oper_ev ON operacion_eventos(cuenta_id, fecha);
+
+-- 2026-12-15 · Parches: ventanas (CRQ/WO + servidores), estado de cada paso por servidor y registro de todo lo que se hizo
+CREATE TABLE IF NOT EXISTS parches_ventanas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    nombre TEXT NOT NULL, folio TEXT, inicio TEXT, fin TEXT, notas TEXT,
+    opciones TEXT,                     -- JSON: seguridad, saltar, excluir[]
+    estado TEXT NOT NULL DEFAULT 'abierta',   -- abierta / cerrada
+    creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime')), cerrado_por TEXT, cerrado_en TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_par_ven ON parches_ventanas(cuenta_id, estado, id);
+CREATE TABLE IF NOT EXISTS parches_servidores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ventana_id INTEGER NOT NULL REFERENCES parches_ventanas(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL, host TEXT,
+    val_estado TEXT, val TEXT, val_en TEXT,          -- ok / aviso / bloqueo / error
+    snap_estado TEXT, snap_nombre TEXT, snap_ref TEXT, snap_vcenter INTEGER, snap_moref TEXT, snap_nota TEXT, snap_en TEXT,   -- ok / manual / exento / error / borrado
+    des_estado TEXT, des TEXT, des_en TEXT,          -- ok / nada / error / corriendo
+    par_estado TEXT, par TEXT, par_en TEXT,
+    rei_estado TEXT, rei TEXT, rei_en TEXT,          -- ok / error
+    ver_estado TEXT, ver TEXT, ver_en TEXT,          -- ok / diferencias / error
+    antes TEXT,                                      -- foto de montajes, servicios y puertos de antes de parchar
+    UNIQUE (ventana_id, servidor_id)
+);
+CREATE TABLE IF NOT EXISTS parches_registro (        -- solo se agrega; sobrevive al servidor y a la ventana
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    ventana_id INTEGER, ventana TEXT, folio TEXT, servidor_id INTEGER, host TEXT, corrida_id INTEGER,
+    accion TEXT NOT NULL, estado TEXT NOT NULL, resumen TEXT, cambios TEXT,   -- cambios: JSON de paquetes [nombre, antes, después]
+    por TEXT, fecha TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_par_reg ON parches_registro(cuenta_id, fecha);
+CREATE TABLE IF NOT EXISTS parches_evidencias (      -- foto completa de la configuración: antes / despues / diagnostico
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ventana_id INTEGER NOT NULL REFERENCES parches_ventanas(id) ON DELETE CASCADE, servidor_id INTEGER NOT NULL,
+    momento TEXT NOT NULL, datos TEXT NOT NULL, sha256 TEXT NOT NULL, fecha TEXT NOT NULL,      -- datos: gzip en base64
+    UNIQUE (ventana_id, servidor_id, momento)
+);
+CREATE TABLE IF NOT EXISTS parches_reportes (        -- solo se agrega; el PDF vive en storage/reportes y esta fila va en la cadena de integridad
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    ventana_id INTEGER, corrida_id INTEGER, folio TEXT NOT NULL UNIQUE, ventana TEXT, cambio TEXT,
+    archivo TEXT NOT NULL, ruta TEXT NOT NULL, bytes INTEGER, sha256 TEXT NOT NULL, huella_datos TEXT, firma_id INTEGER,
+    servidores INTEGER, resultado TEXT, por TEXT, fecha TEXT NOT NULL, sello TEXT
+);
+CREATE TABLE IF NOT EXISTS parches_ajustes (cuenta_id INTEGER PRIMARY KEY REFERENCES cuentas(id) ON DELETE CASCADE, datos TEXT NOT NULL);   -- JSON: formato del reporte
+
+-- Software instalado (2026-12-16): la lista completa de paquetes y programas de cada servidor, contra la política (permitido / no permitido)
+CREATE TABLE IF NOT EXISTS sw_escaneos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    corrida_id INTEGER, host TEXT, fecha TEXT DEFAULT (datetime('now','localtime')),
+    estado TEXT NOT NULL DEFAULT 'ok', error TEXT, so TEXT, gestor TEXT,       -- gestor: rpm | dpkg | windows
+    total INTEGER DEFAULT 0, altas INTEGER DEFAULT 0, bajas INTEGER DEFAULT 0, versiones INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_sw_esc ON sw_escaneos (cuenta_id, servidor_id, id);
+CREATE TABLE IF NOT EXISTS sw_catalogo (             -- cada software distinto de la cuenta, una sola vez, con su clasificación
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    sistema TEXT NOT NULL, nombre TEXT NOT NULL, editor TEXT NOT NULL DEFAULT '',
+    estado TEXT NOT NULL DEFAULT 'revisar', regla_id INTEGER,                  -- revisar | permitido | no_permitido
+    UNIQUE (cuenta_id, sistema, nombre, editor)
+);
+CREATE TABLE IF NOT EXISTS sw_instalado (            -- lo instalado HOY (último escaneo bueno de cada servidor)
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    catalogo_id INTEGER NOT NULL REFERENCES sw_catalogo(id) ON DELETE CASCADE,
+    version TEXT, arch TEXT, instalado_en TEXT, origen TEXT, ruta TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sw_ins_srv ON sw_instalado (servidor_id, catalogo_id);
+CREATE INDEX IF NOT EXISTS ix_sw_ins_cat ON sw_instalado (catalogo_id, servidor_id);
+CREATE TABLE IF NOT EXISTS sw_cambios (              -- qué se instaló, se quitó o cambió de versión entre escaneos
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    escaneo_id INTEGER, catalogo_id INTEGER, fecha TEXT DEFAULT (datetime('now','localtime')),
+    tipo TEXT NOT NULL, nombre TEXT NOT NULL, editor TEXT, antes TEXT, despues TEXT          -- tipo: alta | baja | version
+);
+CREATE INDEX IF NOT EXISTS ix_sw_cam ON sw_cambios (cuenta_id, fecha);
+CREATE INDEX IF NOT EXISTS ix_sw_cam_srv ON sw_cambios (servidor_id, id);
+CREATE TABLE IF NOT EXISTS sw_reglas (               -- la política. Si chocan dos reglas, gana «no permitido»
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    decision TEXT NOT NULL, sistema TEXT NOT NULL DEFAULT 'todos', patron TEXT NOT NULL DEFAULT '', editor TEXT NOT NULL DEFAULT '', motivo TEXT,
+    creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (cuenta_id, decision, sistema, patron, editor)
+);
+CREATE TABLE IF NOT EXISTS sw_excepciones (          -- software no permitido que se acepta en un servidor hasta una fecha
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    catalogo_id INTEGER NOT NULL REFERENCES sw_catalogo(id) ON DELETE CASCADE,
+    motivo TEXT NOT NULL, folio TEXT, vence TEXT NOT NULL, creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (servidor_id, catalogo_id)
+);

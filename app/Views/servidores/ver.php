@@ -8,6 +8,10 @@ $fila = function ($t, $v, $campo = null) use ($manual) { return '<tr><th class="
   <span class="badge text-bg-<?= $s['uuid_fuente'] === 'so' ? 'success' : 'warning' ?>">UUID leído <?= $s['uuid_fuente'] === 'so' ? 'del SO' : 'de VMware (sin sudo)' ?></span>
   <?php if (puede('operador')): ?><a data-tour="editar" class="btn btn-primary btn-sm ms-auto" href="/servidores/editar?id=<?= $s['id'] ?>"><i class="bi bi-pencil me-1"></i>Editar</a><?php endif ?>
 </div>
+<?php if ($gemelas): ?>
+<div class="alert alert-info small py-2"><i class="bi bi-copy me-1"></i><b>Comparte UUID con otra VM</b> <span>(clon o restaurada). Cada una tiene su propia ficha:</span>
+  <?php foreach ($gemelas as $i => $g): ?><?= $i ? ' · ' : '' ?><?php if ($g['sid']): ?><a class="alert-link" href="/servidores/ver?id=<?= (int) $g['sid'] ?>"><?= e($g['nombre']) ?></a><?php else: ?><b><?= e($g['nombre']) ?></b><?php endif ?> (<?= e($g['datacenter']) ?>, <span><?= $g['power'] === 'poweredOn' ? 'encendida' : 'apagada' ?></span>)<?php endforeach ?></div>
+<?php endif ?>
 <?php if (App\Services\Operacion::esFuera($s['estado'])): [$oT, $oC, $oI] = App\Services\Operacion::ESTADOS[$s['estado']]; ?>
 <div class="alert alert-<?= $oC === 'dark' ? 'secondary' : $oC ?> small d-flex flex-wrap align-items-center gap-2"><span class="badge text-bg-<?= $oC ?>"><i class="bi bi-<?= $oI ?> me-1"></i><span><?= e($oT) ?></span></span>
   <div><b>Fuera de operación</b> <span>desde</span> <?= fecha($s['estado_desde'], true) ?><?= $s['estado_motivo'] ? ' · ' . e($s['estado_motivo']) : '' ?><?= $s['estado_por'] ? ' · ' . e($s['estado_por']) : '' ?><?= $s['estado_crq'] ? ' · <code>' . e($s['estado_crq']) . '</code>' : '' ?>. <span>No se escanea ni cuenta en los módulos; lo que ves es su último resultado.</span></div>

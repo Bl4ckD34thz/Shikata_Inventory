@@ -11,7 +11,24 @@ class Controller
         $contenido = ob_get_clean();
         ob_start();
         require BASE_PATH . '/app/Views/layout/main.php';
-        echo I18n::html(ob_get_clean());
+        self::enviar(I18n::html(ob_get_clean()));
+    }
+
+    /**
+     * Manda la página comprimida si el navegador lo acepta: las listas de toda la flota pesan ~1 MB y por un túnel o una VPN se nota.
+     * Solo el HTML; los Excel, PDF, CSV y respaldos salen tal cual (mandan su propio Content-Length).
+     */
+    private static function enviar(string $html): void
+    {
+        if (!headers_sent() && !ob_get_length() && !ini_get('zlib.output_compression') && function_exists('gzencode')) {
+            header('Vary: Accept-Encoding, Cookie');
+            if (strlen($html) > 2048 && acepta_gzip() && ($z = gzencode($html, 5)) !== false) {
+                header('Content-Encoding: gzip');
+                header('Content-Length: ' . strlen($z));
+                $html = $z;
+            }
+        }
+        echo $html;
     }
 
     /** Página completa sin el layout (login, instalación) */
@@ -20,7 +37,7 @@ class Controller
         extract($datos, EXTR_SKIP);
         ob_start();
         require BASE_PATH . '/app/Views/' . $__plantilla . '.php';
-        echo I18n::html(ob_get_clean());
+        self::enviar(I18n::html(ob_get_clean()));
     }
 
     public function redirect(string $ruta, array $q = []): never

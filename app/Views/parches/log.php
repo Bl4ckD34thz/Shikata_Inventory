@@ -1,0 +1,26 @@
+<?php $tab = 'ventanas'; require __DIR__ . '/_tabs.php'; $d = $s['val']['d'] ?? [];
+$log = fn($x) => ($z = base64_decode((string) ($x['log'] ?? ''), true)) ? (string) @gzdecode($z) : ''; ?>
+<p><a href="/parches/ver?id=<?= (int) $v['id'] ?>"><i class="bi bi-arrow-left me-1"></i><?= e($v['nombre']) ?></a></p>
+<?php $CE = ['igual' => ['success', 'igual'], 'cambio' => ['secondary', 'cambió (esperado)'], 'revisar' => ['warning', 'revisar']]; ?>
+<div class="row g-3">
+  <?php if ($dg): ?><div class="col-12"><div class="atl-card"><div class="card-header"><i class="bi bi-activity me-2"></i><span>Último diagnóstico</span> · <?= fecha($dgf, true) ?></div><table class="table table-sm small mb-0">
+    <?php foreach (['error' => 'Tarea', 'tarea' => 'Tarea', 'unidad' => 'Estado', 'fase' => 'Fase', 'minutos' => 'Minutos corriendo', 'sin_log' => 'Minutos sin escribir en el log', 'detener' => 'Detener', 'procesos' => 'Procesos', 'ultimas' => 'Final del log', 'bloqueados' => 'Procesos bloqueados (estado D)', 'carga' => 'Carga', 'espacio' => 'Espacio', 'kernel' => 'Errores del kernel'] as $k => $t): if (($dg[$k] ?? '') === '') continue; ?>
+      <tr><th class="text-nowrap fw-normal text-body-secondary"><?= $t ?></th><td><pre class="m-0 small" style="white-space:pre-wrap"><?= e($dg[$k]) ?></pre></td></tr><?php endforeach ?></table></div></div><?php endif ?>
+  <?php if ($cmp): ?><div class="col-12"><div class="atl-card"><div class="card-header"><i class="bi bi-arrow-left-right me-2"></i><span>Configuración antes y después</span> · <?= fecha($ea['fecha'], true) ?> → <?= fecha($ed['fecha'], true) ?></div>
+    <div class="table-responsive"><table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Configuración</th><th>Antes</th><th>Después</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>
+    <?php foreach ($cmp as $x): $li = array_merge(array_map(fn($l) => '− ' . $l, $x['faltan']), array_map(fn($l) => '+ ' . $l, $x['nuevos']), array_map(fn($l) => $l[0] === $l[1] ? '~ ' . $l[0] : "~ {$l[0]} → {$l[1]}", $x['cambian'])); ?>
+      <tr><td><?= e($x['nombre']) ?></td><td class="text-break"><?= e($x['antes']) ?></td><td class="text-break"><?= e($x['despues']) ?></td><td><span class="badge text-bg-<?= $CE[$x['estado']][0] ?>"><?= $CE[$x['estado']][1] ?></span></td>
+        <td><?php if ($li): ?><details <?= $x['estado'] === 'revisar' ? 'open' : '' ?>><summary><?= count($li) ?></summary><pre class="m-0 small" style="white-space:pre-wrap;max-height:40vh;overflow:auto"><?= e(implode("\n", $li)) ?></pre></details><?php endif ?></td></tr><?php endforeach ?></tbody></table></div></div></div>
+  <?php elseif ($ea): ?><div class="col-12"><div class="alert alert-secondary small mb-0">La foto de antes ya está guardada (<?= fecha($ea['fecha'], true) ?>). La comparación sale al reiniciar o con «Verificar».</div></div><?php endif ?>
+  <div class="col-lg-6"><div class="atl-card h-100"><div class="card-header">Validación</div><table class="table table-sm small mb-0">
+    <?php foreach (['so' => 'Sistema', 'sub_org' => 'Organización', 'sub_env' => 'Ambiente de la suscripción', 'sub_servidor' => 'Servidor de suscripción', 'sub_estado' => 'Estado de la suscripción', 'sub_release' => 'Versión fija', 'rhui' => 'Repositorio de la nube (RHUI)', 'repos' => 'Repositorios habilitados',
+        'seguridad' => 'Parches de seguridad', 'actualizar' => 'Por actualizar', 'instalar' => 'Paquetes nuevos', 'quitar' => 'Paquetes que se quitarían', 'descarga' => 'Tamaño', 'espacio' => 'Espacio libre (MB, uso)', 'kernel_corre' => 'Kernel en uso', 'kernel_nuevo' => 'Kernel instalado más nuevo', 'cluster' => 'Cluster', 'apps' => 'Bases y aplicaciones arriba', 'fstab' => 'Errores en fstab', 'simula_error' => 'Error de la simulación', 'dias' => 'Días encendido'] as $k => $t): if (($d[$k] ?? '') === '') continue; ?>
+      <tr><th class="text-nowrap fw-normal text-body-secondary"><?= $t ?></th><td class="text-break"><?= nl2br(e($d[$k])) ?></td></tr><?php endforeach ?>
+    <?php if (!$d): ?><tr><td class="p-3 text-body-secondary">Sin validar.</td></tr><?php endif ?></table></div></div>
+  <div class="col-lg-6"><div class="atl-card h-100"><div class="card-header">Paquetes que cambiaron <?= ($s['par']['d']['historial'] ?? '') !== '' ? '· <span>historial de yum/dnf</span> #' . e($s['par']['d']['historial']) : '' ?></div>
+    <div class="table-responsive" style="max-height:60vh"><table class="table table-sm small mb-0"><tbody><?php foreach ($s['par']['cambios'] ?? [] as [$n, $a, $b]): ?><tr><td><code><?= e($n) ?></code></td><td><?= e($a ?? '—') ?></td><td><b><?= e($b ?? '—') ?></b></td></tr><?php endforeach ?>
+    <?php if (!($s['par']['cambios'] ?? [])): ?><tr><td class="p-3 text-body-secondary">Todavía no hay cambios.</td></tr><?php endif ?></tbody></table></div></div></div>
+  <?php foreach (['par' => 'Salida de la instalación', 'des' => 'Salida de la descarga'] as $k => $t): if ($l = $log($s[$k])): ?>
+  <div class="col-12"><div class="atl-card"><div class="card-header"><span><?= $t ?></span> <code class="small ms-2"><?= e($s[$k]['d']['cmd'] ?? '') ?></code></div><pre class="m-0 p-3 small" style="max-height:50vh;overflow:auto;background:#0b1220;color:#cbd5e1"><?= e($l) ?></pre></div></div>
+  <?php endif; endforeach ?>
+</div>

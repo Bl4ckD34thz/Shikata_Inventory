@@ -125,6 +125,12 @@ function fecha(?string $f, bool $hora = false): string
     return $t ? date($hora ? 'd/m/Y H:i' : 'd/m/Y', $t) : e($f);
 }
 
+/** ¿El navegador acepta gzip? («gzip;q=0» es que no) */
+function acepta_gzip(): bool
+{
+    return preg_match('/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i', (string) ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '')) === 1;
+}
+
 function dias_hasta(?string $f): ?int
 {
     if (!$f) return null;
