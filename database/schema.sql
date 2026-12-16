@@ -443,6 +443,18 @@ CREATE TABLE IF NOT EXISTS acc_roles (
     UNIQUE (cuenta_id, tipo, clave)
 );
 
+-- 2026-12-16 · Cuentas autorizadas a tener root: salen de la lista general y se ven en su propia pestaña. servidor_id NULL = todos los servidores.
+CREATE TABLE IF NOT EXISTS acc_excepciones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    usuario TEXT NOT NULL, servidor_id INTEGER REFERENCES servidores(id) ON DELETE CASCADE,
+    nivel TEXT NOT NULL DEFAULT 'TOTAL',           -- TOTAL = puede llegar a root / PARCIAL = solo comandos acotados
+    motivo TEXT NOT NULL, folio TEXT, vence TEXT,  -- vence NULL = sin vencimiento
+    vencida INTEGER NOT NULL DEFAULT 0,            -- 1 = ya venció y sus cuentas ya se regresaron a la lista general
+    creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_acc_exc ON acc_excepciones(cuenta_id, usuario, IFNULL(servidor_id, 0));
+
 -- 2026-12-06 · Ambientes: qué es Producción, Calidad, Performance, Desarrollo, Sandbox… por vCenter, cluster, proyecto GCP, nombre o servidor.
 -- «protegido» = lo que antes era «producción»: pide autorización en CVE, Accesos, Cumplimiento y CIS. servidores.ambiente = ajuste manual.
 CREATE TABLE IF NOT EXISTS ambientes (

@@ -20,6 +20,7 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
           <div class="col-6 col-md-4"><a class="text-decoration-none text-reset" href="<?= $h ?>"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico" style="background:var(--bs-<?= $c ?>-bg-subtle);color:var(--bs-<?= $c ?>)"></i><div><div class="v"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></a></div>
         <?php endforeach ?>
       </div>
+      <?php if ($kpi['autorizadas']): ?><div class="small text-body-secondary mb-3"><i class="bi bi-person-check me-1"></i><a href="/accesos/autorizadas"><?= number_format($kpi['autorizadas']) ?> <span>cuenta(s) autorizadas</span></a> <span>con permiso vigente no se cuentan aquí.</span></div><?php endif ?>
       <div class="small text-body-secondary mb-1">Lineamientos de sudo según SFIT</div><div id="gSfit"></div>
     </div></div></div>
   <div class="col-lg-5"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-info-circle me-2"></i>Cómo funciona</div>

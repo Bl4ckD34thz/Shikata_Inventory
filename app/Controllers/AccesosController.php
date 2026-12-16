@@ -27,7 +27,8 @@ class AccesosController extends Controller
         $rows = array_values(Sistema::filtrar(Accesos::cuentasFlota($id), $id, null, 'servidor_id'));
         $vig = array_count_values(array_column($rows, 'vig'));
         $kpi = ['escaneados' => count($ok), 'root' => count(array_filter($rows, fn($x) => Accesos::esPrivilegiada($x) && in_array($x['nivel'], ['TOTAL', 'UID0'], true))),
-            'escalan' => count(array_filter($rows, fn($x) => $x['nivel'] === 'PARCIAL_REVISAR')), 'criticos' => array_sum(array_column($ok, 'criticos')), 'altos' => array_sum(array_column($ok, 'altos')),
+            'autorizadas' => count(array_filter($rows, [Accesos::class, 'esAutorizada'])),
+            'escalan' => count(array_filter($rows, fn($x) => Accesos::esPrivilegiada($x) && $x['nivel'] === 'PARCIAL_REVISAR')), 'criticos' => array_sum(array_column($ok, 'criticos')), 'altos' => array_sum(array_column($ok, 'altos')),
             'vencidas' => ($vig['cuenta_vencida'] ?? 0) + ($vig['pass_vencida'] ?? 0), 'por_vencer' => ($vig['por_vencer'] ?? 0) + ($vig['debe_cambiar'] ?? 0),
             'sfit' => array_count_values(array_map(fn($e) => $e['sfit_estado'] ?: 'no_corrido', Sistema::actual() === 'todos' ? Sistema::filtrarLlaves($ok, $id, 'linux') : $ok)),   // SFIT es de sudo: solo Linux
             'sa' => array_count_values(array_map(fn($e) => $e['sa_estado'] ?: 'no_corrido', $ok))];
@@ -96,8 +97,9 @@ class AccesosController extends Controller
     {
         $id = Cuenta::id(); $todas = (bool) $this->input('todas');
         $rows = array_values(Sistema::filtrar(Accesos::cuentasFlota($id), $id, null, 'servidor_id'));
+        $nAut = count(array_filter($rows, [Accesos::class, 'esAutorizada']));
         if (!$todas) $rows = array_values(array_filter($rows, [Accesos::class, 'esPrivilegiada']));
-        $this->render('accesos/cuentas', ['titulo' => 'Cuentas privilegiadas', 'rows' => $rows, 'todas' => $todas, 'map' => Accesos::mapaServidores($id), 'escaneados' => count(array_filter(Sistema::filtrarLlaves(Accesos::ultimos($id), $id), fn($e) => $e['estado'] === 'ok'))]);
+        $this->render('accesos/cuentas', ['nAut' => $nAut, 'titulo' => 'Cuentas privilegiadas', 'rows' => $rows, 'todas' => $todas, 'map' => Accesos::mapaServidores($id), 'escaneados' => count(array_filter(Sistema::filtrarLlaves(Accesos::ultimos($id), $id), fn($e) => $e['estado'] === 'ok'))]);
     }
 
     /** Flota: vencidas y por vencer en los próximos ?dias= */
@@ -118,6 +120,81 @@ class AccesosController extends Controller
         $codigos = DB::all("SELECT codigo, severidad, MIN(mensaje) mensaje, COUNT(*) n, COUNT(DISTINCT escaneo_id) servidores FROM acc_sfit WHERE escaneo_id IN ($ids)
             GROUP BY codigo, severidad ORDER BY CASE severidad WHEN 'ERROR' THEN 0 WHEN 'WARNING' THEN 1 WHEN 'ATTENTION' THEN 2 ELSE 3 END, servidores DESC");
         $this->render('accesos/sfit', ['avance' => Avance::accesos($id, 'linux'), 'titulo' => 'Lineamientos de sudo (SFIT)', 'ult' => $ult, 'codigos' => $codigos, 'map' => Accesos::mapaServidores($id)]);
+    }
+
+    /** Cuentas con permiso para tener root: salen de la lista general y viven aquí */
+    public function autorizadas(): void
+    {
+        $id = Cuenta::id(); $todas = Accesos::cuentasFlota($id); $exc = Accesos::excepciones($id); $en = [];
+        $rows = array_values(array_filter(Sistema::filtrar($todas, $id, null, 'servidor_id'), [Accesos::class, 'esAutorizada']));
+        foreach (array_filter($todas, [Accesos::class, 'esAutorizada']) as $x) if ($z = Accesos::excepcionDe($exc, $x, (int) $x['servidor_id'])) $en[$z['id']] = ($en[$z['id']] ?? 0) + 1;
+        foreach ($rows as &$x) $x['exc'] = Accesos::excepcionDe($exc, $x, (int) $x['servidor_id']); unset($x);
+        $this->render('accesos/autorizadas', ['titulo' => 'Cuentas autorizadas', 'rows' => $rows, 'en' => $en, 'map' => Accesos::mapaServidores($id),
+            'permisos' => DB::all('SELECT x.*, s.hostname FROM acc_excepciones x LEFT JOIN servidores s ON s.id = x.servidor_id WHERE x.cuenta_id = ? ORDER BY x.vence IS NULL, x.vence, x.usuario, s.hostname', [$id]),
+            'usuarios' => array_values(array_unique(array_column(array_filter($todas, [Accesos::class, 'esPrivilegiada']), 'usuario')))]);
+    }
+
+    /** Alta (marcando cuentas de la lista o escribiendo el nombre) o edición de un permiso. Solo administrador. */
+    public function guardarAutorizada(): void
+    {
+        $id = Cuenta::id(); $eid = (int) $this->input('id');
+        $vuelta = $this->input('de') === 'cuentas' ? '/accesos/cuentas' : '/accesos/autorizadas';
+        $mal = function (string $m) use ($vuelta): never { flash($m, 'error'); $this->redirect($vuelta); exit; };
+        $mot = mb_substr((string) $this->input('motivo'), 0, 500); $fol = mb_substr((string) $this->input('folio'), 0, 60) ?: null; $ven = (string) $this->input('vence') ?: null;
+        $niv = $this->input('nivel') === 'PARCIAL' ? 'PARCIAL' : 'TOTAL';
+        if ($mot === '') $mal('Escribe el motivo del permiso.');
+        if ($ven !== null && (!($f = \DateTimeImmutable::createFromFormat('!Y-m-d', $ven)) || $f->format('Y-m-d') !== $ven || $ven < date('Y-m-d'))) $mal('La fecha de vencimiento no es válida o ya pasó.');
+        $d = ['nivel' => $niv, 'motivo' => $mot, 'folio' => $fol, 'vence' => $ven, 'vencida' => 0];
+        $por = Auth::usuario()['usuario'] ?? ''; $hasta = ($ven ? "hasta $ven" : 'sin vencimiento') . ($fol ? " · $fol" : '') . " · $mot";
+        if ($eid) {
+            $x = DB::one('SELECT x.*, s.hostname FROM acc_excepciones x LEFT JOIN servidores s ON s.id = x.servidor_id WHERE x.id = ? AND x.cuenta_id = ?', [$eid, $id]);
+            if (!$x) $mal('Ese permiso ya no existe.');
+            DB::update('acc_excepciones', $eid, $d + ['creado_por' => $por, 'creado_en' => date('Y-m-d H:i:s')]);
+            Auth::evento('acc_autorizada', "Editada: {$x['usuario']} en " . ($x['hostname'] ?? 'todos los servidores') . " · $niv · $hasta · antes: {$x['nivel']}, " . ($x['vence'] ?: 'sin vencimiento') . ', ' . ($x['folio'] ? "{$x['folio']}, " : '') . $x['motivo']);
+            $n = 1;
+        } else {
+            $pares = [];   // «usuario|servidor» => [usuario, servidor o null]
+            $todos = $this->input('alcance') === 'todos';
+            $sel = array_slice(array_unique(array_filter(array_map('intval', explode(',', (string) $this->input('cuentas'))))), 0, 20000);
+            foreach (array_chunk($sel, 500) as $t)   // solo cuentas de esta cuenta de Shikata
+                foreach (DB::all('SELECT c.usuario, e.servidor_id FROM acc_cuentas c JOIN acc_escaneos e ON e.id = c.escaneo_id WHERE e.cuenta_id = ? AND c.id IN (' . implode(',', $t) . ')', [$id]) as $c)
+                    $pares[$c['usuario'] . '|' . ($todos ? 0 : $c['servidor_id'])] = [$c['usuario'], $todos ? null : (int) $c['servidor_id']];
+            if (!$sel && ($u = mb_substr((string) $this->input('usuario'), 0, 200)) !== '') {
+                if ($todos) $pares["$u|0"] = [$u, null];
+                else {
+                    $no = [];
+                    foreach (array_unique(preg_split('/[\s,;]+/', (string) $this->input('servidores'), -1, PREG_SPLIT_NO_EMPTY)) as $h) {
+                        $s = DB::one('SELECT id FROM servidores WHERE cuenta_id = ? AND (hostname = ? COLLATE NOCASE OR ip_acceso = ?) ORDER BY id DESC', [$id, $h, $h]);
+                        if ($s) $pares["$u|{$s['id']}"] = [$u, (int) $s['id']]; else $no[] = $h;
+                    }
+                    if ($no) $mal('No están en el inventario: ' . implode(', ', array_slice($no, 0, 10)) . '. No se guardó nada.');
+                }
+            }
+            unset($pares['root|0']); $pares = array_filter($pares, fn($p) => $p[0] !== 'root');   // root no necesita permiso
+            if (!$pares) $mal('Marca al menos una cuenta, o escribe la cuenta y sus servidores.');
+            DB::transaccion(function () use ($pares, $id, $d, $por) {
+                foreach ($pares as [$u, $s]) {
+                    DB::run('DELETE FROM acc_excepciones WHERE cuenta_id = ? AND usuario = ? AND IFNULL(servidor_id, 0) = ?', [$id, $u, (int) $s]);
+                    DB::insert('acc_excepciones', $d + ['cuenta_id' => $id, 'usuario' => $u, 'servidor_id' => $s, 'creado_por' => $por]);
+                }
+            });
+            $n = count($pares); $us = array_unique(array_column($pares, 0)); $hs = count(array_unique(array_column($pares, 1)));
+            Auth::evento('acc_autorizada', implode(', ', array_slice($us, 0, 20)) . (count($us) > 20 ? ' … (' . count($us) . ' cuentas)' : '') . ' en ' . ($todos ? 'todos los servidores' : "$hs servidor(es)") . " · $niv · $hasta");
+        }
+        Accesos::reclasificar($id);
+        flash("Permiso guardado ($n). Esas cuentas pasan a la pestaña Autorizadas.", 'success');
+        $this->redirect($vuelta);
+    }
+
+    public function borrarAutorizada(): void
+    {
+        $id = Cuenta::id(); $x = DB::one('SELECT x.*, s.hostname FROM acc_excepciones x LEFT JOIN servidores s ON s.id = x.servidor_id WHERE x.id = ? AND x.cuenta_id = ?', [$this->id(), $id]);
+        if ($x) {
+            DB::run('DELETE FROM acc_excepciones WHERE id = ?', [$x['id']]);
+            Auth::evento('acc_autorizada', "Quitada: {$x['usuario']} en " . ($x['hostname'] ?? 'todos los servidores') . " · {$x['motivo']}");
+            Accesos::reclasificar($id); flash("Se quitó el permiso de {$x['usuario']}. Vuelve a salir en la lista general.", 'success');
+        }
+        $this->redirect('/accesos/autorizadas');
     }
 
     /** Roles esperados: qué nivel de acceso a root debería tener cada cuenta */

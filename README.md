@@ -31,7 +31,7 @@ Everything runs **from one server, without agents**: Shikata connects over SSH (
 | **Compliance** | CIS Level 1/2 with OpenSCAP: measure, simulate and apply remediations (canary → batches, `/etc` backup first). CIS Windows Server Level 1 is measured only. Import your own standards from Excel. |
 | **Vulnerabilities** | Pending security advisories and CVEs per server from Red Hat OVAL and Microsoft MSRC data (can be loaded offline). |
 | **Obsolescence** | Servers on unsupported or soon-to-expire operating systems, with an urgency based on their vulnerabilities and a yearly projection. |
-| **Accounts & sudo** | Who reaches root (directly or via shell escapes), expired/expiring accounts, expected roles, and sudo rule auditing with **sudo-auditor** (bundled, GPL-3.0). |
+| **Accounts & sudo** | Who reaches root (directly or via shell escapes), expired/expiring accounts, expected roles, a separate list of accounts authorized to have root (with expiry), and sudo rule auditing with **sudo-auditor** (bundled, GPL-3.0). |
 | **Post-quantum readiness** | Reads each server's SSH key exchange offer (without logging in) and flags hybrid PQ (`mlkem768x25519`, `sntrup761x25519`) vs. classic and weak algorithms. |
 | **Crypto** | Hybrid post-quantum encrypted backups (ML-KEM-768 + X25519) and signed reports (ML-DSA-65 + Ed25519) that can be verified outside Shikata. |
 | **Patching** | yum/dnf maintenance windows for the RHEL family: validation, snapshot, scheduled download, canary, install, reboot and before/after comparison. Beta: try it on a non-production server first. |

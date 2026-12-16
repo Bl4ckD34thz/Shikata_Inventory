@@ -500,7 +500,8 @@ class CentroReportes
         if (!$ok) return ['vacio' => true, 'kpis' => [['Servidores revisados', '0', 'secondary', 'audita en Cuentas y sudo']], 'hallazgos' => [['Todavía no hay auditorías de cuentas en este alcance.', 'secondary']]];
         $ctas = DB::all('SELECT c.*, e.servidor_id FROM acc_cuentas c JOIN acc_escaneos e ON e.id = c.escaneo_id WHERE c.escaneo_id IN (' . implode(',', array_map('intval', array_column($ok, 'id'))) . ')');
         $niv = Accesos::NIVELES;
-        $priv = array_values(array_filter($ctas, fn($c) => in_array($c['nivel'], ['TOTAL', 'UID0', 'PARCIAL_REVISAR'], true)));
+        $priv = array_values(array_filter($ctas, fn($c) => in_array($c['nivel'], ['TOTAL', 'UID0', 'PARCIAL_REVISAR'], true) && $c['severidad'] !== 'AUTORIZADA'));
+        $aut = array_values(array_filter($ctas, [Accesos::class, 'esAutorizada'])); $exc = Accesos::excepciones($cuenta);
         $vig = array_values(array_filter($ctas, fn($c) => in_array($c['vigencia'], ['vencida', 'por_vencer', 'debe_cambiar'], true)));
         $porNivel = array_count_values(array_map(fn($c) => (string) $c['nivel'], $ctas)); arsort($porNivel);
         $sfit = array_count_values(array_map(fn($e) => (string) ($e['sfit_estado'] ?: 'no_corrido'), $ok));
@@ -514,6 +515,7 @@ class CentroReportes
         if ($vig) $h[] = [count($vig) . ' cuenta(s) con la contraseña o la cuenta vencida, por vencer o con cambio obligatorio.', 'warning'];
         if ($nc = ($sfit['no_cumple'] ?? 0)) $h[] = ["$nc servidor(es) no cumplen los lineamientos de sudo (SFIT).", 'danger'];
         $h[] = [count($priv) . ' cuenta(s) privilegiadas en ' . count($ok) . ' servidor(es) revisados (' . round(count($priv) / max(1, count($ok)), 1) . ' por servidor).', 'info'];
+        if ($aut) $h[] = [count($aut) . ' cuenta(s) autorizadas a tener root, con permiso vigente: no se cuentan en las privilegiadas.', 'success'];
         $sfitN = ['cumple' => ['Cumple', 'success'], 'warnings' => ['Con advertencias', 'warning'], 'no_cumple' => ['No cumple', 'danger'], 'error' => ['Error', 'dark'], 'no_corrido' => ['No corrido', 'secondary']];
         return [
             'kpis' => [['Servidores revisados', self::n(count($ok)), 'primary', 'de ' . count(self::$ids) . ' del alcance'], ['Cuentas', self::n(count($ctas)), 'info', 'locales y de directorio'], ['Llegan a root', self::n(count($priv)), count($priv) ? 'serio' : 'success', "$nop con NOPASSWD"],
@@ -529,6 +531,10 @@ class CentroReportes
                  'columnas' => [['Servidor', 13], ['Usuario', 10], ['Nivel', 12], ['NOPASSWD', 6], ['Contraseña', 8], ['Rol esperado', 10], ['Plantilla', 12], ['Severidad', 7], ['Hallazgo', 30]],
                  'filas' => array_map(fn($c) => [self::host((int) $c['servidor_id']), $c['usuario'], $nomNivel($c['nivel']), (int) $c['nopasswd'] ? self::b('Sí', 'warning') : 'No', $c['contrasena'], (string) $c['rol_esperado'], (string) $c['plantilla'],
                      $c['severidad'] ? self::b($c['severidad'], $sevC[$c['severidad']] ?? 'secondary') : '', (string) $c['hallazgo']], $priv)],
+                ...($aut ? [['titulo' => 'Cuentas autorizadas a tener root', 'nota' => 'Tienen permiso vigente y no se cuentan en las cuentas privilegiadas ni en los hallazgos.',
+                 'columnas' => [['Servidor', 13], ['Usuario', 12], ['Nivel', 12], ['Motivo', 26], ['Folio', 10], ['Autorizó', 9], ['Vence', 9]],
+                 'filas' => array_map(function ($c) use ($exc, $nomNivel) { $z = Accesos::excepcionDe($exc, $c, (int) $c['servidor_id']) ?? [];
+                     return [self::host((int) $c['servidor_id']), $c['usuario'], $nomNivel($c['nivel']), (string) ($z['motivo'] ?? ''), (string) ($z['folio'] ?? ''), (string) ($z['creado_por'] ?? ''), (string) (($z['vence'] ?? null) ?: 'sin vencimiento')]; }, $aut)]] : []),
                 ['titulo' => 'Vigencia de cuentas', 'nota' => 'Contraseñas y cuentas vencidas, por vencer o con cambio obligatorio.',
                  'columnas' => [['Servidor', 14], ['Usuario', 12], ['Vigencia', 10], ['Vence la contraseña', 10], ['Días', 6, 'num'], ['Vence la cuenta', 10], ['Último acceso', 12], ['Origen', 8]],
                  'filas' => array_map(fn($c) => [self::host((int) $c['servidor_id']), $c['usuario'], self::b(['vencida' => 'Vencida', 'por_vencer' => 'Por vencer', 'debe_cambiar' => 'Debe cambiar'][$c['vigencia']] ?? $c['vigencia'], $c['vigencia'] === 'vencida' ? 'danger' : 'warning'),

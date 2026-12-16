@@ -181,7 +181,7 @@ class Tablero
         $top = [];
         if ($ult) $top = DB::all("SELECT c.usuario, COUNT(DISTINCT e.servidor_id) n, MIN(CASE c.severidad WHEN 'CRITICO' THEN 0 WHEN 'ALTO' THEN 1 WHEN 'MEDIO' THEN 2 WHEN 'REVISAR' THEN 3 ELSE 4 END) peor
                 FROM acc_cuentas c JOIN acc_escaneos e ON e.id = c.escaneo_id WHERE e.id IN (" . implode(',', array_map('intval', array_column($ult, 'id'))) . ")
-                AND $sinIntegrada AND c.nivel IN ('TOTAL','UID0') GROUP BY c.usuario ORDER BY peor, n DESC, c.usuario LIMIT 8");
+                AND $sinIntegrada AND c.nivel IN ('TOTAL','UID0') AND COALESCE(c.severidad, '') <> 'AUTORIZADA' GROUP BY c.usuario ORDER BY peor, n DESC, c.usuario LIMIT 8");
         return ['revisados' => count($ult), 'sfitN' => count($sfU), 'cumple' => $sf['cumple'] ?? 0, 'warnings' => $sf['warnings'] ?? 0, 'no_cumple' => $sf['no_cumple'] ?? 0,
             'sin' => ($sf['error'] ?? 0) + ($sf['no_corrido'] ?? 0), 'vencidas' => array_sum(array_column($ult, 'vencidas')), 'por_vencer' => array_sum(array_column($ult, 'por_vencer')),
             'criticos' => array_sum(array_column($ult, 'criticos')), 'sev' => $sev, 'top' => $top];

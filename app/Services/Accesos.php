@@ -18,7 +18,7 @@ class Accesos
     ];
     public const SEVERIDADES = [
         'CRITICO' => ['Crítico', 'danger', 0], 'ALTO' => ['Alto', 'warning', 1], 'MEDIO' => ['Medio', 'info', 2], 'REVISAR' => ['Revisar', 'primary', 3],
-        'FALTA_ACCESO' => ['Le falta acceso', 'secondary', 4], 'BAJO' => ['Bajo', 'light', 5], 'OK' => ['OK', 'success', 6],
+        'FALTA_ACCESO' => ['Le falta acceso', 'secondary', 4], 'BAJO' => ['Bajo', 'light', 5], 'OK' => ['OK', 'success', 6], 'AUTORIZADA' => ['Autorizada', 'success', 7],
     ];
     public const NIVELES_ESPERADOS = ['TOTAL' => 'Llega a root', 'PARCIAL' => 'Solo comandos acotados', 'NINGUNO' => 'Sin sudo a root', 'REVISAR' => 'Por definir'];
     public const SFIT = [
@@ -70,8 +70,40 @@ class Accesos
         return ['Sin definir', 'SIN_DEFINIR', ''];
     }
 
+    // ------------------------------------------------------------------ cuentas autorizadas a tener root (excepciones)
+
+    public const AUTORIZA = ['TOTAL' => 'Llegar a root', 'PARCIAL' => 'Solo comandos acotados'];
+
+    /** Excepciones vigentes: usuario => [servidor_id o 0 (todos) => excepción] */
+    public static function excepciones(int $cuenta): array
+    {
+        $r = [];
+        foreach (DB::all('SELECT * FROM acc_excepciones WHERE cuenta_id = ? AND (vence IS NULL OR vence >= ?)', [$cuenta, date('Y-m-d')]) as $x) $r[$x['usuario']][(int) $x['servidor_id']] = $x;
+        return $r;
+    }
+
+    /** La excepción que cubre a esta cuenta en este servidor, o null. La del servidor manda sobre la de todos. */
+    public static function excepcionDe(array $exc, array $u, int $servidor): ?array
+    {
+        $x = $exc[$u['usuario']][$servidor] ?? $exc[$u['usuario']][0] ?? null;
+        if (!$x || !in_array($u['nivel'], ['TOTAL', 'PARCIAL_REVISAR', 'PARCIAL'], true) || $u['usuario'] === 'root') return null;
+        // Esto no se autoriza: sin contraseña, otra cuenta con UID 0 y el Invitado de Windows
+        if ((string) $u['uid'] === '0' || ($u['contrasena'] === 'VACIA' && $u['shell_valida'] === 'si') || str_ends_with((string) $u['uid'], '-501') || $u['origen'] === 'NO_EXISTE') return null;
+        return $x['nivel'] === 'PARCIAL' && $u['nivel'] === 'TOTAL' ? null : $x;   // se autorizaron comandos acotados y ya llega a root completo
+    }
+
+    /** Al vencer una excepción, sus cuentas regresan a la lista general. Barato si no hay nada que hacer: se llama en cada consulta. */
+    public static function vencerExcepciones(int $cuenta): int
+    {
+        $v = DB::all('SELECT x.id, x.usuario, x.vence, s.hostname FROM acc_excepciones x LEFT JOIN servidores s ON s.id = x.servidor_id WHERE x.cuenta_id = ? AND x.vencida = 0 AND x.vence < ?', [$cuenta, date('Y-m-d')]);
+        if (!$v) return 0;
+        self::reclasificar($cuenta);
+        foreach ($v as $x) { DB::run('UPDATE acc_excepciones SET vencida = 1 WHERE id = ?', [$x['id']]); Auth::log(null, 'sistema', 'acc_autorizada', "Venció: {$x['usuario']} en " . ($x['hostname'] ?? 'todos los servidores') . " ({$x['vence']})"); }
+        return count($v);
+    }
+
     /** Rol esperado y severidad de una cuenta (con su nivel real ya calculado). Windows: cuentas integradas por RID y textos de administrador. */
-    private static function evaluar(array $u, array $roles, bool $win): array
+    private static function evaluar(array $u, array $roles, bool $win, array $exc, int $servidor): array
     {
         [$rol, $nEsp, $tpl] = self::esperado($u['usuario'], (string) $u['uid'], (string) $u['shell_valida'], $roles);
         // Windows: Administrador integrado (RID 500) = como root; Invitado, DefaultAccount y WDAG = sin privilegio (si no hay rol capturado)
@@ -83,6 +115,7 @@ class Accesos
             // El Invitado (RID 501) habilitado es crítico aunque no tenga privilegios
             if (str_ends_with((string) $u['uid'], '-501') && $u['shell_valida'] === 'si') [$sev, $hall] = ['CRITICO', 'Cuenta de Invitado habilitada'];
         }
+        if ($x = self::excepcionDe($exc, $u, $servidor)) [$sev, $hall] = ['AUTORIZADA', $x['motivo'] . ($x['folio'] ? " · {$x['folio']}" : '')];
         return [$rol, $nEsp, $tpl, $sev, $hall];
     }
 
@@ -351,7 +384,7 @@ class Accesos
         if (!$p || isset($p['info']['error']) || !$p['usuarios']) {
             return DB::insert('acc_escaneos', $base + ['estado' => 'error', 'error' => mb_substr((string) ($error ?? $p['info']['error'] ?? 'La auditoría no trajo usuarios'), 0, 1000)]);
         }
-        $roles = self::roles($cuenta);
+        $roles = self::roles($cuenta); $exc = self::excepciones($cuenta);
         $sf = self::parsearSfit($sfit);
         $sx = self::parsearSa($sa);
         $crudas = array_column($p['crudas'], 1);
@@ -371,7 +404,7 @@ class Accesos
             }
             if (!$win && ($p['info']['sudo'] ?? '') === 'NO_INSTALADO') $nivel = 'SIN_SUDO_INSTALADO';
             if (!$win && $u['uid'] === '0' && $nivel !== 'TOTAL') $nivel = $u['usuario'] === 'root' ? 'TOTAL' : 'UID0';
-            [$rol, $nEsp, $tpl, $sev, $hall] = self::evaluar($u + ['nivel' => $nivel], $roles, $win);
+            [$rol, $nEsp, $tpl, $sev, $hall] = self::evaluar(['nivel' => $nivel] + $u, $roles, $win, $exc, (int) $s['id']);
             $v = self::vigencia($u);
             [$ve] = self::estadoVigencia($v['pass_vence'], $v['cuenta_vence'], $v['debe_cambiar']);
             $num = fn($k) => is_numeric($u[$k] ?? null) ? (int) $u[$k] : null;
@@ -382,7 +415,7 @@ class Accesos
                 'gecos' => $u['gecos'], 'reglas' => json_encode($reglas, JSON_UNESCAPED_UNICODE), 'fuente_reglas' => $fuente, 'nivel' => $nivel, 'nopasswd' => $nopw ? 1 : 0,
                 'revisar_cmds' => json_encode($rev, JSON_UNESCAPED_UNICODE), 'otros' => json_encode($otros, JSON_UNESCAPED_UNICODE), 'rol_esperado' => $rol, 'nivel_esperado' => $nEsp,
                 'plantilla' => $tpl, 'severidad' => $sev, 'hallazgo' => $hall];
-            if (in_array($nivel, ['TOTAL', 'UID0'], true) && $u['usuario'] !== 'root') $cnt['root_total']++;
+            if (in_array($nivel, ['TOTAL', 'UID0'], true) && $u['usuario'] !== 'root' && $sev !== 'AUTORIZADA') $cnt['root_total']++;
             if ($sev === 'CRITICO') $cnt['criticos']++; elseif ($sev === 'ALTO') $cnt['altos']++; elseif ($sev === 'REVISAR') $cnt['revisar']++;
             if (in_array($ve, ['cuenta_vencida', 'pass_vencida'], true)) $cnt['vencidas']++; elseif ($ve === 'por_vencer' || $ve === 'debe_cambiar') $cnt['por_vencer']++;
         }
@@ -402,16 +435,17 @@ class Accesos
     /** Recalcula rol esperado y severidad de los últimos escaneos con los roles actuales (sin entrar a los servidores) */
     public static function reclasificar(int $cuenta): int
     {
-        $roles = self::roles($cuenta); $n = 0;
-        foreach (array_filter(self::ultimos($cuenta), fn($e) => $e['estado'] === 'ok') as $e) {
-            $cnt = ['criticos' => 0, 'altos' => 0, 'revisar' => 0];
+        $roles = self::roles($cuenta); $exc = self::excepciones($cuenta); $n = 0;
+        foreach (array_filter(self::leerUltimos($cuenta), fn($e) => $e['estado'] === 'ok') as $e) {
+            $cnt = ['root_total' => 0, 'criticos' => 0, 'altos' => 0, 'revisar' => 0];
             $win = (json_decode((string) DB::val('SELECT info FROM acc_escaneos WHERE id = ?', [$e['id']]), true)['sistema'] ?? '') === 'windows';
-            DB::transaccion(function () use ($e, $roles, $win, &$cnt, &$n) {
+            DB::transaccion(function () use ($e, $roles, $win, $exc, &$cnt, &$n) {
                 foreach (DB::all('SELECT * FROM acc_cuentas WHERE escaneo_id = ?', [$e['id']]) as $u) {
-                    [$rol, $nEsp, $tpl, $sev, $hall] = self::evaluar($u, $roles, $win);
+                    [$rol, $nEsp, $tpl, $sev, $hall] = self::evaluar($u, $roles, $win, $exc, (int) $e['servidor_id']);
                     if ([$rol, $nEsp, $tpl, $sev, $hall] !== [$u['rol_esperado'], $u['nivel_esperado'], $u['plantilla'], $u['severidad'], $u['hallazgo']]) {
                         DB::update('acc_cuentas', (int) $u['id'], ['rol_esperado' => $rol, 'nivel_esperado' => $nEsp, 'plantilla' => $tpl, 'severidad' => $sev, 'hallazgo' => $hall]); $n++;
                     }
+                    if (in_array($u['nivel'], ['TOTAL', 'UID0'], true) && $u['usuario'] !== 'root' && $sev !== 'AUTORIZADA') $cnt['root_total']++;
                     if ($sev === 'CRITICO') $cnt['criticos']++; elseif ($sev === 'ALTO') $cnt['altos']++; elseif ($sev === 'REVISAR') $cnt['revisar']++;
                 }
                 DB::update('acc_escaneos', (int) $e['id'], $cnt);
@@ -430,6 +464,12 @@ class Accesos
 
     /** Último escaneo de cada servidor */
     public static function ultimos(int $cuenta): array
+    {
+        self::vencerExcepciones($cuenta);
+        return self::leerUltimos($cuenta);
+    }
+
+    private static function leerUltimos(int $cuenta): array
     {
         return array_column(DB::all('SELECT e.id, e.servidor_id, e.host, e.ip, e.estado, e.error, e.fecha, e.corrida_id, e.cuentas, e.root_total, e.criticos, e.altos, e.revisar,
                 e.vencidas, e.por_vencer, e.sfit_estado, e.sfit_error, e.sfit_warning, e.sfit_attention, e.sfit_version, e.sfit_detalle, e.info, e.sa_estado, e.sa_error, e.sa_warning, e.sa_info, e.sa_excepciones, e.sa_detalle
@@ -548,18 +588,21 @@ class Accesos
     /** ¿Cuenta privilegiada? llega a root o puede escalar (root mismo se cuenta aparte) */
     public static function esPrivilegiada(array $r): bool
     {
-        return in_array($r['nivel'], ['TOTAL', 'UID0', 'PARCIAL_REVISAR', 'PARCIAL', 'ERROR_SUDO'], true) && $r['usuario'] !== 'root';
+        return in_array($r['nivel'], ['TOTAL', 'UID0', 'PARCIAL_REVISAR', 'PARCIAL', 'ERROR_SUDO'], true) && $r['usuario'] !== 'root' && $r['severidad'] !== 'AUTORIZADA';
     }
+
+    public static function esAutorizada(array $r): bool { return $r['severidad'] === 'AUTORIZADA'; }
 
     public const REPORTES = [
         'privilegiadas' => ['Cuentas privilegiadas', 'Cuentas que llegan a root o pueden escalar a root, con su severidad contra el rol esperado'],
+        'autorizadas' => ['Cuentas autorizadas', 'Cuentas con permiso para tener root: quién lo autorizó, por qué y hasta cuándo'],
         'vigencias' => ['Vigencia de cuentas', 'Contraseñas y cuentas vencidas o por vencer, y las que deben cambiar la contraseña'],
         'sfit' => ['Lineamientos de sudo (SFIT)', 'Veredicto de SFIT por servidor, hallazgos y plantillas instaladas'],
         'completo' => ['Accesos y sudo', 'Cuentas privilegiadas, vigencias y lineamientos de sudo (SFIT)'],
     ];
 
     private static function c(string $t, ?string $color): array { return ['t' => $t, 'c' => $color]; }
-    private static function colorSev(string $s): string { return ['CRITICO' => 'danger', 'ALTO' => 'serio', 'MEDIO' => 'warning', 'REVISAR' => 'primary', 'OK' => 'success'][$s] ?? 'secondary'; }
+    private static function colorSev(string $s): string { return ['CRITICO' => 'danger', 'ALTO' => 'serio', 'MEDIO' => 'warning', 'REVISAR' => 'primary', 'OK' => 'success', 'AUTORIZADA' => 'success'][$s] ?? 'secondary'; }
     private static function colorNivel(string $n): string { return ['UID0' => 'danger', 'TOTAL' => 'danger', 'PARCIAL_REVISAR' => 'serio', 'PARCIAL' => 'info'][$n] ?? 'secondary'; }
 
     /**
@@ -581,6 +624,7 @@ class Accesos
             'subtitulo' => count($ult) . ' servidor(es) · escaneos del ' . ($fechaMin ? substr($fechaMin, 0, 10) . ($fechaMax && substr($fechaMax, 0, 10) !== substr($fechaMin, 0, 10) ? ' al ' . substr($fechaMax, 0, 10) : '') : '—'),
             'resumen' => [], 'secciones' => []];
         $priv = array_values(array_filter($rows, [self::class, 'esPrivilegiada']));
+        $aut = array_values(array_filter($rows, [self::class, 'esAutorizada']));
         $vig = array_values(array_filter($rows, fn($x) => in_array($x['vig'], ['cuenta_vencida', 'pass_vencida', 'debe_cambiar', 'por_vencer'], true) && $x['origen'] !== 'NO_EXISTE'));
         $hosts = fn($l) => count(array_unique(array_column($l, 'servidor_id')));
 
@@ -591,7 +635,8 @@ class Accesos
                 ['Pueden escalar a root', count(array_filter($priv, fn($x) => $x['nivel'] === 'PARCIAL_REVISAR')), 'serio'],
                 ['Hallazgos críticos', count(array_filter($rows, fn($x) => $x['severidad'] === 'CRITICO')), 'danger'],
                 ['Hallazgos altos', count(array_filter($rows, fn($x) => $x['severidad'] === 'ALTO')), 'warning'],
-                ['Por definir rol', count(array_filter($rows, fn($x) => $x['severidad'] === 'REVISAR')), 'primary']]);
+                ['Por definir rol', count(array_filter($rows, fn($x) => $x['severidad'] === 'REVISAR')), 'primary'],
+                ['Autorizadas (no se cuentan arriba)', count($aut), 'success']]);
             // resumen por cuenta: en cuántos servidores llega a root
             $porCta = [];
             foreach ($priv as $x) { $k = $x['usuario']; $porCta[$k] ??= ['n' => 0, 'root' => 0, 'nopw' => 0, 'peor' => 'OK', 'rol' => $x['rol_esperado'], 'esp' => $x['nivel_esperado']];
@@ -608,6 +653,17 @@ class Accesos
                     self::c(self::NIVELES[$x['nivel']][0] ?? $x['nivel'], self::colorNivel($x['nivel'])), $x['nopasswd'] ? 'sí' : '', $x['via'] === 'no' ? 'shell / UID' : $x['via'],
                     ($x['rol_esperado'] ?: 'Sin definir') . ($x['plantilla'] && $x['plantilla'] !== '-' ? " · {$x['plantilla']}" : ''), self::c(self::SEVERIDADES[$x['severidad']][0] ?? $x['severidad'], self::colorSev($x['severidad'])),
                     trim($x['hallazgo'] . ($x['nivel'] === 'PARCIAL_REVISAR' && ($rc = json_decode((string) $x['revisar_cmds'], true)) ? ' · ' . implode(', ', array_slice($rc, 0, 6)) . (count($rc) > 6 ? ' …' : '') : ''), ' ·')], $priv)];
+        }
+
+        if ($tipo === 'autorizadas' || $tipo === 'completo') {
+            $exc = self::excepciones($cuenta);
+            if ($tipo === 'autorizadas') $r['resumen'] = [['Servidores revisados', count($ult), null], ['Cuentas autorizadas', count($aut), 'success'], ['Llegan a root', count(array_filter($aut, fn($x) => $x['nivel'] === 'TOTAL')), null], ['Servidores con cuentas autorizadas', $hosts($aut), null]];
+            $r['secciones'][] = ['titulo' => 'Cuentas autorizadas a tener root', 'pagina_nueva' => $tipo === 'completo',
+                'nota' => 'Estas cuentas tienen permiso vigente y no se cuentan en las cuentas privilegiadas ni en los hallazgos.',
+                'columnas' => [['Servidor', 13], ['Sitio', 9], ['Cuenta', 12], ['Nivel real', 12], ['NOPASSWD', 7], ['Motivo', 22], ['Folio', 10], ['Autorizó', 9], ['Desde', 8], ['Vence', 8]],
+                'filas' => array_map(function ($x) use ($exc, $sitio, $prod) { $z = self::excepcionDe($exc, $x, (int) $x['servidor_id']) ?? [];
+                    return [$x['host'] . ($prod($x['servidor_id']) ? ' (PROD)' : ''), $sitio($x['servidor_id']), $x['usuario'], self::c(self::NIVELES[$x['nivel']][0] ?? $x['nivel'], self::colorNivel($x['nivel'])), $x['nopasswd'] ? 'sí' : '',
+                        (string) ($z['motivo'] ?? ''), (string) ($z['folio'] ?? ''), (string) ($z['creado_por'] ?? ''), substr((string) ($z['creado_en'] ?? ''), 0, 10), (string) (($z['vence'] ?? null) ?: 'sin vencimiento')]; }, $aut)];
         }
 
         if ($tipo === 'vigencias' || $tipo === 'completo') {

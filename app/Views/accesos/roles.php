@@ -11,7 +11,8 @@ $admin = puede('admin');
   <div class="card-header d-flex align-items-center"><span><i class="bi bi-person-gear me-2"></i>Qué acceso a root debería tener cada cuenta</span>
     <?php if ($admin): ?><button type="button" class="btn btn-sm btn-primary ms-auto" data-rol='{}'><i class="bi bi-plus-lg me-1"></i>Agregar</button><?php endif ?></div>
   <div class="px-3 py-2 small text-body-secondary border-bottom">Se compara contra lo que la cuenta tiene en cada servidor para calcular la severidad. Primero se busca el nombre exacto; si no está, los patrones en orden.
-    Las cuentas sin regla con UID ≤ <?= (int) $uidMax ?> y sin shell se toman como cuentas de sistema. Al guardar se reclasifican los últimos escaneos sin entrar a los servidores.</div>
+    Las cuentas sin regla con UID ≤ <?= (int) $uidMax ?> y sin shell se toman como cuentas de sistema. Al guardar se reclasifican los últimos escaneos sin entrar a los servidores.
+    Para sacar de la lista general una cuenta que sí puede tener root, usa <a href="/accesos/autorizadas">Autorizadas</a>.</div>
   <table class="table table-sm table-hover mb-0 small align-middle">
     <thead class="table-light"><tr><th>Cuenta o patrón</th><th>Rol</th><th>Nivel esperado</th><th>Plantilla</th><th>Actualizado</th><?php if ($admin): ?><th></th><?php endif ?></tr></thead>
     <tbody><?php foreach ($roles as $r): ?>
