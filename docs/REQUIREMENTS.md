@@ -60,9 +60,11 @@ Not needed: Node.js/npm, Composer, an external database or an application server
 |---|---|---|---|
 | inbound | Shikata | 8090 on 127.0.0.1 (built-in server) or 443 (reverse proxy) | web UI |
 | outbound | servers and bastions | 22/TCP | inventory, checks, scans |
+| outbound | Windows servers without OpenSSH | 5985/TCP | WinRM, used when port 22 does not answer (optional) |
 | outbound | vCenter | 443/TCP | VMware inventory and change monitoring |
 | outbound | Google APIs | 443/TCP | Google Cloud (optional; proxy supported) |
 | outbound | security.access.redhat.com | 443/TCP | CVE feeds (optional: they can be uploaded by hand) |
+| outbound | api.msrc.microsoft.com | 443/TCP | Windows CVE feeds (optional: they can be uploaded by hand) |
 | outbound | your OpenID Connect provider | 443/TCP | single sign-on (optional) |
 | outbound | SMTP server / webhook URLs | 25, 465, 587 / 443 | change alerts (optional) |
 
@@ -83,6 +85,7 @@ Shikata works fully **offline**: see `INSTALAR.md` for installing the Python pac
 | SSH reachable from the Shikata host (directly or through a bastion) | key, password or key + passphrase |
 | Python already on the server | 2.7, 3.6 or newer (RHEL 7–10 work as shipped) |
 | An account with `sudo` | for checks that read root-only files; the credential decides whether `sudo` is used |
+| Windows Server: OpenSSH or WinRM, and a Windows credential | no Python needed (PowerShell); account and CIS checks need an administrator |
 | `openscap-scanner` and `scap-security-guide` | only for the CIS / OpenSCAP module; Shikata checks for them and does not install them |
 
-Nothing is installed and no files are left behind on inspected servers: scripts travel through the SSH session and temporary files go to `/dev/shm` and are removed.
+Nothing is installed and no files are left behind on inspected servers: scripts travel through the SSH session and temporary files go to `/dev/shm` and are removed. The exception is **Patches**, which installs updates when an administrator asks for it.

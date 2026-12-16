@@ -5,6 +5,11 @@
 - **Patches**: maintenance windows with validation, snapshot, scheduled download, canary, install, reboot and recovery of interrupted runs.
 - **Patch reports**: signed PDF with before/after evidence and fixed CVEs, encrypted at rest. Neutral template by default; branding is set per account.
 - **Installed software**: full package/program inventory for Linux and Windows against an allowed / not allowed policy.
+- **Obsolescence**: operating systems out of support or about to expire, urgency, yearly projection and report.
+- **Windows Server** (read-only, OpenSSH or WinRM): inventory, discovery, dependencies, health, accounts, CVE (MSRC), post-quantum and CIS Level 1 measurement.
+- **Report center**: signed Excel and PDF reports per module, or one general report.
+- Linux | Windows | All selector; weekly and monthly progress charts.
+- Powered-off, retired or deleted machines leave operation on their own, with a safety lock.
 - Change number and note on VMware/GCP changes.
 - Cloned or restored VMs that share a BIOS UUID now get their own record.
 - Fixed: the confirmation check when applying CIS was reversed.

@@ -2,9 +2,9 @@
 
 > ⚠️ **Beta.** Shikata is a small personal project in active development. It works and is used daily, but expect rough edges, breaking changes between versions and partial English translation. **Try it in a lab first, never point it at production without testing.** Feedback and issues are very welcome.
 
-**Shikata** is a self-hosted, multi-account web console for Linux infrastructure teams. It builds a live server inventory from VMware vCenter, Google Cloud and SSH, and on top of that inventory runs read-only security and health checks: compliance (CIS via OpenSCAP), vulnerabilities (Red Hat OVAL), privileged accounts and sudo, SSH post-quantum readiness, health checks and software discovery. Results go to dashboards, Excel and PDF reports.
+**Shikata** is a self-hosted, multi-account web console for teams that run Linux servers, with read-only support for Windows Server. It builds a live server inventory from VMware vCenter, Google Cloud and SSH, and on top of that inventory runs read-only security and health checks: compliance (CIS via OpenSCAP), vulnerabilities (Red Hat OVAL and Microsoft MSRC), operating system obsolescence, privileged accounts and sudo, SSH post-quantum readiness, health checks and software discovery. It can also apply CIS fixes and patch servers when an administrator asks for it. Results go to dashboards, Excel and PDF reports.
 
-Everything runs **from one server, without agents**: Shikata connects over SSH (through bastions if needed), runs its checks with the Python the target already has, and **leaves no files behind**. It works **fully offline**: all web libraries are bundled.
+Everything runs **from one server, without agents**: Shikata connects over SSH (through bastions if needed; WinRM is the fallback on Windows), runs its checks with the Python or PowerShell the target already has, and **leaves no files behind**. It works **fully offline**: all web libraries are bundled.
 
 ## Screenshots
 
@@ -24,17 +24,20 @@ Everything runs **from one server, without agents**: Shikata connects over SSH (
 
 | Area | What it does |
 |---|---|
-| **Inventory** | Sweeps vCenter (VMs, power, IPs, datacenter, UUID) and GCP (via IAP), then collects real OS data over SSH. Physical hosts and IP lists via Ansible inventories. Tracks changes between sweeps. |
+| **Inventory** | Sweeps vCenter (VMs, power, IPs, datacenter, UUID) and GCP (via IAP), then collects real OS data over SSH. Physical hosts and IP lists via Ansible inventories. Tracks changes between sweeps, and takes powered-off or retired machines out of operation. |
 | **Discovery** | Detects what runs on each server: app servers, databases, SAP, message brokers, containers, clusters, monitoring/security/backup agents, Java versions. |
 | **Installed software** | Every package (rpm/dpkg/snap/flatpak) and Windows program per server, checked against your allowed / not allowed policy, with expiring exceptions. Reports only: it never blocks or uninstalls. |
 | **Health** | Server and cluster health checks (disk, memory, CPU, failed units, mounts, NTP, Pacemaker/Corosync, Oracle RAC, Veritas VCS) with trend against the previous run. |
-| **Compliance** | CIS Level 1/2 with OpenSCAP: measure, simulate and apply remediations (canary → batches, `/etc` backup first). Import your own standards from Excel. |
-| **Vulnerabilities** | Pending security advisories and CVEs per server from Red Hat OVAL data (downloadable offline). |
+| **Compliance** | CIS Level 1/2 with OpenSCAP: measure, simulate and apply remediations (canary → batches, `/etc` backup first). CIS Windows Server Level 1 is measured only. Import your own standards from Excel. |
+| **Vulnerabilities** | Pending security advisories and CVEs per server from Red Hat OVAL and Microsoft MSRC data (can be loaded offline). |
+| **Obsolescence** | Servers on unsupported or soon-to-expire operating systems, with an urgency based on their vulnerabilities and a yearly projection. |
 | **Accounts & sudo** | Who reaches root (directly or via shell escapes), expired/expiring accounts, expected roles, and sudo rule auditing with **sudo-auditor** (bundled, GPL-3.0). |
 | **Post-quantum readiness** | Reads each server's SSH key exchange offer (without logging in) and flags hybrid PQ (`mlkem768x25519`, `sntrup761x25519`) vs. classic and weak algorithms. |
 | **Crypto** | Hybrid post-quantum encrypted backups (ML-KEM-768 + X25519) and signed reports (ML-DSA-65 + Ed25519) that can be verified outside Shikata. |
 | **Patching** | yum/dnf maintenance windows for the RHEL family: validation, snapshot, scheduled download, canary, install, reboot and before/after comparison. Beta: try it on a non-production server first. |
 | **Patch reports** | Signed PDF per window with evidence and fixed CVEs, encrypted at rest. The default template is neutral; set your own company, customer, color and footer in *Patches → Reports → Formato*. |
+| **Report center** | Signed Excel and PDF reports per module, or one general report, filtered by site, environment or application group. |
+| **Windows Server** | Inventory, discovery, installed software, dependencies, health, accounts, CVE, CIS Level 1 and obsolescence over OpenSSH or WinRM. Read-only. |
 | **Automation** | Scheduled runs (cron-like), progress bars, audit log. |
 | **Multi-account** | Several customers/projects in one install, each with its own servers, credentials, environments and logo; roles (admin / operator / read-only). |
 | **i18n** | Spanish and English (switch in the top bar or on the login page). English coverage is partial in this beta. |
@@ -43,12 +46,14 @@ Everything runs **from one server, without agents**: Shikata connects over SSH (
 
 [`herramientas/sudo-auditor/`](herramientas/sudo-auditor/) contains `sudo_shikata_auditor.py`, a standalone read-only sudoers auditor (Python 2.7/3, stdlib only, 20 rules, GTFOBins data embedded). It also works on its own, without Shikata. **Also beta** — see its README.
 
+Full documentation is in the **[wiki](https://github.com/Bl4ckD34thz/Shikata_Inventory/wiki)**.
+
 ## Quick start
 
 ### Docker (example)
 
 ```bash
-git clone https://github.com/StealthByte0/Shikata_Inventory.git
+git clone https://github.com/Bl4ckD34thz/Shikata_Inventory.git
 cd Shikata_Inventory
 docker compose up -d --build
 # open http://localhost:8090 and create the administrator account
@@ -63,7 +68,7 @@ Hardware sizing, supported distributions, network ports and what the inspected s
 On RHEL/Rocky/Alma 8.10 or 9.4+ install `python3.12` and run `PYTHON=python3.12 bin/instalar_ansible.sh`.
 
 ```bash
-git clone https://github.com/StealthByte0/Shikata_Inventory.git && cd Shikata_Inventory
+git clone https://github.com/Bl4ckD34thz/Shikata_Inventory.git && cd Shikata_Inventory
 bin/instalar_ansible.sh        # creates .venv with ansible-core + fpdf2
 bin/librerias.sh verificar     # checks that nothing is missing
 ./iniciar.sh                   # http://localhost:8090 (listens on 127.0.0.1 only)
@@ -79,8 +84,8 @@ Offline installs, library updates, post-quantum TLS for nginx/Apache and more de
 
 ## How it touches your servers
 
-- **Read-only by default.** Every scan, measurement and review only reads. Changes (applying CIS remediations) require an explicit simulate → canary → batches flow, an `/etc` backup and, for protected environments, a typed confirmation.
-- **No agents, no leftovers.** Scripts travel inside the SSH command (or stdin) and temporary files go to `/dev/shm` and are removed.
+- **Read-only by default.** Every scan, measurement and review only reads. Only two features change servers. **Apply CIS** requires a simulate → canary → batches flow, an `/etc` backup and, for protected environments, a typed confirmation. **Patches** requires a recent validation, a snapshot (or a note saying why there is none) and, for production, a change number and an authorized schedule.
+- **No agents, no leftovers.** Scripts travel inside the SSH command (or stdin) and temporary files go to `/dev/shm` and are removed. Patches runs as a systemd unit and keeps its state in `/run/shikata_parches` until it finishes.
 - **Production is protected.** Environments marked as protected ask for authorization before Shikata logs in, and that decision is written to the audit log.
 - **Security tools may react.** Some EDR products flag scripts sent to an interpreter over SSH as root. Talk to your security team before running scans across a fleet. Do not try to evade those controls.
 - Credentials are stored encrypted (libsodium) in the local SQLite database.
