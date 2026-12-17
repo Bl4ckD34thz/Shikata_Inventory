@@ -69,20 +69,28 @@ class ParchesReporte
             $la = array_values(array_filter($la, $fijo)); $ld = array_values(array_filter($ld, $fijo));
             $fal = array_values(array_diff($la, $ld)); $nue = array_values(array_diff($ld, $la)); $cam = [];
             // «clave valor»: lo que está en los dos lados con otro valor es un cambio, no uno que falta y otro nuevo
-            $cl = match ($k) { 'c_sysctl' => '/^(\S+) = /', 'c_etc', 'c_montajes' => '/^(\S+) /', 'c_usuarios' => '/^(\S+) /', 'c_grupos' => '/^([^:]+):/', 'c_lvm' => '/^(\S+ \S+) /', default => null };
+            $cl = match ($k) { 'c_sysctl' => '/^(\S+) = /', 'c_etc', 'c_montajes' => '/^(\S+) /', 'c_fstab' => '/^\S+ (\S+) /', 'c_usuarios' => '/^(\S+) /', 'c_grupos' => '/^([^:]+):/', 'c_lvm' => '/^(\S+ \S+) /', default => null };
             if ($cl) {
                 $ix = function (array $l) use ($cl) { $o = []; foreach ($l as $x) if (preg_match($cl, $x, $m)) $o[$m[1]] = $x; return $o; };
                 $fa = $ix($fal); $nu = $ix($nue);
                 foreach (array_intersect_key($fa, $nu) as $c => $x) { $cam[] = [$x, $nu[$c]]; $fal = array_values(array_diff($fal, [$x])); $nue = array_values(array_diff($nue, [$nu[$c]])); }
             }
+            // fstab: la misma línea con la fuente CIFS en \\SRV\rec antes y //SRV/rec después es la corrección que pide cifs-utils 7, no un faltante
+            $camR = $k === 'c_fstab' ? array_values(array_filter($cam, fn($p) => !self::soloUnc($p[0], $p[1]))) : $cam;
             if ($k === 'c_etc') { $cam = array_map(fn($x) => [strtok($x[0], ' '), strtok($x[1], ' ')], $cam); $fal = array_map(fn($x) => strtok($x, ' '), $fal); $nue = array_map(fn($x) => strtok($x, ' '), $nue); }
-            $e = !$fal && !$nue && !$cam ? 'igual' : match ($modo) { 'info' => 'cambio', 'falla' => $nue ? 'revisar' : 'cambio', default => $fal || $cam ? 'revisar' : 'cambio' };
+            $e = !$fal && !$nue && !$cam ? 'igual' : match ($modo) { 'info' => 'cambio', 'falla' => $nue ? 'revisar' : 'cambio', default => $fal || $camR ? 'revisar' : 'cambio' };
             if ($k === 'c_servicios' && $e === 'revisar' && !array_filter($fal, fn($x) => !preg_match(self::DEMANDA, $x))) $e = 'cambio';
             // Usuarios, grupos y volúmenes que solo crecen son normales (paquetes nuevos); un grupo con miembros distintos sí se revisa
             $v = fn(array $l) => count($l) === 1 && $k !== 'c_fallidos' ? mb_strimwidth($l[0], 0, 90, '…') : (string) count($l);
             $r[] = ['clave' => $k, 'nombre' => $n, 'antes' => $v($la), 'despues' => $v($ld), 'estado' => $e, 'faltan' => $fal, 'nuevos' => $nue, 'cambian' => $cam];
         }
         return $r;
+    }
+
+    /** fstab: la misma línea, solo con la fuente CIFS de \\SRV\rec a //SRV/rec (la corrección que pide cifs-utils 7); no es un faltante */
+    private static function soloUnc(string $antes, string $despues): bool
+    {
+        return $antes !== $despues && str_contains($antes, '\\') && str_replace('\\', '/', $antes) === $despues;
     }
 
     /** Diferencias que hay que revisar, en texto corto (las que la foto básica ya reporta no se repiten) */
@@ -92,7 +100,8 @@ class ParchesReporte
         foreach ($cmp as $c) {
             if ($c['estado'] !== 'revisar' || in_array($c['clave'], ['c_puertos', 'c_servicios', 'c_fallidos'], true)) continue;
             $fal = $c['clave'] === 'c_montajes' ? [] : $c['faltan'];   // los montajes que faltan ya los dice la foto básica
-            $x = array_merge(array_map(fn($l) => "falta «{$l}»", $fal), array_map(fn($l) => "«{$l[0]}» ahora es «{$l[1]}»", $c['cambian']));
+            $cam = array_filter($c['cambian'], fn($p) => $c['clave'] !== 'c_fstab' || !self::soloUnc($p[0], $p[1]));
+            $x = array_merge(array_map(fn($l) => "falta «{$l}»", $fal), array_map(fn($l) => "«{$l[0]}» ahora es «{$l[1]}»", $cam));
             if ($x) $r[] = mb_strtolower($c['nombre'], 'UTF-8') . ': ' . implode(', ', array_slice($x, 0, 5)) . (count($x) > 5 ? ' … y ' . (count($x) - 5) . ' más' : '');
         }
         return $r;

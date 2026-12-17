@@ -41,6 +41,14 @@ quieto() {   # segundos sin avance: ni el log crece ni los procesos gastan CPU
   if [ -z "$h" ] || [ "${p%%:*}" != "$l" ] || [ $((t - ${p##*:})) -gt 20 ] || [ "$t" -lt "${p##*:}" ]; then echo "$l:$t $ah" > $D/pulso; echo 0; else echo $((ah - h)); fi
 }
 mascara() { sed -E 's/((pass(word|wd|phrase)?|pwd|secret|token|api_?key)[[:space:]]*[=:][[:space:]]*)[^[:space:],;"]+/\1****/Ig'; }
+# Puertos que cambian en cada arranque y no dicen nada; se quitan de las fotos para que no salgan como «ya no escuchan»:
+# los de RPC que se asignan al azar (statd, mountd, nlockmgr; no portmapper ni nfs), los del kernel sin proceso (lockd, callback NFS),
+# avahi, los procesos de Oracle (ora_*: dispatcher, shared server, registro; el listener tnslsnr sí cuenta) y el reenvío X11 de ssh (sshd en 6000-6999).
+puertos_volatiles() { { rpcinfo -p 2>/dev/null | awk 'NR>1 && $1!=100000 && $1!=100003 && $1!=100227 {print $4}'
+  ss -Hlntup 2>/dev/null | awk '{n=split($5,x,":"); p=x[n]+0}
+    /"(rpc\.statd|rpc\.mountd|avahi-daemon|ora_[^"]*)"/ {print p; next}
+    /"sshd"/ {if (p>=6000 && p<=6999) print p; next}
+    !/users:/ && p>=1024 && p!=2049 {print p}'; } | sort -nu | tr '\n' ' '; }
 ev() { printf '@@%s|%s\n' "$1" "$2"; timeout -k 5 ${EVT:-40} bash -c "${3:-$2}" 2>/dev/null | mascara | head -n "${4:-300}"; }
 evidencia() {   # @@clave|comando y debajo su salida. c_* = listas para comparar; e_* = salida tal cual para el reporte
   local R='^(proc|sysfs|devtmpfs|devpts|tmpfs|cgroup2?|pstore|bpf|efivarfs|autofs|mqueue|debugfs|tracefs|hugetlbfs|fusectl|configfs|securityfs|selinuxfs|binfmt_misc|rpc_pipefs|overlay|nsfs|squashfs|fuse.*|ramfs)$'
@@ -59,7 +67,7 @@ evidencia() {   # @@clave|comando y debajo su salida. c_* = listas para comparar
   ev c_ip ip 'ip -o addr show scope global | awk "{print \$2, \$4}" | grep -vE "^(docker|br-|veth|cni|virbr|cali|flannel|lxc)" | sort -u'
   ev c_rutas ip 'ip route | grep -vE "dev (docker|br-|veth|cni|virbr|cali|flannel)" | sed -E "s/ (expires|metric) [^ ]+//g; s/ +$//" | sort -u'
   ev c_dns resolv 'grep -vE "^[[:space:]]*(#|;|$)" /etc/resolv.conf | sort'; ev c_hosts hosts 'grep -vE "^[[:space:]]*(#|$)" /etc/hosts | tr -s " \t" " " | sort'
-  ev c_puertos ss 'ss -lntu | awk "NR>1{n=split(\$5,x,\":\"); if (x[n]<32768) print \$1, x[n]}" | sort -u'
+  PV=" $(puertos_volatiles) " ev c_puertos ss 'ss -lntu | awk "NR>1{n=split(\$5,x,\":\"); if (x[n]<32768 && !index(ENVIRON[\"PV\"], \" \" x[n] \" \")) print \$1, x[n]}" | sort -u'
   ev c_servicios systemctl "systemctl list-units --type=service --state=running --no-legend --no-pager --plain | awk '{print \$1}' | grep -vE '^(user@|session|shikata-|systemd-(hostnamed|timedated|localed)|getty@|dbus-:|packagekit|fprintd|user-runtime)' | sort -u"
   ev c_habilitados systemctl 'systemctl list-unit-files --type=service --state=enabled --no-legend --no-pager | awk "{print \$1}" | sort -u'
   ev c_fallidos systemctl 'systemctl list-units --state=failed --no-legend --no-pager --plain | awk "{print \$1}" | sort -u'
@@ -234,7 +242,7 @@ foto)
   k kernel "$(uname -r)"; k arranque "$(uptime -s 2>/dev/null)"; k so "$(cat /etc/redhat-release)"; k target "$(systemctl get-default)"
   k montajes "$(findmnt -rn -o TARGET,FSTYPE | awk '$2 !~ /^(proc|sysfs|devtmpfs|devpts|tmpfs|cgroup2?|pstore|bpf|efivarfs|autofs|mqueue|debugfs|tracefs|hugetlbfs|fusectl|configfs|securityfs|selinuxfs|binfmt_misc|rpc_pipefs|overlay|nsfs|squashfs|fuse.*|ramfs|credentials)$/ {print $1}' | sort -u)"
   k servicios "$(systemctl list-units --type=service --state=running --no-legend --no-pager --plain 2>/dev/null | awk '{print $1}' | grep -vE '^(user@|session|shikata-|systemd-(hostnamed|timedated|localed)|getty@|dbus-:|packagekit|fprintd|user-runtime)' | sort -u)"
-  k puertos "$(ss -lnt 2>/dev/null | awk 'NR>1{n=split($4,x,":"); print x[n]}' | sort -nu | awk '$1<32768')"
+  PV=" $(puertos_volatiles) "; k puertos "$(ss -lnt 2>/dev/null | awk 'NR>1{n=split($4,x,":"); print x[n]}' | sort -nu | awk -v v="$PV" '$1<32768 && !index(v, " " $1 " ")')"
   k fallidos "$(systemctl list-units --state=failed --no-legend --no-pager --plain 2>/dev/null | awk '{print $1}' | sort -u)"
   k evi "$({ evidencia; [ "${1:-}" = completa ] && posterior; } | gzip -9c | base64 -w0)"
   k fin 1;;
