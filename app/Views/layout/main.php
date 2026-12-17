@@ -53,6 +53,7 @@ $menu = [
         ['/admin/cuentas', 'Cuentas', 'buildings', 'admin'],
         ['/admin/ambientes', 'Ambientes', 'layers', 'admin'],
         ['/admin/usuarios', 'Usuarios y roles', 'people', 'admin'],
+        ['/admin/ajustes', 'Ajustes', 'sliders', 'admin'],
         ['/admin/sso', 'Inicio de sesión único (SSO)', 'person-badge', 'admin'],
         ['/admin/cripto', 'Respaldos cifrados', 'safe', 'admin'],
         ['/admin/bitacora', 'Bitácora', 'clock-history', 'admin'],
@@ -100,8 +101,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($titulo ?? '') ?> · Shikata</title>
-<link rel="icon" href="/assets/shikata-icon.png" type="image/png">
-<script>(function(){try{var m=localStorage.getItem('atalaya-modo')||'empresa';var T={shikata:'dark',empresa:'light'};var d=T[m]?T[m]:m==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m;document.documentElement.setAttribute('data-bs-theme',d);document.documentElement.setAttribute('data-theme','atalaya-'+(T[m]?m:d));}catch(e){}})();</script>
+<?= App\Services\Tema::cabeza() ?>
 <link rel="preload" href="/vendor/fuentes/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fuentes/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/fuentes/fuentes.css<?= $v('/vendor/fuentes/fuentes.css') ?>">
@@ -115,7 +115,9 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <link rel="stylesheet" href="/assets/atalaya-tour.css<?= $v('/assets/atalaya-tour.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-graficas.css<?= $v('/assets/shikata-graficas.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-menu.css<?= $v('/assets/shikata-menu.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-menu-consola.css<?= $v('/assets/shikata-menu-consola.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-ui.css<?= $v('/assets/shikata-ui.css') ?>">
+<?= App\Services\Tema::hojas() ?>
 </head>
 <body class="layout-fixed sidebar-expand-lg sidebar-open bg-body-tertiary atl">
 <div class="app-wrapper">
@@ -182,12 +184,9 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
         <li class="nav-item dropdown">
           <a class="nav-link" href="#" data-bs-toggle="dropdown" aria-label="Modo de color" title="Modo de color"><i class="bi bi-circle-half" id="atlModoIco"></i></a>
           <ul class="dropdown-menu dropdown-menu-end atl-modo">
-            <li><button class="dropdown-item" data-modo="light"><i class="bi bi-sun me-2"></i>Claro</button></li>
-            <li><button class="dropdown-item" data-modo="dark"><i class="bi bi-moon-stars me-2"></i>Oscuro</button></li>
-            <li><button class="dropdown-item" data-modo="shikata"><i class="bi bi-fire me-2"></i>Shikata <small class="text-body-secondary">rojo</small></button></li>
-            <li><button class="dropdown-item" data-modo="empresa"><i class="bi bi-briefcase me-2"></i>Empresarial <small class="text-body-secondary">ejecutivo</small></button></li>
-            <li><hr class="dropdown-divider"></li>
-            <li><button class="dropdown-item" data-modo="auto"><i class="bi bi-circle-half me-2"></i>Como el sistema</button></li>
+            <?php foreach (App\Services\Tema::permitidos() as $tk => [$tn, , $ti]): ?>
+            <li><button class="dropdown-item" data-modo="<?= e($tk) ?>"><i class="bi bi-<?= e($ti) ?> me-2"></i><?= e($tn) ?></button></li>
+            <?php endforeach ?>
           </ul>
         </li>
         <li class="nav-item dropdown user-menu">
@@ -213,8 +212,16 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
   </nav>
 
   <aside class="app-sidebar shadow atl-sidebar" data-bs-theme="dark">
+    <?php $emb = App\Services\Tema::url(App\Services\Tema::actual(), 'emblema') ?? '/assets/shikata-icon.png'; ?>
+    <nav class="mn-riel" aria-label="Secciones">
+      <a href="/" class="mn-riel-m" title="Inicio" aria-label="Inicio"><img src="<?= e($emb) ?>" alt=""></a>
+      <?php foreach ($menu as $grupo => $items): $vis = array_filter($items, fn($i) => puede($i[3])); if (!$vis) continue;
+        $al = array_filter($vis, fn($i) => ($menuCnt[$i[0]][1] ?? '') === 'crit' && $menuCnt[$i[0]][0] > 0); ?>
+        <button type="button" class="mn-riel-b<?= $grupo === $grupoActivo ? ' act' : '' ?>" data-g="<?= substr(md5($grupo), 0, 8) ?>"><i class="bi bi-<?= ($grupoMeta[$grupo] ?? ['folder'])[0] ?>"></i><span><?= e($grupo) ?></span><?= $al ? '<b class="mn-riel-a"></b>' : '' ?></button>
+      <?php endforeach ?>
+    </nav>
     <div class="sidebar-brand">
-      <a href="/" class="brand-link atl-brand atl-brand-full" title="Shikata · Inicio">
+      <a href="/" class="brand-link atl-brand atl-brand-full" title="<?= e(App\Services\Tema::producto(App\Services\Tema::actual())) ?>">
         <img src="/assets/shikata-login-logo.png<?= $v('/assets/shikata-login-logo.png') ?>" alt="Shikata · Infrastructure · Security · Compliance" class="atl-logo-full">
       </a>
     </div>

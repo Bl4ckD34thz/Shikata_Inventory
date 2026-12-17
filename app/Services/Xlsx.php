@@ -17,7 +17,7 @@ class Xlsx
     private array $hojas = [];
     private const BADGE = ['success' => 7, 'warning' => 8, 'danger' => 9, 'info' => 10, 'primary' => 11, 'secondary' => 12, 'dark' => 13, 'serio' => 8];
 
-    public function __construct(private string $titulo = 'Shikata') {}
+    public function __construct(private string $titulo = 'Shikata') { $this->titulo = Tema::nombrar($titulo); }
 
     /** Hoja de resumen: pares [etiqueta, valor] y, opcional, una tabla debajo */
     public function resumen(string $nombre, array $pares, array $encabezados = [], array $filas = []): self
@@ -36,6 +36,7 @@ class Xlsx
     /** Carátula: título grande, subtítulo, líneas de contexto y tarjetas [etiqueta, valor, color] */
     public function portada(string $nombre, string $titulo, string $subtitulo, array $lineas, array $kpis, ?string $tab = 'C81E2D'): self
     {
+        $titulo = Tema::nombrar($titulo); $subtitulo = Tema::nombrar($subtitulo); $lineas = array_map(fn($l) => is_string($l) ? Tema::nombrar($l) : $l, $lineas);
         $this->hojas[] = ['nombre' => $nombre, 'portada' => compact('titulo', 'subtitulo', 'lineas', 'kpis'), 'resumen' => null, 'enc' => [], 'filas' => [], 'tipos' => [], 'tab' => $tab];
         return $this;
     }
@@ -122,7 +123,10 @@ class Xlsx
             . self::tab($h) . $congelar . '<sheetFormatPr defaultRowHeight="15"/>' . ($cols ? "<cols>$cols</cols>" : '') . '<sheetData>' . implode('', $filasXml) . '</sheetData>' . $filtro . $cond . '</worksheet>';
     }
 
-    private static function tab(array $h): string { return !empty($h['tab']) ? '<sheetPr><tabColor rgb="FF' . strtoupper($h['tab']) . '"/></sheetPr>' : ''; }
+    /** Color principal del tema global (Administración → Ajustes) */
+    private static function acento(): string { $c = Tema::reporte()['color'] ?? null; return $c ? vsprintf('%02X%02X%02X', $c) : 'C81E2D'; }
+    private static function oscuro(string $def): string { $c = Tema::reporte()['oscuro'] ?? null; return $c ? vsprintf('%02X%02X%02X', $c) : $def; }
+    private static function tab(array $h): string { return !empty($h['tab']) ? '<sheetPr><tabColor rgb="FF' . strtoupper($h['tab'] === 'C81E2D' ? self::acento() : $h['tab']) . '"/></sheetPr>' : ''; }
 
     private function xmlPortada(array $h): string
     {
@@ -139,7 +143,7 @@ class Xlsx
                 . $this->celda("C$r", ['t' => (string) $k[1], 'c' => $k[2] ?? 'secondary'], 'texto') . $this->celda("D$r", $k[3] ?? '', 'texto', 0) . '</row>';
         }
         $r += 2;
-        $f[] = "<row r=\"$r\">" . $this->celda("B$r", 'Información confidencial · uso interno · generado por Shikata el ' . date('Y-m-d H:i'), 'texto', 15) . '</row>';
+        $f[] = "<row r=\"$r\">" . $this->celda("B$r", Tema::pie() . ' · generado por ' . Tema::producto(Tema::global()) . ' el ' . date('Y-m-d H:i'), 'texto', 15) . '</row>';
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . self::tab($h) . '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
@@ -193,7 +197,7 @@ class Xlsx
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
             . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
         $z->addFromString('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-            . '<dc:title>' . self::x($this->titulo) . '</dc:title><dc:creator>Shikata</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' . gmdate('Y-m-d\TH:i:s\Z') . '</dcterms:created></cp:coreProperties>');
+            . '<dc:title>' . self::x($this->titulo) . '</dc:title><dc:creator>' . self::x(Tema::producto(Tema::global())) . '</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' . gmdate('Y-m-d\TH:i:s\Z') . '</dcterms:created></cp:coreProperties>');
         $z->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . "<sheets>$wb</sheets>" . ($defs ? "<definedNames>$defs</definedNames>" : '') . '</workbook>');
         $z->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels
@@ -203,13 +207,13 @@ class Xlsx
         $badges = [['D1E7DD', '0F5132'], ['FFECB5', '664D03'], ['F8D7DA', '842029'], ['CFF4FC', '055160'], ['CFE2FF', '084298'], ['E2E3E5', '2B2F32'], ['CED4DA', '212529']];
         $fonts = '<font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font>';
         foreach ($badges as [, $t]) $fonts .= "<font><b/><sz val=\"10\"/><color rgb=\"FF$t\"/><name val=\"Calibri\"/></font>";                       // 4–10
-        $fonts .= '<font><b/><sz val="22"/><color rgb="FFC81E2D"/><name val="Calibri"/></font>'                                                     // 11 título portada
+        $fonts .= '<font><b/><sz val="22"/><color rgb="FF' . self::acento() . '"/><name val="Calibri"/></font>'                                                     // 11 título portada
             . '<font><i/><sz val="11"/><color rgb="FF6C757D"/><name val="Calibri"/></font>'                                                           // 12 subtítulo
             . '<font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/></font>'                                                           // 13 liga
-            . '<font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Calibri"/></font>';                                                           // 14 número grande
-        $fills = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill>';
+            . '<font><b/><sz val="14"/><color rgb="FF' . self::oscuro('1F3864') . '"/><name val="Calibri"/></font>';                                                           // 14 número grande
+        $fills = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF' . self::oscuro('1F3864') . '"/><bgColor indexed="64"/></patternFill></fill>';
         foreach ($badges as [$b]) $fills .= "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF$b\"/><bgColor indexed=\"64\"/></patternFill></fill>";   // 3–9
-        $fills .= '<fill><patternFill patternType="solid"><fgColor rgb="FF11131A"/><bgColor indexed="64"/></patternFill></fill>';                  // 10 noche
+        $fills .= '<fill><patternFill patternType="solid"><fgColor rgb="FF' . self::oscuro('11131A') . '"/><bgColor indexed="64"/></patternFill></fill>';                  // 10 noche
         $xfs = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
             . '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'

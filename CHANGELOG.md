@@ -6,6 +6,8 @@
 - **Patch reports**: signed PDF with before/after evidence and fixed CVEs, encrypted at rest. Neutral template by default; branding is set per account.
 - **Installed software**: full package/program inventory for Linux and Windows against an allowed / not allowed policy.
 - **Authorized accounts**: a separate list, inside Accounts & sudo, for users allowed to have root, with reason, ticket and expiry. They leave the general list and the findings, and come back on their own when the permission expires.
+- **Settings and themes**: global theme for sign-in, app and reports; per-session choice for each user; custom themes with colors, logos, backgrounds and favicon, stored with the data and never in the code. A custom theme can also set the product name and a two-level “console” side menu.
+- **Health check, fstab**: new `findmnt --verify` check (RHEL 8+) that reports fstab errors and warnings with their detail; mount points written with a trailing slash no longer show up as “not mounted”.
 - **Obsolescence**: operating systems out of support or about to expire, urgency, yearly projection and report.
 - **Windows Server** (read-only, OpenSSH or WinRM): inventory, discovery, dependencies, health, accounts, CVE (MSRC), post-quantum and CIS Level 1 measurement.
 - **Report center**: signed Excel and PDF reports per module, or one general report.

@@ -170,13 +170,38 @@ def generales():
 
     # Montajes: lo que /etc/fstab pide y no está montado; montajes de red que no responden
     N = 'Montajes'
-    montados = set(x[1].replace('\\040', ' ') for x in mon)
+    def pmont(x):   # «/opt/app/» en fstab = «/opt/app» en /proc/mounts
+        x = x.replace('\\040', ' '); return x.rstrip('/') or '/'
+    montados = set(pmont(x[1]) for x in mon)
     faltan = []
     for l in fstab.splitlines():
         p = l.split()
         if len(p) < 4 or p[0].startswith('#') or p[1] in ('none', 'swap') or p[2] in ('swap', 'none') or 'noauto' in p[3].split(','): continue
-        if p[1].replace('\\040', ' ') not in montados: faltan.append(p[1])
+        if pmont(p[1]) not in montados: faltan.append(p[1])
     R(N, 'fstab', 'Montajes de /etc/fstab', 'WARN' if faltan else 'OK', '%d sin montar' % len(faltan) if faltan else 'todos montados', ', '.join(faltan[:20]))
+    # Errores y avisos de /etc/fstab según findmnt --verify (util-linux 2.29+, RHEL 8 en adelante; antes no existe y no se reporta)
+    if existe('findmnt'):
+        rc, o = correr(['findmnt', '--verify'], 20)
+        tot = re.search(r'(\d+) parse errors?, (\d+) errors?, (\d+) warnings?', o)
+        if rc == 124: R(N, 'fstab_verify', 'Revisión de /etc/fstab (findmnt --verify)', 'WARN', 'no respondió', 'findmnt --verify tardó más de 20 s')
+        elif 'no errors or warnings' in o: R(N, 'fstab_verify', 'Revisión de /etc/fstab (findmnt --verify)', 'OK', 'sin errores ni avisos', '')
+        elif tot:
+            # Se cuenta por renglón: sin root salen avisos «Permission denied» (blkid no lee el disco) que no son del fstab
+            pe = int(tot.group(1)); er = 0; wa = 0; hall = []; cur = ''
+            for l in o.splitlines():
+                s = l.strip()
+                if not s or s == tot.group(0): continue
+                m = re.match(r'\[([EW])\]\s*(.+)', s)
+                if m:
+                    if 'Permission denied' in s: continue
+                    if m.group(1) == 'E': er += 1
+                    else: wa += 1
+                    hall.append('%s %s: %s' % ('error' if m.group(1) == 'E' else 'aviso', cur or '?', m.group(2)))
+                elif s.startswith('findmnt:'): hall.append('error: ' + s[8:].strip())
+                elif not l[:1].isspace(): cur = s
+            est = 'WARN' if pe or er else ('INFO' if wa else 'OK')
+            val = 'sin errores ni avisos' if not (pe or er or wa) else '%d error(es), %d aviso(s)' % (pe + er, wa)
+            R(N, 'fstab_verify', 'Revisión de /etc/fstab (findmnt --verify)', est, val, '; '.join(unicos(hall)[:15]))
     red = [x for x in mon if x[2].startswith(('nfs', 'cifs', 'smb', 'fuse.sshfs', 'glusterfs', 'ceph'))]
     colgados = []
     for x in red[:60]:

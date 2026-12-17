@@ -22,7 +22,7 @@ class Auth
     private const IP_VENTANA_MIN = 15;
 
     /** Rutas sin sesión */
-    private const PUBLICAS = ['/login', '/instalar', '/idioma', '/sso/entrar', '/sso/regreso'];
+    private const PUBLICAS = ['/login', '/instalar', '/idioma', '/sso/entrar', '/sso/regreso', '/tema/css', '/tema/imagen'];
     /** Rutas que exigen admin (prefijo) */
     private const SOLO_ADMIN = ['/admin'];
     /** GET que cambian algo o lanzan trabajo: exigen operador */

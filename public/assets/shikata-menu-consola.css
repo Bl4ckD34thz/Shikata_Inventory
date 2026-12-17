@@ -1,0 +1,82 @@
+/* ================================================================
+   Shikata · menú «consola» (data-menu="consola")
+   Dos niveles: riel con las secciones y panel con las opciones de la
+   elegida. Plegado queda solo el riel y el panel sale encima.
+   Lo escoge cada tema propio (Administración → Ajustes). Los colores
+   salen del tema: --mn-ac (acento) y --atl-sidebar (oscuro).
+   ================================================================ */
+.mn-riel { display: none; }
+[data-menu="consola"] { --mc-riel: 88px; --lte-sidebar-width: 322px; }
+[data-menu="consola"] .atl-sidebar { --lte-sidebar-width: 322px; display: grid; grid-template-columns: var(--mc-riel) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh;
+  width: 322px; min-width: 322px; max-width: 322px; background: var(--atl-sidebar) !important; box-shadow: 1px 0 0 rgba(0,0,0,.25) !important; }
+
+/* ---------- riel ---------- */
+[data-menu="consola"] .mn-riel { grid-row: 1 / -1; grid-column: 1; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 12px; overflow-y: auto; scrollbar-width: none; position: relative; z-index: 2;
+  background: color-mix(in srgb, var(--atl-sidebar) 66%, #000); border-right: 1px solid rgba(255,255,255,.06); }
+.mn-riel::-webkit-scrollbar { display: none; }
+.mn-riel-m { flex: none; display: grid; place-items: center; height: 68px; margin-bottom: 8px; }
+.mn-riel-m img { width: 34px; height: 34px; object-fit: contain; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.mn-riel-m:hover img { transform: scale(1.1); }
+.mn-riel-b { all: unset; box-sizing: border-box; position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 58px; border-radius: 10px; cursor: pointer;
+  color: rgba(242,241,238,.62); transition: color .15s, background .15s; }
+.mn-riel-b > i { font-size: 1.2rem; line-height: 1; }
+.mn-riel-b > span { font-size: .6rem; font-weight: 600; line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
+.mn-riel-b::before { content: ""; position: absolute; left: -8px; top: 50%; width: 3px; height: 0; border-radius: 0 3px 3px 0; background: var(--mn-ac); transform: translateY(-50%); transition: height .2s cubic-bezier(.2,.8,.2,1); }
+.mn-riel-b:hover { color: #fff; background: rgba(255,255,255,.06); }
+.mn-riel-b.sel { color: #fff; background: rgba(255,255,255,.09); }
+.mn-riel-b.act > i { color: var(--mn-ac); }
+.mn-riel-b.act::before { height: 34px; }
+.mn-riel-b:focus-visible, .mn-riel-m:focus-visible { outline: 2px solid var(--mn-ac); outline-offset: -2px; }
+.mn-riel-a { position: absolute; top: 9px; right: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--mn-ac); box-shadow: 0 0 0 2px color-mix(in srgb, var(--atl-sidebar) 66%, #000); }
+
+/* ---------- panel ---------- */
+[data-menu="consola"] .atl-sidebar .sidebar-brand { grid-column: 2; display: flex; justify-content: flex-start; height: 68px !important; border: 0 !important; transition: none; }
+[data-menu="consola"] .atl-brand.atl-brand-full { justify-content: flex-start !important; width: 100%; border: 0 !important; padding: 21px 18px 0 !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-wrapper { grid-column: 2; padding: 0 10px; }
+[data-menu="consola"] .mn-pie { grid-column: 2; margin: 8px 12px 12px; background: rgba(255,255,255,.05); border: 0; box-shadow: none; }
+[data-menu="consola"] .mn-pie-b { display: none; }
+[data-menu="consola"] .mn-buscar { margin: 0 4px 6px; }
+[data-menu="consola"] .mn-buscar input { height: 36px; border-radius: 8px; border-color: transparent !important; background: rgba(255,255,255,.07) !important; color-scheme: dark; }
+[data-menu="consola"] .mn-buscar input:focus { border-color: var(--mn-ac) !important; }
+[data-menu="consola"] .sidebar-menu { padding: 0; }
+[data-menu="consola"] .sidebar-menu:not(.mn-busca) .mn-fuera { display: none !important; }
+[data-menu="consola"] .mn-it.mn-oculto { max-height: 5rem; opacity: 1; pointer-events: auto; }
+/* título de la sección */
+[data-menu="consola"] .atl-sidebar .sidebar-menu .nav-header.mn-grp { padding: 14px 8px 8px !important; }
+[data-menu="consola"] .mn-grp-b { pointer-events: none; padding: 0; gap: 0; color: #fff !important; font-size: 1.02rem; font-weight: 700; letter-spacing: -.015em; text-transform: none; }
+[data-menu="consola"] :is(.mn-grp-i, .mn-grp-c, .mn-grp-n), [data-menu="consola"] .mn-grp.mn-act .mn-grp-b > span::after { display: none; }
+[data-menu="consola"] .mn-busca .mn-grp-b { font-size: .72rem; color: rgba(242,241,238,.6) !important; }
+/* opciones */
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link p { flex: 1; min-width: 0; white-space: normal !important; overflow: visible; text-overflow: clip; line-height: 1.25; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link { min-height: 40px; margin: 1px 0; padding: 8px 10px; gap: 0; border-radius: 8px; font-size: .86rem; font-weight: 500; color: rgba(242,241,238,.78) !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link > .nav-icon { width: 20px; height: 20px; margin-right: 12px; border-radius: 0; font-size: 1rem; background: none !important; box-shadow: none !important; color: rgba(242,241,238,.55) !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link:hover { transform: none; color: #fff !important; background: rgba(255,255,255,.07) !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link:hover > .nav-icon { transform: none; color: #fff !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link.active { color: #fff !important; font-weight: 600; background: rgba(var(--mn-ac-rgb),.2) !important; box-shadow: none !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link.active > .nav-icon { color: color-mix(in srgb, var(--mn-ac) 85%, #fff) !important; }
+[data-menu="consola"] .atl-sidebar .sidebar-menu .mn-it > .nav-link.active::after { display: none; }
+[data-menu="consola"] .mn-cnt.mn-crit { box-shadow: none; }
+
+/* ---------- plegado: solo el riel; el panel sale encima ---------- */
+@media (min-width: 992px) {
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar { margin-left: 0 !important; width: var(--mc-riel); min-width: var(--mc-riel); max-width: var(--mc-riel); overflow: visible; }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar > :not(.mn-riel) { visibility: hidden; opacity: 0; width: 234px; box-sizing: border-box; transform: translateX(-10px); background: var(--atl-sidebar); transition: opacity .16s, transform .16s cubic-bezier(.2,.8,.2,1); }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar .mn-pie { width: 234px; margin: 0; padding: 12px; border-radius: 0; background: color-mix(in srgb, var(--atl-sidebar) 94%, #fff); }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar.mn-abierto > :not(.mn-riel) { visibility: visible; opacity: 1; transform: none; }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar.mn-abierto { filter: drop-shadow(18px 0 26px rgba(0,0,0,.28)); }
+  /* lo que el menú clásico esconde al plegar */
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar .mn-buscar { display: block !important; }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar .mn-pie-t { display: flex !important; }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar .mn-grp-b > span { display: inline !important; }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar .mn-cnt { display: inline-flex !important; }
+  [data-menu="consola"] .sidebar-collapse .atl-sidebar .sidebar-menu .nav-link { display: flex; align-items: center; width: auto; height: auto; }
+}
+
+/* ---------- barra superior y encabezado de página ---------- */
+[data-menu="consola"] .atl-header { min-height: 68px; background: var(--bs-body-bg) !important; backdrop-filter: none; box-shadow: 0 1px 0 var(--bs-border-color); }
+[data-menu="consola"] .atl-header::after { display: none; }
+[data-menu="consola"] .atl-buscar input.form-control { height: 40px; border-radius: 8px; }
+[data-menu="consola"] .atl-ph-i { border-radius: 10px; color: #fff; background: var(--atl-sidebar); box-shadow: inset 0 -3px 0 var(--mn-ac, var(--ui-ac)); }
+[data-menu="consola"] .app-content-header::before { display: none; }
+
+@media (prefers-reduced-motion: reduce) { [data-menu="consola"] .atl-sidebar > *, .mn-riel-b::before, .mn-riel-m img { transition: none !important; } }

@@ -783,3 +783,6 @@ CREATE TABLE IF NOT EXISTS sw_excepciones (          -- software no permitido qu
     motivo TEXT NOT NULL, folio TEXT, vence TEXT NOT NULL, creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime')),
     UNIQUE (servidor_id, catalogo_id)
 );
+
+-- Ajustes generales de la aplicación (tema global, temas ocultos, pie de los reportes)
+CREATE TABLE IF NOT EXISTS app_ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, cambiado_por TEXT, cambiado_en TEXT DEFAULT (datetime('now','localtime')));

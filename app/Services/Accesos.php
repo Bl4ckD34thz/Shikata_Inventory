@@ -726,7 +726,7 @@ class Accesos
     {
         $dir = BASE_PATH . '/storage/tmp'; @mkdir($dir, 0700, true);
         $base = $dir . '/rep_' . bin2hex(random_bytes(6));
-        file_put_contents("$base.json", json_encode($rep + ['cuenta' => $cuentaNombre, 'generado' => date('Y-m-d H:i'), 'logo' => BASE_PATH . '/public/assets/shikata-logo.png'], JSON_UNESCAPED_UNICODE));
+        file_put_contents("$base.json", json_encode($rep + ['cuenta' => $cuentaNombre, 'generado' => date('Y-m-d H:i'), 'marca' => Tema::reporte()], JSON_UNESCAPED_UNICODE));
         $py = is_executable(BASE_PATH . '/.venv/bin/python') ? BASE_PATH . '/.venv/bin/python' : 'python3';
         exec(escapeshellarg($py) . ' ' . escapeshellarg(BASE_PATH . '/bin/pdf_reporte.py') . ' ' . escapeshellarg("$base.json") . ' ' . escapeshellarg("$base.pdf") . ' 2>&1', $out, $rc);
         @unlink("$base.json");

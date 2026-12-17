@@ -513,6 +513,7 @@ Active Directory, DNS, DHCP, Certificate Services, AD FS, NPS, WSUS y Escritorio
 <p>Revisa la salud de cada servidor: CPU, I/O wait, carga, memoria disponible, swap, OOM killer y errores de disco o hardware de las últimas 24 h, espacio e inodos de cada disco,
 sistemas de archivos que el kernel pasó a solo lectura, montajes de <code>/etc/fstab</code> que no están montados, montajes de red que no responden, hora sincronizada (chrony/ntpd),
 unidades systemd en falla, reinicio pendiente, gateway (por ping o, si filtra ICMP, por ARP), que se resuelva su nombre, procesos zombie y bloqueados en disco.</p>
+<p><span>Además valida el fstab con</span> <code>findmnt --verify</code><span> (RHEL 8 en adelante): errores de sintaxis, dispositivos que no existen y puntos de montaje repetidos salen como advertencia (si son errores) o como aviso, con el detalle, antes de que un reinicio deje el servidor en modo de emergencia. Un punto de montaje escrito en el fstab con diagonal al final (</span><code>/opt/app/</code><span>) cuenta como montado.</span></p>
 <p>Si el servidor es nodo de un cluster revisa además: servicios corosync/pacemaker, quórum, coordinador (DC), nodos en línea / fuera / standby / UNCLEAN, recursos fallidos y detenidos
 (los deshabilitados a propósito no cuentan), acciones fallidas, fencing (STONITH deshabilitado, sin dispositivo o caído), modo mantenimiento, restricciones que dejó un <code>pcs resource move/ban</code>
 y enlaces de corosync. En Oracle RAC: clusterware, nodos y recursos fuera de su estado. En Veritas VCS: sistemas y grupos de servicio.</p>
@@ -616,6 +617,18 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
   <li><b>Librerías:</b> <code>bin/librerias.sh revisar</code> corre <code>npm audit</code> y <code>pip-audit</code> (requiere internet). Al 2026-12-08: 0 vulnerabilidades conocidas.</li>
 </ul>
 <div class="alert alert-warning small"><b>Lo que depende de cómo se instala:</b> el servidor de PHP integrado (<code>php -S</code>) es para uso local: déjalo escuchando solo en <code>127.0.0.1</code>. Para que otros entren por la red usa Apache o nginx con PHP-FPM y <a href="#tls">HTTPS</a>. Protege la máquina donde vive Shikata: quien tenga su usuario del sistema tiene la llave maestra. Haz <a href="#respaldos">respaldos cifrados</a>.</div>
+
+<h5 id="ajustes"><i class="bi bi-sliders me-2"></i>Ajustes y temas</h5>
+<p>En <a href="/admin/ajustes">Administración → Ajustes</a> un administrador define cómo se ve Shikata para todos.</p>
+<ul>
+  <li><b>Tema global:</b> se usa en la pantalla de acceso, en la aplicación y en los reportes. Cada usuario puede escoger otro desde la barra superior, pero solo dura su sesión: al volver a entrar regresa el global. El ícono de la pestaña cambia junto con el tema.</li>
+  <li><b>Se puede escoger:</b> desmarca los temas que no quieras ofrecer. El global siempre se puede escoger.</li>
+  <li><b>Temas propios:</b> nombre, dos colores, textos del acceso e imágenes (ícono de la pestaña, emblema, logos y fondos). Cada imagen: PNG, JPG o WebP de hasta 2 MB; el ícono también puede ser ICO. No se acepta SVG porque puede traer código.</li>
+  <li><b>Nombre del producto:</b> un tema propio puede cambiar cómo se llama la aplicación. Sale en el acceso, en las pantallas de ese tema y, si es el global, en los reportes.</li>
+  <li><b>Menú lateral:</b> «Clásico» es una sola lista. «Consola» pone las secciones en un riel a la izquierda y al lado las opciones de la que elijas; al plegarlo queda solo el riel y las opciones salen al pasar el mouse.</li>
+  <li><b>Reportes:</b> los PDF y Excel usan siempre el tema global, sin importar el que tenga puesto quien los genera. El pie también se cambia aquí. El reporte de parches conserva su propio formato por cuenta.</li>
+  <li><b>Dónde se guardan:</b> en <code>storage/temas</code>, junto a los datos y no en el código. Cada cambio queda en la bitácora (<code>ajustes</code>).</li>
+</ul>
 
 <h5 id="sso"><i class="bi bi-person-badge me-2"></i>Inicio de sesión único (SSO)</h5>
 <p>Shikata puede delegar el inicio de sesión en el proveedor de identidad de la empresa con <b>OpenID Connect</b> (Microsoft Entra ID, Okta, Google Workspace, Keycloak, Authentik…). El usuario pulsa «Entrar con SSO» en el login, se autentica en su proveedor (con el MFA que este exija) y regresa a Shikata ya dentro. <b>Viene deshabilitado</b>: lo configura un administrador en <a href="/admin/sso">Administración → Inicio de sesión único</a>.</p>

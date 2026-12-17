@@ -179,3 +179,6 @@ body.atl-login { margin: 0; min-height: 100vh; font-family: 'Inter', system-ui, 
 .atl-mobile-brand { justify-content: center; margin-bottom: 18px; }
 .atl-mobile-brand .atl-logo-full { width: min(220px, 70%); height: auto; display: block; }
 [data-theme="atalaya-empresa"] .atl-mobile-brand { background: #0a0a0c; border-radius: 14px; padding: 14px; }
+
+/* leyenda del tema global bajo el logo (Administración → Ajustes) */
+.atl-leyenda { color: rgba(255,255,255,.72); font-size: .82rem; font-weight: 600; letter-spacing: .06em; margin-top: -.6rem; }

@@ -301,6 +301,12 @@ $r->get('/admin/bitacora', 'AdminController@bitacora');
 $r->get('/admin/integridad', 'AdminController@integridad');
 $r->post('/admin/integridad', 'AdminController@integridad');
 $r->get('/sso/entrar', 'SsoController@entrar');        $r->get('/sso/regreso', 'SsoController@regreso');
+$r->get('/admin/ajustes', 'AjustesController@index');
+$r->post('/admin/ajustes/guardar', 'AjustesController@guardar');
+$r->post('/admin/ajustes/tema', 'AjustesController@tema');
+$r->post('/admin/ajustes/tema/borrar', 'AjustesController@borrarTema');
+$r->get('/tema/css', 'AjustesController@css');          // públicas: las usa la pantalla de acceso
+$r->get('/tema/imagen', 'AjustesController@imagen');
 $r->get('/admin/sso', 'SsoController@index');
 $r->post('/admin/sso/guardar', 'SsoController@guardar');
 $r->post('/admin/sso/probar', 'SsoController@probar');

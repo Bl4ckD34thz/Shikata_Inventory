@@ -88,7 +88,7 @@
 
   function colocar() {
     if (!caja) return;
-    const p = pasos[i], el = p.el && document.querySelector(p.el);
+    const p = pasos[i], el = p.el && document.querySelector(p.el); window.ShikataMenu?.mostrar(el);
     if (!el) { foco.style.display = 'none'; capa.classList.add('solo');
       caja.style.left = Math.max(12, (innerWidth - caja.offsetWidth) / 2) + 'px'; caja.style.top = Math.max(12, (innerHeight - caja.offsetHeight) / 2.4) + 'px'; caja.dataset.flecha = ''; return; }
     capa.classList.remove('solo'); foco.style.display = '';
@@ -112,7 +112,8 @@
       + '<h6></h6><p></p><div class="atl-tour-bot"><button class="btn btn-link btn-sm text-body-secondary px-0" data-a="x">Saltar</button>'
       + '<span class="ms-auto"></span>' + (i ? '<button class="btn btn-outline-secondary btn-sm" data-a="-1">Atrás</button>' : '')
       + '<button class="btn btn-primary btn-sm" data-a="1">' + (ult ? '¡Listo!' : 'Siguiente') + '</button></div>';
-    caja.querySelector('h6').textContent = p.t; caja.querySelector('p').textContent = p.x;
+    const N = t => { const n = window.SHK_TEMA; return n ? t.replace(/\bShikata\b/g, () => n.t[n.actual()].n) : t; };
+    caja.querySelector('h6').textContent = N(p.t); caja.querySelector('p').textContent = N(p.x);
     caja.querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.a === 'x' ? cerrar() : ir(+b.dataset.a));
     caja.classList.remove('entra'); void caja.offsetWidth; caja.classList.add('entra');
     requestAnimationFrame(colocar);

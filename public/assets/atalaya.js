@@ -1,21 +1,17 @@
 // Shikata: modo de color (claro / oscuro / sistema / shikata = rojo cyberpunk / empresa = empresarial), atajo "/" para buscar
 (function () {
-  const root = document.documentElement, KEY = 'atalaya-modo';
-  const TEMAS = { shikata: 'dark', empresa: 'light' };
-  const real = m => TEMAS[m] ? TEMAS[m] : m === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m;
+  // La lista de temas, el global y lo que escogió el usuario en esta sesión vienen de SHK_TEMA (App\Services\Tema::cabeza)
+  const T = window.SHK_TEMA;
   function aplicar(m) {
-    const d = real(m);
-    root.setAttribute('data-bs-theme', d);
-    root.setAttribute('data-theme', 'atalaya-' + (TEMAS[m] ? m : d));
+    T.pintar(m);   // colores e ícono de la pestaña
     document.querySelectorAll('.atl-modo [data-modo]').forEach(b => b.classList.toggle('active', b.dataset.modo === m));
     const ico = document.getElementById('atlModoIco');
-    if (ico) ico.className = 'bi ' + ({ light: 'bi-sun', dark: 'bi-moon-stars', auto: 'bi-circle-half', shikata: 'bi-fire', empresa: 'bi-briefcase' })[m];
+    if (ico) ico.className = 'bi bi-' + T.t[m].i;
     document.dispatchEvent(new Event('tema-cambiado'));
   }
-  const actual = () => localStorage.getItem(KEY) || 'empresa';
-  document.querySelectorAll('.atl-modo [data-modo]').forEach(b => b.addEventListener('click', () => { localStorage.setItem(KEY, b.dataset.modo); aplicar(b.dataset.modo); }));
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (actual() === 'auto') aplicar('auto'); });
-  aplicar(actual());
+  document.querySelectorAll('.atl-modo [data-modo]').forEach(b => b.addEventListener('click', () => { const otro = T.guardar(b.dataset.modo); aplicar(b.dataset.modo); if (otro) location.reload(); /* cambia el nombre del producto */ }));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (T.actual() === 'auto') aplicar('auto'); });
+  aplicar(T.actual());
 
   document.addEventListener('keydown', e => {
     if (e.key !== '/' || /input|textarea|select/i.test(document.activeElement.tagName)) return;

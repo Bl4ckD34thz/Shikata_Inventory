@@ -3,6 +3,7 @@
 
 entrada.json:
   {"titulo", "subtitulo", "cuenta", "generado", "logo": ruta png,
+   "marca": {"logo", "logo_portada", "fondo_portada", "leyenda", "color": [r,g,b], "oscuro": [r,g,b], "pie"},   # opcional (App\\Services\\Tema::reporte)
    "resumen": [[etiqueta, valor, color?], ...],            # tarjetas de arriba
    "secciones": [{"titulo", "nota", "columnas": [[nombre, ancho_relativo], ...],
                   "filas": [[celda, ...], ...],             # celda = texto o {"t": texto, "c": color}
@@ -18,6 +19,7 @@ Reporte por capítulos (centro de reportes), opcional:
 """
 import json
 import os
+import re
 import sys
 from datetime import date
 import math
@@ -44,12 +46,31 @@ class Pdf(FPDF):
     def __init__(self, d):
         super().__init__(orientation="L", unit="mm", format="A4")
         self.d = d
+        m = d.get("marca") or {}
+        self.m = {k: v for k, v in m.items() if v and (k not in ("logo", "logo_portada", "fondo_portada") or os.path.exists(v))}
+        d.setdefault("logo", self.m.get("logo"))
+        if self.m.get("color"):
+            self.ROJO = tuple(self.m["color"])
+        if self.m.get("oscuro"):
+            global ACENTO
+            self.NOCHE = ACENTO = tuple(self.m["oscuro"])
         self.add_font("dv", "", os.path.join(FUENTES, "DejaVuSans.ttf"))
         self.add_font("dv", "B", os.path.join(FUENTES, "DejaVuSans-Bold.ttf"))
         self.set_auto_page_break(True, margin=14)
         self.set_margins(10, 10, 10)
         self.alias_nb_pages()
         self.cab = None  # encabezado de tabla a repetir al saltar de página
+
+    def nombrar(self, text):
+        """Nombre del producto del tema global (no toca rutas ni comandos)"""
+        p = self.m.get("producto", "Shikata") if hasattr(self, "m") else "Shikata"
+        if p != "Shikata" and "shikata" in str(text).lower():
+            antes = p.split("Shikata")[0] if "Shikata" in p else ""
+            text = re.sub(r"(?<![\w./-])" + (f"(?<!{re.escape(antes)})" if antes else "") + r"(?:Shikata|SHIKATA)(?![\w-]|\.\w)", lambda _: p, str(text))
+        return text
+
+    def normalize_text(self, text):
+        return super().normalize_text(self.nombrar(text))
 
     def header(self):
         if getattr(self, "sin_marco", False) or self.page_no() in getattr(self, "paginas_sin_marco", ()):
@@ -77,7 +98,7 @@ class Pdf(FPDF):
         self.set_y(-10)
         self.set_font("dv", "", 7)
         self.set_text_color(*TENUE)
-        self.cell(0, 4, "Información confidencial · uso interno", align="L")
+        self.cell(0, 4, self.m.get("pie", "Información confidencial · uso interno"), align="L")
         self.cell(0, 4, f"Página {self.page_no()} de {{nb}}", align="R")
 
     # ------------------------------------------------------------------ bloques
@@ -285,17 +306,26 @@ class Pdf(FPDF):
         W, H = self.w, self.h
         self.set_fill_color(*self.NOCHE)
         self.rect(0, 0, W, H, style="F")
+        fondo = self.m.get("fondo_portada")
+        if fondo:   # cubre la hoja sin deformarse, pegado a la derecha
+            self.image(fondo, x=W - H * 1.5, y=0, h=H)
         # franjas diagonales tenues
         with self.local_context(fill_opacity=0.06):
             self.set_fill_color(255, 255, 255)
-            for k in range(6):
+            for k in range(0 if fondo else 6):
                 x = W * 0.48 + k * 26
                 self.polygon([(x, 0), (x + 14, 0), (x - 60, H), (x - 74, H)], style="F")
         self.set_fill_color(*self.ROJO)
         self.rect(0, 0, 7, H, style="F")
         self.rect(0, H - 3, W, 3, style="F")
         logo = self.d.get("logo")
-        if logo and os.path.exists(logo):
+        if self.m.get("logo_portada"):
+            self.image(self.m["logo_portada"], 22, 24, w=62, h=20, keep_aspect_ratio=True)
+            self.set_xy(22, 46)
+            self.set_font("dv", "", 9)
+            self.set_text_color(200, 205, 214)
+            self.cell(0, 5, " · ".join(x for x in (self.m.get("producto"), self.m.get("leyenda")) if x))
+        elif logo and os.path.exists(logo):
             self.image(logo, 22, 22, h=30)
         self.set_xy(22, 58)
         self.set_text_color(255, 255, 255)
@@ -310,7 +340,7 @@ class Pdf(FPDF):
         self.set_font("dv", "", 9.5)
         for ln_ in pt.get("lineas") or []:
             self.set_x(22)
-            self.multi_cell(W - 50, 5.2, ln_, align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            self.multi_cell(W * 0.56 if fondo else W - 50, 5.2, ln_, align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         kp = pt.get("kpis") or []
         if kp:
             n = len(kp)
@@ -318,6 +348,9 @@ class Pdf(FPDF):
             y = H - 52
             for i, k in enumerate(kp):
                 x = 22 + i * (ancho + 4)
+                if fondo:   # que el dibujo no pase por detrás del número
+                    self.set_fill_color(*self.NOCHE)
+                    self.rect(x, y, ancho, 28, style="F", round_corners=True, corner_radius=2)
                 with self.local_context(fill_opacity=0.08):
                     self.set_fill_color(255, 255, 255)
                     self.rect(x, y, ancho, 28, style="F", round_corners=True, corner_radius=2)
@@ -740,8 +773,8 @@ class Pdf(FPDF):
 def main():
     d = json.load(open(sys.argv[1], encoding="utf-8"))
     pdf = Pdf(d)
-    pdf.set_title(d.get("titulo", "Reporte"))
-    pdf.set_creator("Shikata")
+    pdf.set_title(pdf.nombrar(d.get("titulo", "Reporte")))
+    pdf.set_creator(pdf.m.get("producto", "Shikata"))
     if d.get("portada"):
         pdf.portada(d["portada"])
     if d.get("indice"):

@@ -4,6 +4,7 @@ La entrada la arma App\\Services\\ParchesReporte::datos(). La marca (empresa, co
 aquí no hay ninguna. Estados: ok | av | mal | na."""
 import json
 import os
+import re
 import sys
 
 from fpdf import FPDF
@@ -31,9 +32,20 @@ class Pdf(FPDF):
         self.cab = None
         self.set_title(f"Reporte de parches {d['folio']}")
         self.set_author(self.m["empresa"])
-        self.set_creator("Shikata")
+        self.set_creator(self.m.get("producto", "Shikata"))
 
     # ---------------------------------------------------------------- marco
+    def nombrar(self, text):
+        """Nombre del producto del tema global (no toca rutas ni comandos)"""
+        p = self.m.get("producto", "Shikata") if hasattr(self, "m") else "Shikata"
+        if p != "Shikata" and "shikata" in str(text).lower():
+            antes = p.split("Shikata")[0] if "Shikata" in p else ""
+            text = re.sub(r"(?<![\w./-])" + (f"(?<!{re.escape(antes)})" if antes else "") + r"(?:Shikata|SHIKATA)(?![\w-]|\.\w)", lambda _: p, str(text))
+        return text
+
+    def normalize_text(self, text):
+        return super().normalize_text(self.nombrar(text))
+
     def header(self):
         self.set_xy(M, 9)
         self.f("B", 15, self.ac)

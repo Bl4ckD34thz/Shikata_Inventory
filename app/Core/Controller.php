@@ -11,7 +11,7 @@ class Controller
         $contenido = ob_get_clean();
         ob_start();
         require BASE_PATH . '/app/Views/layout/main.php';
-        self::enviar(I18n::html(ob_get_clean()));
+        self::enviar(\App\Services\Tema::nombrarHtml(I18n::html(ob_get_clean())));
     }
 
     /**
@@ -37,7 +37,7 @@ class Controller
         extract($datos, EXTR_SKIP);
         ob_start();
         require BASE_PATH . '/app/Views/' . $__plantilla . '.php';
-        self::enviar(I18n::html(ob_get_clean()));
+        self::enviar(\App\Services\Tema::nombrarHtml(I18n::html(ob_get_clean())));
     }
 
     public function redirect(string $ruta, array $q = []): never

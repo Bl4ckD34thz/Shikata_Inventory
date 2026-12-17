@@ -14,10 +14,34 @@
     const buscar = document.getElementById('mnBuscar');
     let cerrados = new Set(); try { cerrados = new Set(JSON.parse(localStorage.getItem(LS) || '[]')); } catch (e) {}
 
+    // ---------- menú «consola»: riel de secciones + panel con las opciones de la elegida ----------
+    const consola = () => document.documentElement.dataset.menu === 'consola';
+    const riel = [...document.querySelectorAll('.mn-riel-b')], lado = document.querySelector('.atl-sidebar');
+    const plegado = () => document.body.classList.contains('sidebar-collapse') && innerWidth >= 992;
+    let sel = (riel.find(b => b.classList.contains('act')) || riel[0])?.dataset.g;
+    function elegir(k) {
+      sel = k;
+      riel.forEach(b => { const s = b.dataset.g === k; b.classList.toggle('sel', s); b.setAttribute('aria-pressed', String(s)); });
+      [...grupos, ...items].forEach(x => x.classList.toggle('mn-fuera', x.dataset.g !== k));
+    }
+    const abrir = si => lado && lado.classList.toggle('mn-abierto', si && plegado());
+    riel.forEach(b => {
+      let t; b.addEventListener('click', () => { const igual = sel === b.dataset.g && lado.classList.contains('mn-abierto') && !b.dataset.recien; if (buscar && buscar.value) { buscar.value = ''; filtrar(); } elegir(b.dataset.g); abrir(!igual); });
+      b.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || !plegado()) return; t = setTimeout(() => { elegir(b.dataset.g); abrir(true); b.dataset.recien = 1; setTimeout(() => delete b.dataset.recien, 500); }, 110); });
+      b.addEventListener('pointerleave', () => clearTimeout(t));
+    });
+    lado?.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { abrir(false); volver(); } });
+    const volver = () => { const a = riel.find(b => b.classList.contains('act')); if (a && plegado()) elegir(a.dataset.g); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && lado?.classList.contains('mn-abierto')) { abrir(false); volver(); } });
+    document.addEventListener('pointerdown', e => { if (lado && !lado.contains(e.target)) abrir(false); });
+    document.addEventListener('tema-cambiado', () => grupos.forEach(pintar));
+    if (sel) elegir(sel);
+    window.ShikataMenu = { mostrar(el) { const i = el?.closest?.('.mn-it'); if (i && consola()) { elegir(i.dataset.g); abrir(true); } } };
+
     // ---------- plegar / desplegar ----------
     const de = g => items.filter(i => i.dataset.g === g.dataset.g);
     function pintar(g) {
-      const c = cerrados.has(g.dataset.g) && !g.classList.contains('mn-act');
+      const c = !consola() && cerrados.has(g.dataset.g) && !g.classList.contains('mn-act');
       g.classList.toggle('mn-cerrado', c);
       g.querySelector('.mn-grp-b').setAttribute('aria-expanded', String(!c));
       de(g).forEach(i => { i.classList.toggle('mn-oculto', c); const a = i.querySelector('a'); if (a) a.tabIndex = c ? -1 : 0; });
@@ -27,7 +51,7 @@
       pintar(g);
       g.querySelector('.mn-grp-b').addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
-        if (buscar && buscar.value) return;            // mientras se busca, todo queda abierto
+        if (consola() || (buscar && buscar.value)) return;            // mientras se busca, todo queda abierto
         const k = g.dataset.g;
         if (g.classList.contains('mn-act')) { cerrados.delete(k); pintar(g); return; }   // la sección de la página actual no se pliega
         cerrados.has(k) ? cerrados.delete(k) : cerrados.add(k);
@@ -47,6 +71,7 @@
     items.forEach(i => { const p = i.querySelector('p'); if (p) p.dataset.t = p.textContent; });
     function filtrar() {
       const q = norm(buscar.value.trim());
+      menu.classList.toggle('mn-busca', !!q);
       let primero = null;
       items.forEach(i => {
         const p = i.querySelector('p'), t = p.dataset.t, n = norm(t), at = n.indexOf(q);
@@ -70,7 +95,7 @@
       buscar.addEventListener('keydown', e => {
         if (e.key === 'Enter') { const p = filtrar(); if (p) { e.preventDefault(); location.href = p.querySelector('a').href; } }
         if (e.key === 'Escape') { buscar.value = ''; filtrar(); buscar.blur(); }
-        if (e.key === 'ArrowDown') { const p = items.find(i => !i.classList.contains('mn-filtro') && !i.classList.contains('mn-oculto')); if (p) { e.preventDefault(); p.querySelector('a').focus(); } }
+        if (e.key === 'ArrowDown') { const p = items.find(i => !i.classList.contains('mn-filtro') && !i.classList.contains('mn-oculto') && i.offsetParent); if (p) { e.preventDefault(); p.querySelector('a').focus(); } }
       });
       document.addEventListener('keydown', e => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'm' || e.key === 'M' || e.code === 'KeyM')) {
