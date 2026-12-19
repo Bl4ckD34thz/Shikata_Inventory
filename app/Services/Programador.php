@@ -190,7 +190,7 @@ class Programador
     /** Página de la corrida según el módulo */
     public static function urlCorrida(string $tipo, int $id): string
     {
-        return (['sal' => '/salud/corrida', 'dsc' => '/descubrimiento/corrida', 'sw' => '/software/corrida', 'csd' => '/csd/corrida', 'acc' => '/accesos/corrida', 'cve' => '/cve/corrida', 'pqc' => '/postcuantico/corrida', 'dep' => '/dependencias/corrida', 'respaldo' => '/corridas/ver'][$tipo] ?? '/corridas/ver') . '?id=' . $id;
+        return (['sal' => '/salud/corrida', 'dsc' => '/descubrimiento/corrida', 'sw' => '/software/corrida', 'csd' => '/csd/corrida', 'acc' => '/accesos/corrida', 'cta' => '/accesos/cambio', 'cve' => '/cve/corrida', 'pqc' => '/postcuantico/corrida', 'dep' => '/dependencias/corrida', 'respaldo' => '/corridas/ver'][$tipo] ?? '/corridas/ver') . '?id=' . $id;
     }
 
     /** Una vuelta del programador: lanza lo que ya tocó. Devuelve líneas para el log. */

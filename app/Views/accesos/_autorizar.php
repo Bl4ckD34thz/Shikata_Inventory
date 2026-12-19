@@ -15,6 +15,9 @@ use App\Services\Accesos; ?>
     <div class="col-md-5"><label class="form-label" for="aVen">Vence</label><input class="form-control" type="date" name="vence" id="aVen" min="<?= date('Y-m-d') ?>"><div class="form-text">Vacío: sin vencimiento.</div></div>
     <div class="col-12"><label class="form-label" for="aMot">Motivo</label><input class="form-control" name="motivo" id="aMot" required maxlength="500"></div>
     <div class="col-12"><label class="form-label" for="aFol">Folio (opcional)</label><input class="form-control" name="folio" id="aFol" maxlength="60" placeholder="CRQ, WO o ticket"></div>
+    <div class="col-md-5"><label class="form-label" for="aDue">Dueño responsable</label><input class="form-control" name="dueno" id="aDue" maxlength="120" placeholder="Nombre o área"></div>
+    <div class="col-md-7"><label class="form-label" for="aDuc">Correo del dueño</label><input class="form-control" name="dueno_correo" id="aDuc" maxlength="400" placeholder="uno o varios, separados por coma" autocomplete="off">
+      <div class="form-text">Le llega el aviso cuando la contraseña o el permiso están por vencer.</div></div>
     <div class="col-12 form-text mt-2">No cambia nada en los servidores. Una cuenta sin contraseña u otra con UID 0 sigue saliendo como crítica aunque esté autorizada.</div>
   </div></div>
   <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
@@ -33,7 +36,7 @@ use App\Services\Accesos; ?>
     const porU = new Map(); (sel ?? []).forEach(x => porU.set(x.usuario, [...(porU.get(x.usuario) ?? []), x.host]));
     el('aChips').replaceChildren(...(permiso ? [[permiso.usuario, [permiso.donde]]] : [...porU]).map(([u, h]) => { const s = document.createElement('span'); s.className = 'badge text-bg-light border fw-normal'; s.textContent = u + ' · ' + (h.length === 1 ? h[0] : h.length); s.title = h.join(', '); return s; }));
     el('aVen').value = permiso ? (permiso.vence ?? '') : UNANIO;
-    if (permiso) { el('aNiv').value = permiso.nivel; el('aMot').value = permiso.motivo; el('aFol').value = permiso.folio ?? ''; }
+    if (permiso) { el('aNiv').value = permiso.nivel; el('aMot').value = permiso.motivo; el('aFol').value = permiso.folio ?? ''; el('aDue').value = permiso.dueno ?? ''; el('aDuc').value = permiso.dueno_correo ?? ''; }
     ajusta(); m.show();
   };
 })();

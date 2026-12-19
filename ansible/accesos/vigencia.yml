@@ -1,0 +1,58 @@
+# Shikata · Extender la vigencia de cuentas locales (chage -E / chage -d). SIMULA por omisión: con modo=simular no cambia nada.
+# Variables (las pone Shikata): modo simular|aplicar, objetivos {host: "cuenta1 cuenta2"}, dia (días desde 1970 de la fecha nueva),
+#   cuenta (bool: fecha de expiración de la cuenta), extender_pass (bool: que la contraseña venza ese mismo día), poner (bool: también
+#   a cuentas que no vencían), homologar (bool: la misma fecha en todos, también acorta), bloque, report_dir. Sin homologar NUNCA acorta. Lo hace files/cuentas_cambio.sh; deja en Shikata,
+#   por servidor, el antes y el después (nunca hashes). No deja archivos.
+# Reversa: con el «antes» de cada cuenta (Shikata lo guarda), chage -E <expira, o -1 si no vencía> -d <último cambio> <cuenta>.
+# Ojo con serial: si TODOS los servidores de un bloque fallan, Ansible no sigue con los demás bloques (falla cerrado).
+- name: Extender vigencia de cuentas
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: "{{ bloque | default(5) | int }}"
+  vars:
+    modo: simular
+  tasks:
+    - name: ¿sudo exige terminal (requiretty)?
+      raw: grep -hsE '^[[:space:]]*Defaults[^#]*requiretty' /etc/sudoers /etc/sudoers.d/* | grep -qv '!requiretty' && echo EXIGE_TTY || true
+      register: rtty
+      changed_when: false
+      failed_when: false
+
+    - name: Pedir terminal en este servidor
+      when: "'EXIGE_TTY' in (rtty.stdout | default(''))"
+      set_fact:
+        ansible_pipelining: false
+        ansible_ssh_pipelining: false
+        ansible_remote_tmp: /dev/shm/.ansible-shikata
+
+    - name: Vigencia ({{ modo }})
+      shell: "{{ lookup('file', 'files/cuentas_cambio.sh') }}"
+      args:
+        executable: /bin/sh
+      environment:
+        CTA_ACCION: vigencia
+        CTA_MODO: "{{ modo }}"
+        CTA_USUARIOS: "{{ objetivos[inventory_hostname] | default('') }}"
+        CTA_DIA: "{{ dia | int }}"
+        CTA_CUENTA: "{{ '1' if (cuenta | default(true) | bool) else '0' }}"
+        CTA_PASS: "{{ '1' if (extender_pass | default(false) | bool) else '0' }}"
+        CTA_PONER: "{{ '1' if (poner | default(false) | bool) else '0' }}"
+        CTA_HOMOLOGAR: "{{ '1' if (homologar | default(false) | bool) else '0' }}"
+      register: cta
+      changed_when: "'|OK|' in cta.stdout"
+      timeout: 300
+
+    - name: ¿Terminó?
+      assert:
+        that: "'##FIN##' in cta.stdout"
+        fail_msg: "El cambio se cortó: {{ (cta.stderr | default('') ~ ' ' ~ cta.stdout | default('')) | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar resultado en Shikata
+      copy:
+        content: "{{ cta.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}_cta.txt"
+        mode: "0600"
+      delegate_to: localhost
+      become: false

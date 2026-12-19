@@ -16,6 +16,7 @@ try {
     if ($l = \App\Services\ParchesReporte::revisionDiaria()) echo '[' . date('Y-m-d H:i:s') . "] $l\n";
     foreach (\App\Core\Database::all("SELECT DISTINCT cuenta_id c FROM acc_excepciones WHERE vencida = 0 AND vence < date('now','localtime')") as $x)
         if ($n = \App\Services\Accesos::vencerExcepciones((int) $x['c'])) echo '[' . date('Y-m-d H:i:s') . "] Cuentas autorizadas: $n permiso(s) vencido(s), regresaron a la lista general\n";
+    foreach (\App\Services\AvisoDuenos::tick() as $l) echo '[' . date('Y-m-d H:i:s') . "] $l\n";   // correo a los dueños de cuentas autorizadas por vencer
     \App\Services\Cadena::sellar();
     if ($l = \App\Services\Cadena::revisionDiaria()) echo '[' . date('Y-m-d H:i:s') . "] $l\n";
 } catch (Throwable $e) {

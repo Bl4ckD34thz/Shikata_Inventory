@@ -486,7 +486,7 @@ class Csd
      * Corre un playbook sobre los servidores elegidos: un ansible-playbook por credencial (cada una con su usuario, sudo y bastión);
      * GCP entra por su túnel IAP. Lo usan el CSD y OpenSCAP. Devuelve [servidor_id => motivo] de los que fallaron.
      */
-    public static function ejecutarAnsible(array $sel, int $cuenta, ?int $credForzada, string $playbook, string $cwd, string $dir, string $extra, callable $log, callable $escribir, bool $sudo = true): array
+    public static function ejecutarAnsible(array $sel, int $cuenta, ?int $credForzada, string $playbook, string $cwd, string $dir, string $extra, callable $log, callable $escribir, bool $sudo = true, array $envExtra = []): array
     {
         // Un ansible-playbook por credencial (cada una tiene su usuario, sudo y bastión). GCP entra por su túnel IAP.
         // Credencial: la que escogió el usuario al medir o, si no, la que ya entró a cada servidor
@@ -525,6 +525,7 @@ class Csd
                 // va por sshpass (en .venv-csd/bin, lo deja bin/instalar_ansible.sh), con un solo intento por servidor (faillock).
                 unset($vars['ansible_ssh_password_mechanism']);
                 $env['PATH'] = dirname(self::ansiblePlaybook()) . ':' . ($env['PATH'] ?? getenv('PATH') ?: '/usr/bin:/bin');
+                $env = $envExtra + $env;   // secretos que no deben tocar disco (p. ej. el hash de una contraseña nueva: SHK_HASH)
                 $vars['ansible_ssh_common_args'] .= ' -o NumberOfPasswordPrompts=1';
                 foreach ($hosts as &$hh) if (isset($hh['ansible_ssh_common_args']) && !str_contains($hh['ansible_ssh_common_args'], 'NumberOfPasswordPrompts')) $hh['ansible_ssh_common_args'] .= ' -o NumberOfPasswordPrompts=1'; unset($hh);
                 // Ojo: nada de ansible_become en el inventario: como variable manda sobre el «become: false» de las tareas que v5 corre en Shikata

@@ -52,6 +52,7 @@ class Trabajos
         }
         @file_put_contents(BASE_PATH . "/storage/corridas/$id.log", '[' . date('H:i:s') . "] ✖ Corrida cancelada por $quien" . ($detenidos === 2 ? ' (se forzó con SIGKILL)' : '') . "\n", FILE_APPEND);
         Auth::evento('cancelar_corrida', "{$c['tipo']} #$id");
+        if ($c['tipo'] === 'cta') CuentasCambio::limpiarSecretos($cuenta);   // si murió sin su finally, no queda el hash
         return "Corrida #$id cancelada." . ($detenidos ? ' Se detuvieron sus procesos.' : ($c['estado'] === 'corriendo' ? ' Su proceso ya no existía.' : ''));
     }
 
@@ -69,5 +70,6 @@ class Trabajos
     {
         foreach (DB::all("SELECT id, pid FROM corridas WHERE estado = 'corriendo'") as $c)
             if (!$c['pid'] || !file_exists('/proc/' . $c['pid'])) DB::update('corridas', (int) $c['id'], ['estado' => 'fallida', 'resumen' => 'El proceso terminó sin cerrar la corrida', 'fin' => date('Y-m-d H:i:s')]);
+        foreach (DB::all("SELECT DISTINCT cuenta_id FROM corridas WHERE tipo = 'cta' AND estado NOT IN ('en_cola','corriendo') AND parametros LIKE '%hash_c%'") as $x) CuentasCambio::limpiarSecretos((int) $x['cuenta_id']);
     }
 }

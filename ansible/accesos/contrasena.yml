@@ -1,0 +1,58 @@
+# Shikata · Contraseña nueva para cuentas locales (chpasswd -e). SIMULA por omisión: con modo=simular solo revisa que cada cuenta
+# exista y sea local. Al aplicar, el hash SHA-512 (Shikata nunca manda la contraseña en claro) llega a Ansible por la variable de
+# ambiente SHK_HASH (no se escribe a disco) y al servidor por stdin; la tarea va con no_log y la salida solo trae estados y fechas.
+# Variables: modo, objetivos {host: "cuentas"}, forzar (pedir cambio al entrar), desbloquear (faillock y pam_tally2 a cero),
+# bloqueadas (también cuentas con la contraseña bloqueada), bloque, report_dir. No deja archivos.
+# Sin reversa: Shikata no guarda el hash anterior. Por eso Shikata exige simulación y canario antes de los bloques.
+- name: Contraseña nueva de cuentas
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: "{{ bloque | default(5) | int }}"
+  vars:
+    modo: simular
+  tasks:
+    - name: ¿sudo exige terminal (requiretty)?
+      raw: grep -hsE '^[[:space:]]*Defaults[^#]*requiretty' /etc/sudoers /etc/sudoers.d/* | grep -qv '!requiretty' && echo EXIGE_TTY || true
+      register: rtty
+      changed_when: false
+      failed_when: false
+
+    - name: Pedir terminal en este servidor
+      when: "'EXIGE_TTY' in (rtty.stdout | default(''))"
+      set_fact:
+        ansible_pipelining: false
+        ansible_ssh_pipelining: false
+        ansible_remote_tmp: /dev/shm/.ansible-shikata
+
+    - name: Contraseña ({{ modo }})
+      shell: "{{ lookup('file', 'files/cuentas_cambio.sh') }}"
+      args:
+        executable: /bin/sh
+        stdin: "{{ lookup('env', 'SHK_HASH') if modo == 'aplicar' else '' }}"
+      environment:
+        CTA_ACCION: contrasena
+        CTA_MODO: "{{ modo }}"
+        CTA_USUARIOS: "{{ objetivos[inventory_hostname] | default('') }}"
+        CTA_FORZAR: "{{ '1' if (forzar | default(false) | bool) else '0' }}"
+        CTA_DESBLOQUEAR: "{{ '1' if (desbloquear | default(false) | bool) else '0' }}"
+        CTA_BLOQUEADAS: "{{ '1' if (bloqueadas | default(false) | bool) else '0' }}"
+      register: cta
+      changed_when: "'|OK|' in cta.stdout"
+      failed_when: false
+      no_log: true
+      timeout: 300
+
+    - name: ¿Terminó?
+      assert:
+        that: "'##FIN##' in (cta.stdout | default(''))"
+        fail_msg: "El cambio se cortó (rc {{ cta.rc | default('?') }}): {{ (cta.stderr | default('') ~ ' ' ~ cta.stdout | default('')) | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar resultado en Shikata
+      copy:
+        content: "{{ cta.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}_cta.txt"
+        mode: "0600"
+      delegate_to: localhost
+      become: false

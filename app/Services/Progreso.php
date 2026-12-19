@@ -38,7 +38,7 @@ class Progreso
             return ['pct' => $pct, 'ok' => count(array_filter($hs, fn($h) => $h['estado'] === 'listo')), 'total' => $total, 'procesadas' => count(array_filter($hs, fn($h) => in_array($h['estado'], ['listo', 'error'], true))),
                     'fase' => (string) ($p['fase'] ?? ''), 'lote' => null, 'segundos' => $seg, 'eta' => null, 'hosts' => $hs];
         }
-        if (in_array($c['tipo'], ['csd', 'cis', 'cve', 'acc', 'dsc', 'sw', 'sal', 'dep'], true)) {   // medición CSD / aplicar CIS: avance por servidor (callback atalaya_csd)
+        if (in_array($c['tipo'], ['csd', 'cis', 'cve', 'acc', 'cta', 'dsc', 'sw', 'sal', 'dep'], true)) {   // medición CSD / aplicar CIS: avance por servidor (callback atalaya_csd)
             $hs = $p ? Csd::progreso($p) : [];
             $total = count($hs) ?: (int) ($p['total'] ?? 0);
             $hechos = count(array_filter($hs, fn($h) => in_array($h['estado'], ['listo', 'error'], true)));
@@ -46,6 +46,7 @@ class Progreso
             $okM = (int) DB::val(match ($c['tipo']) { 'cis' => "SELECT COUNT(*) FROM cis_aplicaciones WHERE corrida_id = ? AND estado <> 'error'",
                 'cve' => "SELECT COUNT(*) FROM cve_escaneos WHERE corrida_id = ? AND estado <> 'error'",
                 'acc' => "SELECT COUNT(*) FROM acc_escaneos WHERE corrida_id = ? AND estado = 'ok'",
+                'cta' => "SELECT COUNT(DISTINCT servidor_id) FROM acc_cambios WHERE corrida_id = ? AND estado IN ('ok','sin_cambio')",
                 'dsc' => "SELECT COUNT(*) FROM dsc_escaneos WHERE corrida_id = ? AND estado = 'ok'",
                 'sw' => "SELECT COUNT(*) FROM sw_escaneos WHERE corrida_id = ? AND estado = 'ok'",
                 'dep' => "SELECT COUNT(*) FROM dep_escaneos WHERE corrida_id = ? AND estado = 'ok'",

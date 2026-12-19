@@ -660,9 +660,9 @@ class Accesos
             if ($tipo === 'autorizadas') $r['resumen'] = [['Servidores revisados', count($ult), null], ['Cuentas autorizadas', count($aut), 'success'], ['Llegan a root', count(array_filter($aut, fn($x) => $x['nivel'] === 'TOTAL')), null], ['Servidores con cuentas autorizadas', $hosts($aut), null]];
             $r['secciones'][] = ['titulo' => 'Cuentas autorizadas a tener root', 'pagina_nueva' => $tipo === 'completo',
                 'nota' => 'Estas cuentas tienen permiso vigente y no se cuentan en las cuentas privilegiadas ni en los hallazgos.',
-                'columnas' => [['Servidor', 13], ['Sitio', 9], ['Cuenta', 12], ['Nivel real', 12], ['NOPASSWD', 7], ['Motivo', 22], ['Folio', 10], ['Autorizó', 9], ['Desde', 8], ['Vence', 8]],
+                'columnas' => [['Servidor', 13], ['Sitio', 9], ['Cuenta', 11], ['Dueño', 12], ['Nivel real', 11], ['NOPASSWD', 6], ['Motivo', 18], ['Folio', 9], ['Autorizó', 8], ['Desde', 8], ['Vence', 8]],
                 'filas' => array_map(function ($x) use ($exc, $sitio, $prod) { $z = self::excepcionDe($exc, $x, (int) $x['servidor_id']) ?? [];
-                    return [$x['host'] . ($prod($x['servidor_id']) ? ' (PROD)' : ''), $sitio($x['servidor_id']), $x['usuario'], self::c(self::NIVELES[$x['nivel']][0] ?? $x['nivel'], self::colorNivel($x['nivel'])), $x['nopasswd'] ? 'sí' : '',
+                    return [$x['host'] . ($prod($x['servidor_id']) ? ' (PROD)' : ''), $sitio($x['servidor_id']), $x['usuario'], trim(($z['dueno'] ?? '') . (($z['dueno_correo'] ?? '') ? ' · ' . $z['dueno_correo'] : ''), ' ·'), self::c(self::NIVELES[$x['nivel']][0] ?? $x['nivel'], self::colorNivel($x['nivel'])), $x['nopasswd'] ? 'sí' : '',
                         (string) ($z['motivo'] ?? ''), (string) ($z['folio'] ?? ''), (string) ($z['creado_por'] ?? ''), substr((string) ($z['creado_en'] ?? ''), 0, 10), (string) (($z['vence'] ?? null) ?: 'sin vencimiento')]; }, $aut)];
         }
 

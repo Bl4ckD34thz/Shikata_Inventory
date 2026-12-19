@@ -454,6 +454,43 @@ CREATE TABLE IF NOT EXISTS acc_excepciones (
     creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_acc_exc ON acc_excepciones(cuenta_id, usuario, IFNULL(servidor_id, 0));
+-- 2026-12-18 · Dueño responsable de cada permiso (acc_excepciones.dueno / dueno_correo, en Database::migrar) y aviso por correo:
+-- cuando la contraseña o la cuenta del dueño está por vencer (o ya venció) y cuando el permiso está por vencer. Tiene su propio servidor SMTP.
+CREATE TABLE IF NOT EXISTS acc_aviso_cfg (
+    cuenta_id INTEGER PRIMARY KEY REFERENCES cuentas(id) ON DELETE CASCADE,
+    activo INTEGER NOT NULL DEFAULT 0,
+    smtp TEXT,                                -- JSON: smtp_host, smtp_puerto, smtp_tls, smtp_usuario, remitente, smtp_sin_verificar
+    secreto TEXT,                             -- contraseña SMTP cifrada (Secreto)
+    dias TEXT NOT NULL DEFAULT '15,7,1',      -- umbrales: un aviso al cruzar cada uno
+    hora INTEGER NOT NULL DEFAULT 8,          -- hora del día en que se revisa
+    copia TEXT,                               -- correos en copia (opcional)
+    ultima_revision TEXT, cambiado_por TEXT, cambiado_en TEXT
+);
+CREATE TABLE IF NOT EXISTS acc_avisos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    clave TEXT NOT NULL,                      -- tipo|permiso|servidor|usuario|fecha objetivo|umbral: el mismo aviso no se repite
+    excepcion_id INTEGER, usuario TEXT, host TEXT,
+    tipo TEXT,                                -- pass / cuenta / permiso
+    objetivo TEXT, umbral TEXT, para TEXT, ok INTEGER, error TEXT,
+    fecha TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (cuenta_id, clave)
+);
+
+-- 2026-12-18 · Cambios en cuentas desde Shikata (pestaña Autorizadas): extender vigencia (chage) y contraseña nueva (chpasswd -e).
+-- Un renglón por cuenta y servidor en cada corrida «cta». Nunca se guarda la contraseña ni el hash: solo el estado y las fechas.
+CREATE TABLE IF NOT EXISTS acc_cambios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    corrida_id INTEGER, servidor_id INTEGER, host TEXT, usuario TEXT,
+    accion TEXT NOT NULL,                     -- vigencia / contrasena
+    modo TEXT NOT NULL,                       -- simular / aplicar
+    estado TEXT NOT NULL,                     -- ok / sin_cambio / no_existe / no_local / error
+    antes TEXT, despues TEXT,                 -- JSON: contrasena (estado), ult_cambio, max_dias, expira (días desde 1970) y fechas
+    detalle TEXT, parametros TEXT, crq TEXT, por TEXT,
+    fecha TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_acc_cambios ON acc_cambios(cuenta_id, servidor_id, usuario, accion, modo);
 
 -- 2026-12-06 · Ambientes: qué es Producción, Calidad, Performance, Desarrollo, Sandbox… por vCenter, cluster, proyecto GCP, nombre o servidor.
 -- «protegido» = lo que antes era «producción»: pide autorización en CVE, Accesos, Cumplimiento y CIS. servidores.ambiente = ajuste manual.
@@ -786,3 +823,42 @@ CREATE TABLE IF NOT EXISTS sw_excepciones (          -- software no permitido qu
 
 -- Ajustes generales de la aplicación (tema global, temas ocultos, pie de los reportes)
 CREATE TABLE IF NOT EXISTS app_ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, cambiado_por TEXT, cambiado_en TEXT DEFAULT (datetime('now','localtime')));
+
+-- Nomenclatura de hostnames (2026-12-17): esquemas editables por cuenta, registro de nombres reservados/asignados/dados de baja e historial
+CREATE TABLE IF NOT EXISTS nomen_esquemas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    nombre TEXT NOT NULL,
+    descripcion TEXT,
+    definicion TEXT NOT NULL,         -- JSON: {segmentos:[{clave,nombre,tipo:lista|numero|texto,valores:[{c,d}],ancho,rangos:[{desde,hasta,d}]}], alcance:[claves]}
+    activo INTEGER NOT NULL DEFAULT 1, -- inactivo = solo sirve para leer nombres viejos; el generador no lo ofrece
+    orden INTEGER NOT NULL DEFAULT 0,
+    creado_en TEXT DEFAULT (datetime('now','localtime')),
+    actualizado_en TEXT, actualizado_por TEXT,
+    UNIQUE (cuenta_id, nombre)
+);
+CREATE TABLE IF NOT EXISTS nomen_registros (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    hostname TEXT NOT NULL COLLATE NOCASE,
+    esquema_id INTEGER REFERENCES nomen_esquemas(id) ON DELETE SET NULL,
+    valores TEXT,                     -- JSON clave => código, como se leyó del nombre
+    estado TEXT NOT NULL DEFAULT 'asignado' CHECK (estado IN ('reservado','asignado','baja')),
+    grupo TEXT,                       -- sitio, hoja o como se quieran agrupar
+    descripcion TEXT, ticket TEXT, solicitante TEXT, notas TEXT,
+    creado_en TEXT DEFAULT (datetime('now','localtime')), creado_por TEXT,
+    actualizado_en TEXT, actualizado_por TEXT,
+    UNIQUE (cuenta_id, hostname)
+);
+CREATE INDEX IF NOT EXISTS ix_nomen_reg_cuenta ON nomen_registros(cuenta_id, estado);
+CREATE TABLE IF NOT EXISTS nomen_historial (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    registro_id INTEGER,              -- sin FK: el historial se queda aunque se borre el registro
+    hostname TEXT NOT NULL,
+    accion TEXT NOT NULL,             -- alta, reserva, cambio, baja, reactivado, borrado, importado
+    detalle TEXT,
+    usuario TEXT,
+    en TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_nomen_hist ON nomen_historial(cuenta_id, id);

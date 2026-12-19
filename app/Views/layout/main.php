@@ -10,6 +10,7 @@ $menu = [
         ['/mapa', 'Mapa de relaciones', 'share', 'consulta'],
         ['/servidores', 'Servidores', 'server', 'consulta'],
         ['/grupos', 'Grupos de aplicación', 'grid-1x2', 'consulta'],
+        ['/nomenclatura', 'Nomenclatura de hostnames', 'input-cursor-text', 'consulta'],
         ['/vmware', 'VMs en VMware', 'boxes', 'consulta'],
         ['/gcp', 'VMs en GCP', 'google', 'consulta'],
         ['/cambios', 'Cambios VMware/GCP', 'activity', 'consulta'],

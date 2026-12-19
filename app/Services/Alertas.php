@@ -108,6 +108,13 @@ class Alertas
         };
     }
 
+    /** Correo suelto por el SMTP de un canal de tipo correo (aunque esté en pausa): lo usan los avisos a dueños de cuentas autorizadas */
+    public static function correo(array $canal, array $para, string $asunto, string $cuerpo, array $cc = []): void
+    {
+        if ($canal['tipo'] !== 'correo') throw new \RuntimeException('El canal no es de correo');
+        self::smtp(json_decode((string) $canal['config'], true) ?: [], Secreto::descifrar($canal['secreto']), $para, $asunto, $cuerpo, $cc);
+    }
+
     private static function post(string $url, array $json, ?string $proxy): void
     {
         if (!preg_match('~^https?://~i', $url)) throw new \RuntimeException('URL del webhook inválida');
@@ -121,12 +128,13 @@ class Alertas
     }
 
     /** Cliente SMTP mínimo: STARTTLS (587), TLS directo (465) o sin cifrar (25, solo relevo interno); AUTH LOGIN si hay usuario */
-    private static function smtp(array $cfg, ?string $pass, array $para, string $asunto, string $cuerpo): void
+    private static function smtp(array $cfg, ?string $pass, array $para, string $asunto, string $cuerpo, array $cc = []): void
     {
         if (!$para) throw new \RuntimeException('Sin destinatarios');
         $host = (string) ($cfg['smtp_host'] ?? ''); $port = (int) ($cfg['smtp_puerto'] ?? 587); $tls = (string) ($cfg['smtp_tls'] ?? 'starttls');
         $de = (string) ($cfg['remitente'] ?? ''); if ($host === '' || $de === '') throw new \RuntimeException('Falta servidor SMTP o remitente');
-        foreach ([$de, ...$para] as $a) if (!filter_var($a, FILTER_VALIDATE_EMAIL)) throw new \RuntimeException("Correo inválido: $a");
+        $cc = array_values(array_diff($cc, $para));
+        foreach ([$de, ...$para, ...$cc] as $a) if (!filter_var($a, FILTER_VALIDATE_EMAIL)) throw new \RuntimeException("Correo inválido: $a");
         $ctx = stream_context_create(['ssl' => ['verify_peer' => empty($cfg['smtp_sin_verificar']), 'verify_peer_name' => empty($cfg['smtp_sin_verificar'])]]);
         $s = @stream_socket_client(($tls === 'ssl' ? 'ssl://' : 'tcp://') . "$host:$port", $no, $er, 20, STREAM_CLIENT_CONNECT, $ctx);
         if (!$s) throw new \RuntimeException("SMTP $host:$port: $er");
@@ -150,9 +158,9 @@ class Alertas
                 $cmd('AUTH LOGIN', [334]); $cmd(base64_encode((string) $cfg['smtp_usuario']), [334]); $cmd(base64_encode((string) $pass), [235]);
             }
             $cmd("MAIL FROM:<$de>", [250]);
-            foreach ($para as $a) $cmd("RCPT TO:<$a>", [250, 251]);
+            foreach ([...$para, ...$cc] as $a) $cmd("RCPT TO:<$a>", [250, 251]);
             $cmd('DATA', [354]);
-            $hdr = 'From: Shikata <' . $de . ">\r\nTo: " . implode(', ', $para) . "\r\nSubject: =?UTF-8?B?" . base64_encode($asunto) . "?=\r\nDate: " . date('r')
+            $hdr = 'From: Shikata <' . $de . ">\r\nTo: " . implode(', ', $para) . ($cc ? "\r\nCc: " . implode(', ', $cc) : '') . "\r\nSubject: =?UTF-8?B?" . base64_encode($asunto) . "?=\r\nDate: " . date('r')
                  . "\r\nMessage-ID: <" . bin2hex(random_bytes(8)) . "@$yo>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n";
             fwrite($s, $hdr . "\r\n" . chunk_split(base64_encode($cuerpo)) . ".\r\n");
             $leer([250]);

@@ -21,6 +21,8 @@ $logError = function (string $pre, Throwable $t) use ($log): string {
     return $m;
 };
 $p = json_decode((string) $c['parametros'], true) ?: [];
+// Restos de corridas de cuentas que murieron sin limpiar (hash cifrado en la BD, carpetas de trabajo)
+try { \App\Services\CuentasCambio::limpiarSecretos((int) $c['cuenta_id']); } catch (Throwable $t) {}
 try {
     $resumen = [];
     if ($c['tipo'] === 'csd' && ($p['accion'] ?? '') === 'oscap_req') {
@@ -37,6 +39,7 @@ try {
     elseif ($c['tipo'] === 'sw') $resumen[] = \App\Services\Software::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'dep') $resumen[] = \App\Services\Dependencias::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'acc') $resumen[] = \App\Services\Accesos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'cta') $resumen[] = \App\Services\CuentasCambio::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'csd' && ($p['accion'] ?? '') === 'permisos') $resumen[] = \App\Services\CsdPermisos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'csd') $resumen[] = Csd::medir($id, (int) $c['cuenta_id'], $p['servidores'] ?? [], !empty($p['prod']), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null,
         !empty($p['estandar_id']) ? (int) $p['estandar_id'] : null, !empty($p['permisos_fondo']));
