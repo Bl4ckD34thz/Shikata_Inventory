@@ -16,7 +16,8 @@
   <form class="d-flex gap-2 ms-auto"><input type="hidden" name="periodo" value="<?= e($periodo) ?>"><input type="hidden" name="tipo" value="<?= e($tipo) ?>"><input type="hidden" name="origen" value="<?= e($origen) ?>">
     <input class="form-control form-control-sm" name="q" value="<?= e($q) ?>" placeholder="VM, IP, folio, nota…" style="width:230px"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
     <a class="btn btn-sm btn-outline-success" href="/cambios?<?= e(http_build_query(['periodo' => $periodo, 'tipo' => $tipo, 'q' => $q, 'origen' => $origen, 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
-    <a class="btn btn-sm btn-outline-secondary" href="/cambios/eventos"><i class="bi bi-journal-text me-1"></i>Eventos del vCenter</a></form>
+    <a class="btn btn-sm btn-outline-secondary" href="/cambios/eventos"><i class="bi bi-journal-text me-1"></i>Eventos del vCenter</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/cambios/hosts"><i class="bi bi-hdd-rack me-1"></i>Hosts ESXi y reinicios</a></form>
 </div>
 
 <div class="d-flex flex-wrap gap-2 mb-3">

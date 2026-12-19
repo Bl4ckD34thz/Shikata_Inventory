@@ -16,6 +16,7 @@ class Barrido
         'ubicacion' => ['Cambió de cluster/datacenter', 'geo-alt', 'secondary'], 'plantilla' => ['Se convirtió en plantilla', 'files', 'secondary'],
         'maquina' => ['Cambió tipo de máquina (GCP)', 'cpu-fill', 'warning'],
         'migrada' => ['Se movió de vCenter', 'arrow-left-right', 'info'], 'efimera' => ['Creada y borrada entre barridos', 'hourglass-split', 'danger'],
+        'host_reinicio' => ['Host ESXi se reinició', 'hdd-rack-fill', 'danger'], 'host_desconectado' => ['Host ESXi dejó de contestar', 'hdd-rack', 'danger'],
     ];
 
     /** Qué eventos del vCenter explican cada tipo de cambio (para saber quién lo hizo) */
@@ -44,6 +45,7 @@ class Barrido
             $min = time() - self::EVENTOS_DIAS_MAX * 86400;
             $desde = $vcenter['eventos_hasta'] ?? null ? strtotime($vcenter['eventos_hasta']) : ($vcenter['ultimo_barrido'] ? strtotime($vcenter['ultimo_barrido']) : time() - 86400);
             $cfg['eventos_desde'] = gmdate('Y-m-d\TH:i:s\Z', max($min, (int) $desde - 300));   // 5 min de traslape: los repetidos se ignoran por la llave única
+            $cfg['hosts_desde'] = HostsEsx::desde((int) $vcenter['id']);   // hosts que arrancaron desde aquí: se leen sus eventos
         }
         $p = proc_open([Conexion::python(), '-I', BASE_PATH . '/bin/vmware_barrido.py'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($p)) return ['ok' => false, 'error' => 'No se pudo ejecutar Python'];
@@ -83,7 +85,7 @@ class Barrido
             DB::update('vcenters', (int) $vc['id'], ['ultimo_estado' => 'error', 'ultimo_error' => $m, 'ultimo_barrido' => date('Y-m-d H:i:s')]);
             throw new \RuntimeException($m);
         }
-        $log("{$r['version']}: " . count($r['vms']) . ' VMs');
+        $log("{$r['version']}: " . count($r['vms']) . ' VMs' . (isset($r['hosts']) ? ', ' . count($r['hosts']) . ' hosts ESXi' : ''));
         if ($h = self::fijarHuella($vc, $r)) $log("Huella SHA-256 del certificado fijada: $h (si cambia, el barrido se detiene)");
         $ahora = date('Y-m-d H:i:s');
         $consultaUtc = gmdate('Y-m-d H:i:s', time() - 60);
@@ -169,6 +171,8 @@ class Barrido
                                   'despues' => 'borrada ' . date('d/m H:i', strtotime(date('Y-m-d H:i:s', strtotime((string) $e['fecha'])))), 'fecha' => $ahora,
                                   'usuario_vc' => $e['usuario'] ?: 'vCenter (automático)'];
                 }
+            // Hosts ESXi: arranque nuevo = se reinició (con su causa y las VMs que HA reinició); si dejó de contestar, también se avisa
+            if (is_array($r['hosts'] ?? null)) foreach (HostsEsx::guardar($vc, $r['hosts'], $corrida, $ahora) as $c) $cambios[] = $c;
             foreach ($cambios as $c) DB::insert('cambios_vmware', $c);
             $upd = ['ultimo_estado' => 'ok', 'ultimo_error' => null, 'ultimo_barrido' => $ahora, 'version' => $r['version']];
             if (array_key_exists('eventos', $r)) $upd += empty($r['eventos_error']) ? ['eventos_hasta' => $consultaUtc . 'Z', 'eventos_error' => null] : ['eventos_error' => $r['eventos_error']];

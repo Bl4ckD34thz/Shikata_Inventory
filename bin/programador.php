@@ -18,6 +18,7 @@ try {
         if ($n = \App\Services\Accesos::vencerExcepciones((int) $x['c'])) echo '[' . date('Y-m-d H:i:s') . "] Cuentas autorizadas: $n permiso(s) vencido(s), regresaron a la lista general\n";
     foreach (\App\Services\AvisoDuenos::tick() as $l) echo '[' . date('Y-m-d H:i:s') . "] $l\n";   // correo a los dueños de cuentas autorizadas por vencer
     \App\Services\Cadena::sellar();
+    if ($l = \App\Services\Cadena::retencionDiaria()) echo '[' . date('Y-m-d H:i:s') . "] $l\n";   // eventos del vCenter: 90 días
     if ($l = \App\Services\Cadena::revisionDiaria()) echo '[' . date('Y-m-d H:i:s') . "] $l\n";
 } catch (Throwable $e) {
     echo '[' . date('Y-m-d H:i:s') . '] ✖ ' . $e->getMessage() . "\n";

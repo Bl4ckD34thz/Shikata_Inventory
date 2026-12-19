@@ -1,6 +1,7 @@
 <?php use App\Services\Barrido; $tot = array_sum(array_column($resumen, 'n')); $qs = fn(array $x) => e(http_build_query(array_merge(['dias' => $dias, 'q' => $q, 'tipo' => $tipo], $x))); ?>
 <div class="text-body-secondary small mb-3"><i class="bi bi-info-circle me-1"></i>En cada barrido Shikata lee del vCenter los eventos de las VMs (solo lectura): quién las creó, borró, apagó, renombró, reconfiguró o movió,
   incluido lo que pasó <b>entre dos barridos</b>. Las migraciones automáticas de DRS no se leen (serían ruido).</div>
+<div class="text-body-secondary small mb-3"><i class="bi bi-hourglass-split me-1"></i>Se guardan 90 días: lo más viejo se purga solo una vez al día, sin romper la cadena de integridad.</div>
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
   <a class="btn btn-sm btn-outline-secondary" href="/cambios"><i class="bi bi-arrow-left me-1"></i>Cambios</a>
   <div class="btn-group btn-group-sm">

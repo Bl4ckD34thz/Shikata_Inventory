@@ -862,3 +862,32 @@ CREATE TABLE IF NOT EXISTS nomen_historial (
     en TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_nomen_hist ON nomen_historial(cuenta_id, id);
+
+-- 2026-12-19: hosts ESXi con su arranque (runtime.bootTime). Si cambia entre barridos, el host se reinició (PSOD, reinicio ordenado…)
+CREATE TABLE IF NOT EXISTS hosts_esx (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    vcenter_id INTEGER NOT NULL REFERENCES vcenters(id) ON DELETE CASCADE,
+    moref TEXT NOT NULL, nombre TEXT, cluster TEXT,
+    arranque TEXT,                    -- fecha local del último arranque
+    conexion TEXT, power TEXT, mantenimiento INTEGER DEFAULT 0, estado TEXT,
+    fabricante TEXT, modelo TEXT, version TEXT,
+    visto_en TEXT, desaparecido_en TEXT,
+    UNIQUE (vcenter_id, moref)
+);
+CREATE TABLE IF NOT EXISTS reinicios_esx (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    vcenter_id INTEGER NOT NULL REFERENCES vcenters(id) ON DELETE CASCADE,
+    host_id INTEGER REFERENCES hosts_esx(id) ON DELETE SET NULL,
+    host_nombre TEXT, cluster TEXT,
+    arranque_antes TEXT, arranque TEXT NOT NULL,   -- fechas locales
+    caida_en TEXT,                    -- primer aviso (no responde / apagado / mantenimiento) antes del arranque
+    causa TEXT,                       -- psod | ordenado | sin_aviso | sin_dato
+    usuario TEXT,                     -- quién lo pidió (reinicio ordenado)
+    vms_ha INTEGER DEFAULT 0, vms_ha_lista TEXT,   -- VMs que vSphere HA reinició en otro host (JSON)
+    eventos TEXT,                     -- JSON con los eventos que lo explican
+    corrida_id INTEGER, detectado_en TEXT,
+    UNIQUE (vcenter_id, host_nombre, arranque)
+);
+CREATE INDEX IF NOT EXISTS ix_reinicios_esx ON reinicios_esx (cuenta_id, arranque);

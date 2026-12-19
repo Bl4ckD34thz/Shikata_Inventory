@@ -22,6 +22,8 @@ class Cadena
         'parches_reportes' => ['Reportes de parches', ['cuenta_id', 'ventana_id', 'corrida_id', 'folio', 'ventana', 'cambio', 'archivo', 'ruta', 'bytes', 'sha256', 'huella_datos', 'firma_id', 'servidores', 'resultado', 'por', 'fecha']],
     ];
     private const GENESIS = 'shikata-genesis';
+    /** Retención: tabla => [columna de fecha, días]. Lo más viejo se purga una vez al día sin romper la cadena (ver purgar). */
+    public const RETENCION = ['eventos_vmware' => ['fecha', 90]];
 
     private static function firma(string $prev, array $r, array $cols): string
     {
@@ -42,8 +44,10 @@ class Cadena
             $pdo->exec('BEGIN IMMEDIATE');
             try {
                 $ult = DB::one("SELECT id, sello FROM $t WHERE sello IS NOT NULL ORDER BY id DESC LIMIT 1");
-                $prev = $ult['sello'] ?? self::GENESIS;
-                $a = self::leerAncla($t); $ant = (int) ($ult['id'] ?? 0); $huecos = []; $borrados = [];
+                $a = self::leerAncla($t);
+                // Si se purgó todo lo sellado, la cadena sigue desde la base de la última purga
+                $prev = $ult['sello'] ?? ($a['base']['sello'] ?? self::GENESIS);
+                $ant = (int) ($ult['id'] ?? ($a['base']['id'] ?? 0)); $huecos = []; $borrados = [];
                 // solo lo posterior al último sellado: un registro «sin sello» metido antes rompería la cadena y se reporta en verificar()
                 foreach (DB::all("SELECT * FROM $t WHERE sello IS NULL AND id > ? ORDER BY id", [$ant]) as $r) {
                     $id = (int) $r['id'];
@@ -82,8 +86,9 @@ class Cadena
     {
         $cols = self::TABLAS[$t][1];
         $r = ['tabla' => $t, 'nombre' => self::TABLAS[$t][0], 'ok' => true, 'sellados' => 0, 'sin_sello' => 0, 'alterados' => [], 'faltan' => [], 'ultimo' => null, 'nota' => null];
-        $prev = self::GENESIS; $esperado = null;
         $a = self::leerAncla($t);
+        // Tras una purga, la cadena arranca del sello del último registro purgado
+        $prev = $a['base']['sello'] ?? self::GENESIS; $esperado = isset($a['base']) ? (int) $a['base']['id'] + 1 : null;
         // Huecos de numeración: ids que nunca llegaron a sellarse (no son borrados). Si se borraran los registros de
         // alrededor de uno, el siguiente no cuadraría con su sello y saldría como editado.
         $conocidos = $a['huecos'] ?? []; $r['huecos'] = array_sum(array_map(fn($h) => $h[1] - $h[0] + 1, $conocidos));
@@ -147,7 +152,7 @@ class Cadena
     public static function reconocerHuecos(string $t, bool $aplicar = false, string $quien = 'sistema'): array
     {
         $cols = self::TABLAS[$t][1]; $a = self::leerAncla($t); $conocidos = $a['huecos'] ?? [];
-        $nuevos = []; $rechazados = []; $prev = self::GENESIS; $esperado = null;
+        $nuevos = []; $rechazados = []; $prev = $a['base']['sello'] ?? self::GENESIS; $esperado = isset($a['base']) ? (int) $a['base']['id'] + 1 : null;
         $st = DB::pdo()->query("SELECT * FROM $t WHERE sello IS NOT NULL ORDER BY id");
         while ($x = $st->fetch()) {
             $id = (int) $x['id'];
@@ -163,6 +168,59 @@ class Cadena
                 . implode(', ', array_map(fn($h) => "#{$h[0]}–#{$h[1]}", $nuevos)));
         }
         return ['reconocidos' => $nuevos, 'rechazados' => $rechazados];
+    }
+
+    /**
+     * Purga lo más viejo de una tabla sellada (registros con fecha anterior a $dias) sin romper la cadena:
+     * 1) verifica la tabla completa; si algo no cuadra NO purga (no se borra la evidencia);
+     * 2) borra el prefijo (id <= el último registro viejo) y guarda en el ancla la «base» = id y sello de ese último,
+     *    para que la verificación arranque desde ahí; 3) lo deja en la bitácora. Devuelve cuántos borró.
+     */
+    public static function purgar(string $t, string $colFecha, int $dias, string $quien = 'sistema'): array
+    {
+        if (!isset(self::TABLAS[$t]) || $dias < 1) return ['n' => 0, 'msg' => 'tabla o plazo no válido'];
+        self::sellar($t);
+        $hasta = (int) DB::val("SELECT MAX(id) FROM $t WHERE $colFecha < datetime('now','localtime', ?) AND sello IS NOT NULL", ["-$dias days"]);
+        if (!$hasta) return ['n' => 0, 'msg' => 'nada que purgar'];
+        $v = self::verificar($t);
+        if (!$v['ok']) {
+            $m = self::TABLAS[$t][0] . ": no se purgó porque la verificación de integridad no cuadra ({$v['n_alterados']} alterados" . ($v['faltan'] ? ', faltan ' . implode(', ', $v['faltan']) : '') . ')';
+            \App\Core\Auth::log(null, $quien, 'retencion_omitida', $m);
+            return ['n' => 0, 'msg' => $m];
+        }
+        $pdo = DB::pdo(); $f = self::ancla($t); $antes = is_file($f) ? (string) file_get_contents($f) : null;
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $sello = (string) DB::val("SELECT sello FROM $t WHERE id = ?", [$hasta]);
+            $n = DB::run("DELETE FROM $t WHERE id <= ?", [$hasta]);
+            $a = self::leerAncla($t);
+            $a['base'] = ['id' => $hasta, 'sello' => $sello, 'fecha' => date('Y-m-d H:i:s')];
+            $a['primero'] = (int) (DB::val("SELECT MIN(id) FROM $t") ?: $hasta + 1);
+            // Los huecos y borrados ya reconocidos que quedaron dentro de lo purgado ya no aplican
+            foreach (['huecos', 'borrados'] as $k) if (isset($a[$k])) $a[$k] = array_values(array_filter($a[$k], fn($h) => $h[1] > $hasta));
+            $a['purgas'] = array_slice(array_merge($a['purgas'] ?? [], [['hasta' => $hasta, 'n' => $n, 'dias' => $dias, 'fecha' => date('Y-m-d H:i:s')]]), -50);
+            @mkdir(dirname($f), 0700, true);
+            file_put_contents($f, json_encode($a), LOCK_EX);
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            if ($antes !== null) file_put_contents($f, $antes, LOCK_EX);
+            throw $e;
+        }
+        $m = self::TABLAS[$t][0] . ": retención de $dias días, se purgaron $n registro(s) hasta el #$hasta; la cadena sigue desde su sello";
+        \App\Core\Auth::log(null, $quien, 'retencion', $m);
+        return ['n' => $n, 'msg' => $m];
+    }
+
+    /** Una vez al día (desde el programador): aplica RETENCION. Devuelve el texto para el log o null. */
+    public static function retencionDiaria(): ?string
+    {
+        $f = BASE_PATH . '/storage/cadena/retencion'; $hoy = date('Y-m-d');
+        if (is_file($f) && trim((string) file_get_contents($f)) === $hoy) return null;
+        @mkdir(dirname($f), 0700, true); file_put_contents($f, $hoy);
+        $out = [];
+        foreach (self::RETENCION as $t => [$col, $dias]) { $r = self::purgar($t, $col, $dias); if ($r['n'] || $r['msg'] !== 'nada que purgar') $out[] = $r['msg']; }
+        return $out ? implode(' · ', $out) : null;
     }
 
     public static function verificarTodo(): array

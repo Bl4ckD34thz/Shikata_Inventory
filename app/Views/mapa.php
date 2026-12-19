@@ -6,6 +6,8 @@ $estados = [
             'ok' => ['Sin avisos pendientes', 'var(--sg-ok)'], '_' => ['Sin escanear', 'var(--sg-neutro)']],
   'sal' => ['CRIT' => ['Crítico', 'var(--sg-crit)'], 'WARN' => ['Advertencia', 'var(--sg-warn)'], 'OK' => ['Sano', 'var(--sg-ok)'],
             'ERROR' => ['Sin healthcheck o no se pudo revisar', 'var(--sg-neutro)'], '_' => ['Sin healthcheck o no se pudo revisar', 'var(--sg-neutro)']],
+  'reb' => ['caido' => ['No contesta al vCenter', 'var(--sg-crit)'], '24h' => ['Arrancó hace menos de 24 h', 'var(--sg-serio)'], '7d' => ['Arrancó hace menos de 7 días', 'var(--sg-warn)'],
+            'ok' => ['Arrancó hace más de 7 días', 'var(--sg-ok)'], '_' => ['Sin dato de arranque', 'var(--sg-neutro)']],
 ];
 $cuenta = array_count_values(array_column($g['nodos'], 't'));
 $q = fn(array $c) => '/mapa?' . http_build_query(array_filter(array_merge(['vista' => $vista, 'sitio' => $f['sitio'], 'cat' => $f['cat']], $c), fn($v) => $v !== ''));
@@ -42,7 +44,7 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
           <div class="input-group input-group-sm" style="width:220px"><span class="input-group-text"><i class="bi bi-search"></i></span>
             <input id="mBuscar" class="form-control" placeholder="Buscar servidor, host…" aria-label="Buscar en el mapa"></div>
           <select id="mModo" class="form-select form-select-sm w-auto" aria-label="Color de los servidores">
-            <option value="tipo">Color: por tipo</option><option value="cve">Color: vulnerabilidades</option><option value="sal">Color: healthcheck</option>
+            <option value="tipo">Color: por tipo</option><option value="cve">Color: vulnerabilidades</option><option value="sal">Color: healthcheck</option><option value="reb">Color: último reinicio</option>
           </select>
           <button class="btn btn-sm btn-outline-primary" id="mEstilo" title="Cambiar entre estilo futuro y clásico" aria-pressed="false"></button>
           <button class="btn btn-sm btn-outline-secondary" id="mAjustar" title="Ajustar: ver todo el diagrama"><i class="bi bi-aspect-ratio"></i></button>
@@ -88,9 +90,11 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
   }
   const pintarLeyenda = modo => {
     const it = []; const visto = new Set();
-    for (const t in tipos) if (cuenta[t] && !(modo !== 'tipo' && t === 'srv')) { const k = tipos[t][0]; if (!visto.has(k)) { visto.add(k); it.push([tipos[t][1], k, Object.keys(tipos).filter(x => tipos[x][0] === k).reduce((a, x) => a + (cuenta[x] || 0), 0)]); } }
-    if (modo !== 'tipo') { const c = {}; datos.nodos.forEach(n => { if (n.t === 'srv') { const l = estados[modo][n[modo] ?? '_'][0]; c[l] = (c[l] || 0) + 1; } });
-      for (const k in estados[modo]) { const [l, col] = estados[modo][k]; if (!visto.has(l) && c[l]) { visto.add(l); it.push([col, 'Servidor: ' + l, c[l]]); } } }
+    const conEstado = t => t === 'srv' || (modo === 'reb' && t === 'esx');
+    for (const t in tipos) if (cuenta[t] && !(modo !== 'tipo' && conEstado(t))) { const k = tipos[t][0]; if (!visto.has(k)) { visto.add(k); it.push([tipos[t][1], k, Object.keys(tipos).filter(x => tipos[x][0] === k).reduce((a, x) => a + (cuenta[x] || 0), 0)]); } }
+    if (modo !== 'tipo') { const c = {}; const pre = modo === 'reb' ? '' : 'Servidor: ';
+      datos.nodos.forEach(n => { if (conEstado(n.t)) { const l = estados[modo][n[modo] ?? '_'][0]; c[l] = (c[l] || 0) + 1; } });
+      for (const k in estados[modo]) { const [l, col] = estados[modo][k]; if (!visto.has(l) && c[l]) { visto.add(l); it.push([col, pre + l, c[l]]); } } }
     ley.innerHTML = it.map(([c, n, v]) => `<span><i style="background:${c}"></i>${esc(n)} <b>${v.toLocaleString('es-MX')}</b></span>`).join('');
   };
   const m = ShikataMapa.montar(box, datos, {tipos, estados, alElegir: (n, vec) => {

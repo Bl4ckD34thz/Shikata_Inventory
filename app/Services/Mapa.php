@@ -36,9 +36,18 @@ class Mapa
         $g = new class { public array $n = []; public array $l = [];
             public function nodo(string $id, string $t, string $l, array $x = []): string { $this->n[$id] ??= ['id' => $id, 't' => $t, 'l' => $l] + $x; return $id; }
             public function liga(string $a, string $b): void { if ($a !== $b) $this->l[$a < $b ? "$a|$b" : "$b|$a"] = [$a, $b]; } };
+        $hx = HostsEsx::porNombre($c);
+        // Host ESX: su arranque (para colorear por reinicio) y el detalle
+        $esx = function (string $nom) use ($g, $hx) {
+            $h = $hx[$nom] ?? null;
+            $d = $nom . ($h ? ' · arrancó ' . date('d/m/Y H:i', strtotime((string) $h['arranque'])) . ($h['ult_causa'] && HostsEsx::tramo($h['arranque']) !== 'ok' ? ' (' . mb_strtolower(HostsEsx::CAUSAS[$h['ult_causa']][0] ?? '') . ')' : '')
+                             . ($h['conexion'] !== 'connected' ? ' · ' . $h['conexion'] : '') : '');
+            return $g->nodo('e:' . $nom, 'esx', self::corto($nom), ['d' => $d, 'h' => '/cambios/hosts?q=' . rawurlencode(self::corto($nom)),
+                            'reb' => $h ? ($h['conexion'] !== 'connected' ? 'caido' : HostsEsx::tramo($h['arranque'])) : null]);
+        };
         $sitio = trim((string) ($f['sitio'] ?? ''));
         $usa = fn($s) => $sitio === '' || $s['sitio'] === $sitio;
-        $addSrv = fn($s) => $g->nodo('s' . $s['id'], 'srv', $s['hostname'], ['h' => '/servidores/ver?id=' . $s['id'], 'sitio' => $s['sitio'], 'so' => $s['so'], 'prod' => $s['prod'], 'cve' => $s['cve'], 'sal' => $s['sal'], 'amb' => $s['amb']]);
+        $addSrv = fn($s) => $g->nodo('s' . $s['id'], 'srv', $s['hostname'], ['h' => '/servidores/ver?id=' . $s['id'], 'sitio' => $s['sitio'], 'so' => $s['so'], 'prod' => $s['prod'], 'cve' => $s['cve'], 'sal' => $s['sal'], 'amb' => $s['amb'], 'reb' => $s['reb']]);
 
         if ($vista === 'infra') {
             foreach ($srv as $s) {
@@ -48,7 +57,7 @@ class Mapa
                 if ($s['esx']) {
                     $vc = $s['vcl'] ? $g->nodo('v:' . $s['sitio'] . '/' . $s['vcl'], 'ubi', $s['vcl'], ['d' => 'Clúster vSphere en ' . $s['sitio']]) : $u;
                     if ($vc !== $u) $g->liga($u, $vc);
-                    $e = $g->nodo('e:' . $s['esx'], 'esx', self::corto($s['esx']), ['d' => $s['esx']]);
+                    $e = $esx($s['esx']);
                     $g->liga($vc, $e); $g->liga($e, $n);
                 } else $g->liga($u, $n);
             }
@@ -59,7 +68,7 @@ class Mapa
                 $k = $g->nodo('c' . $r['id'], 'clu', $r['nombre'] ?: $r['clave'], ['d' => ucfirst((string) $r['tipo']) . ' · ' . ($r['estado'] ?: 'sin estado'), 'h' => '/salud/clusters', 'est' => $r['estado']]);
                 $n = $s ? $addSrv($s) : $g->nodo('n:' . $r['nodo'], 'srv', $r['nodo'], ['d' => 'Nodo que no está en el inventario']);
                 $g->liga($k, $n);
-                if ($s && $s['esx']) $g->liga($n, $g->nodo('e:' . $s['esx'], 'esx', self::corto($s['esx']), ['d' => $s['esx']]));
+                if ($s && $s['esx']) $g->liga($n, $esx($s['esx']));
             }
         } elseif ($vista === 'software') {
             $ids = array_column(DB::all("SELECT MAX(id) id FROM dsc_escaneos WHERE cuenta_id = ? AND estado = 'ok' GROUP BY servidor_id", [$c]), 'id');
@@ -96,13 +105,13 @@ class Mapa
     public static function servidoresBase(int $c): array
     {
         $cve = Cve::ultimos($c); $sal = Salud::ultimos($c); $sp = array_map([Csd::class, 'normal'], Csd::sitiosProd($c)); $r = [];
-        foreach (DB::all("SELECT s.id, s.hostname, s.sitio, s.so, s.so_version, s.fabricante, s.modelo, s.vm_id, s.entorno, s.ambiente, s.aplicativo, v.datacenter, v.cluster vcl, v.host_esx, v.nombre vm_nombre, s.ip_acceso
+        foreach (DB::all("SELECT s.id, s.hostname, s.sitio, s.so, s.so_version, s.fabricante, s.modelo, s.vm_id, s.entorno, s.ambiente, s.aplicativo, s.ultimo_reinicio, v.datacenter, v.cluster vcl, v.host_esx, v.nombre vm_nombre, s.ip_acceso
                           FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE s.cuenta_id = ? AND s.estado = 'activo'", [$c]) as $s) {
             $pl = Plataforma::de($s['vm_id'] ? (int) $s['vm_id'] : null, $s['fabricante'], $s['modelo']);
             $st = Plataforma::sitio($s['datacenter'], $s['sitio'], $pl) ?? ($pl === 'Físico' ? 'Físicos' : 'Sin sitio');
             $e = $cve[$s['id']] ?? null; $h = $sal[$s['id']] ?? null;
             $r[(int) $s['id']] = ['id' => (int) $s['id'], 'hostname' => (string) ($s['hostname'] ?: $s['vm_nombre'] ?: $s['ip_acceso'] ?: 'id ' . $s['id']), 'sitio' => $st, 'so' => trim(preg_replace('/\s*\(.*\)$/', '', (string) $s['so'])),
-                'esx' => (string) $s['host_esx'], 'vcl' => (string) $s['vcl'], 'aplic' => trim((string) $s['aplicativo']), 'amb' => (string) $s['ambiente'],
+                'esx' => (string) $s['host_esx'], 'vcl' => (string) $s['vcl'], 'aplic' => trim((string) $s['aplicativo']), 'amb' => (string) $s['ambiente'], 'reb' => HostsEsx::tramo($s['ultimo_reinicio']),
                 'prod' => in_array(Csd::normal($st), $sp, true) || stripos((string) $s['entorno'], 'prod') !== false,
                 'cve' => !$e || $e['estado'] !== 'ok' ? null : ($e['criticos'] ? 'crit' : ($e['importantes'] ? 'imp' : ($e['moderados'] || $e['bajos'] ? 'mod' : 'ok'))),
                 'sal' => !$h ? null : ($h['estado'] !== 'ok' ? 'ERROR' : (in_array($h['peor'], ['CRIT', 'WARN'], true) ? $h['peor'] : 'OK'))];

@@ -356,6 +356,27 @@ class InventarioController extends Controller
         $this->render('vmware/eventos', ['titulo' => 'Eventos del vCenter', 'filas' => $filas, 'resumen' => $resumen, 'usuarios' => $usuarios, 'q' => $q, 'tipo' => $tipo, 'dias' => $dias]);
     }
 
+    /** Hosts ESXi: arranque de cada uno y su historial de reinicios (PSOD, ordenado, sin aviso) con las VMs que reinició HA */
+    public function hostsEsx(): void
+    {
+        $id = Cuenta::id();
+        $dias = (int) $this->input('dias', 30) ?: 30; $q = trim((string) $this->input('q', ''));
+        $w = 'r.cuenta_id = ? AND r.arranque >= datetime(\'now\',\'localtime\', ?)'; $p = [$id, "-$dias days"];
+        if ($q !== '') { $w .= ' AND (r.host_nombre LIKE ? OR r.cluster LIKE ? OR r.vms_ha_lista LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%"); }
+        $reinicios = DB::all("SELECT r.*, vc.nombre vcenter FROM reinicios_esx r LEFT JOIN vcenters vc ON vc.id = r.vcenter_id WHERE $w ORDER BY r.arranque DESC LIMIT 1000", $p);
+        $wh = 'h.cuenta_id = ? AND h.desaparecido_en IS NULL'; $ph = [$id];
+        if ($q !== '') { $wh .= ' AND (h.nombre LIKE ? OR h.cluster LIKE ?)'; array_push($ph, "%$q%", "%$q%"); }
+        $hosts = DB::all("SELECT h.*, vc.nombre vcenter, (SELECT COUNT(*) FROM vm_vmware v WHERE v.vcenter_id = h.vcenter_id AND v.host_esx = h.nombre AND v.desaparecida_en IS NULL AND v.power = 'poweredOn') vms
+                          FROM hosts_esx h LEFT JOIN vcenters vc ON vc.id = h.vcenter_id WHERE $wh ORDER BY h.arranque DESC", $ph);
+        if ($this->input('exportar'))
+            $this->csv('shikata_reinicios_esx_' . date('Ymd_His') . '.csv', ['Arranque', 'Host', 'Cluster', 'vCenter', 'Causa', 'Sin servicio desde', 'Minutos fuera', 'Quién', 'VMs que reinició HA', 'Arranque anterior'],
+                array_map(fn($r) => [$r['arranque'], $r['host_nombre'], $r['cluster'], $r['vcenter'], \App\Services\HostsEsx::CAUSAS[$r['causa']][0] ?? $r['causa'], $r['caida_en'],
+                    $r['caida_en'] ? (int) round((strtotime($r['arranque']) - strtotime($r['caida_en'])) / 60) : null, $r['usuario'],
+                    implode(' ', json_decode((string) $r['vms_ha_lista'], true) ?: []), $r['arranque_antes']], $reinicios));
+        $this->render('vmware/hosts', ['titulo' => 'Hosts ESXi y reinicios', 'reinicios' => $reinicios, 'hosts' => $hosts, 'dias' => $dias, 'q' => $q,
+            'sinBarrido' => !DB::val('SELECT 1 FROM hosts_esx WHERE cuenta_id = ? LIMIT 1', [$id])]);
+    }
+
     public function ayuda(): void
     {
         $this->render('ayuda', ['titulo' => 'Manual de uso']);

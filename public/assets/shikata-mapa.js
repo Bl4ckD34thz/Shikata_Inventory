@@ -30,7 +30,8 @@
     const tipos = opc.tipos, est = opc.estados;
     const leerColores = () => { colores = {}; for (const k in tipos) colores['t:' + k] = resolver(tipos[k][1]); for (const m in est) for (const k in est[m]) colores[m + ':' + k] = resolver(est[m][k][1]);
       colores.liga = css('--sg-eje') || '#999'; colores.tinta = css('--sg-tinta') || '#222'; colores.tinta2 = css('--sg-tinta2') || '#666'; colores.sup = css('--sg-sup') || '#fff'; colores.neutro = css('--sg-neutro') || '#aaa'; };
-    const color = n => modo !== 'tipo' && n.t === 'srv' ? (colores[modo + ':' + (n[modo] ?? '_')] || colores.neutro) : (futuro ? NEON[n.c] || NEON[n.t] || '#38bdf8' : colores['t:' + (n.c && tipos[n.c] ? n.c : n.t)]);
+    const conEstado = n => n.t === 'srv' || (modo === 'reb' && n.t === 'esx');
+    const color = n => modo !== 'tipo' && conEstado(n) ? (colores[modo + ':' + (n[modo] ?? '_')] || colores.neutro) : (futuro ? NEON[n.c] || NEON[n.t] || '#38bdf8' : colores['t:' + (n.c && tipos[n.c] ? n.c : n.t)]);
 
     /* ---------- simulación ---------- */
     function quad(ns) {
@@ -295,7 +296,7 @@
       if (!n) { tip.style.display = 'none'; return; }
       tip.innerHTML = `<div class="sg-tip-t">${esc(n.l)}</div><div class="sg-tip-f"><i style="background:${color(n)}"></i><span>${esc((tipos[n.t] || ['?'])[0])}${n.prod ? ' · PROD' : ''}</span><b>${vec.get(n).size} relación(es)</b></div>`
         + (n.d ? `<div class="sg-tip-n">${esc(n.d)}</div>` : '') + (n.so ? `<div class="sg-tip-n">${esc(n.so)}</div>` : '')
-        + (modo !== 'tipo' && n.t === 'srv' ? `<div class="sg-tip-n">${esc(est[modo][n[modo] ?? '_']?.[0] ?? '')}</div>` : '');
+        + (modo !== 'tipo' && conEstado(n) ? `<div class="sg-tip-n">${esc(est[modo][n[modo] ?? '_']?.[0] ?? '')}</div>` : '');
       tip.style.display = 'block'; const r = tip.getBoundingClientRect();
       tip.style.left = (ev.clientX + 14 + r.width > innerWidth ? ev.clientX - r.width - 14 : ev.clientX + 14) + 'px';
       tip.style.top = (ev.clientY + 14 + r.height > innerHeight ? ev.clientY - r.height - 14 : ev.clientY + 14) + 'px';

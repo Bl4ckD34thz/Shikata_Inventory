@@ -102,6 +102,7 @@ $r->post('/servidores/operacion/aplicar', 'InventarioController@operacionAplicar
 $r->get('/vmware', 'InventarioController@vmware');
 $r->get('/cambios', 'InventarioController@cambios');
 $r->get('/cambios/eventos', 'InventarioController@eventos');
+$r->get('/cambios/hosts', 'InventarioController@hostsEsx');
 $r->post('/cambios/nota', 'InventarioController@notaCambio');
 $r->post('/notificaciones/vistas', 'PerfilController@notificacionesVistas');
 $r->post('/notificaciones/limpiar', 'PerfilController@notificacionesLimpiar');

@@ -48,6 +48,7 @@ class Tablero
             'clusters' => $win ? [] : self::clusters($cuenta),   // el healthcheck de Failover Cluster aún no existe
             'pqc' => self::postcuantico($cuenta),
             'vmware' => self::vmware($cuenta),
+            'esx' => HostsEsx::tablero($cuenta),
         ];
     }
 

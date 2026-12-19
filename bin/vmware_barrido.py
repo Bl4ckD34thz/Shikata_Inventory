@@ -27,6 +27,9 @@ EVENTOS_VM = ['VmCreatedEvent', 'VmClonedEvent', 'VmDeployedEvent', 'VmRegistere
               'VmGuestRebootEvent', 'VmReconfiguredEvent', 'VmMigratedEvent', 'VmRelocatedEvent', 'VmUuidChangedEvent']
 # Privilegios que no cambian nada (un rol «Read-only» de vCenter solo tiene estos)
 PRIV_LECTURA = {'System.Anonymous', 'System.View', 'System.Read'}
+# Hosts ESXi: arranque y estado (si cambia runtime.bootTime entre dos barridos, el host se reinició)
+PROPS_HOST = ['name', 'parent', 'runtime.bootTime', 'runtime.connectionState', 'runtime.powerState', 'runtime.inMaintenanceMode',
+              'overallStatus', 'summary.hardware.vendor', 'summary.hardware.model', 'config.product.fullName']
 PROPS_VM = ['name', 'runtime.powerState', 'guest.hostName', 'guest.ipAddress', 'guest.net', 'config.uuid',
             'config.instanceUuid', 'config.guestFullName', 'guest.guestFullName', 'guest.toolsRunningStatus',
             'config.template', 'runtime.host', 'config.hardware.numCPU', 'config.hardware.memoryMB', 'config.version']
@@ -245,6 +248,43 @@ class VC:
         return out
 
 
+    def eventos_de(self, tipo, mo, desde, hasta, recursion='self', maximo=3000):
+        """Todos los eventos de una entidad (host o cluster) en una ventana; para explicar un reinicio de host."""
+        r = self.soap(f'<CreateCollectorForEvents><_this type="EventManager">{self.em}</_this><filter>'
+                      f'<entity><entity type="{tipo}">{mo}</entity><recursion>{recursion}</recursion></entity>'
+                      f'<time><beginTime>{escape(desde)}</beginTime><endTime>{escape(hasta)}</endTime></time></filter></CreateCollectorForEvents>', 120)
+        col = r.findtext(f'.//{NS}returnval')
+        out = []
+        try:
+            self.soap(f'<RewindCollector><_this type="EventHistoryCollector">{col}</_this></RewindCollector>', 60)
+            while len(out) < maximo:
+                r = self.soap(f'<ReadNextEvents><_this type="EventHistoryCollector">{col}</_this><maxCount>500</maxCount></ReadNextEvents>', 120)
+                lote = r.findall(f'.//{NS}returnval')
+                if not lote: break
+                for e in lote:
+                    vm = e.find(f'{NS}vm')
+                    out.append({'tipo': e.findtext(f'{NS}eventTypeId') or e.get(XSI) or '?', 'fecha': e.findtext(f'{NS}createdTime'),
+                                'usuario': e.findtext(f'{NS}userName') or None, 'vm': vm.findtext(f'{NS}name') if vm is not None else None,
+                                'mensaje': (e.findtext(f'{NS}fullFormattedMessage') or '')[:400]})
+                if len(lote) < 500: break
+        finally:
+            try: self.soap(f'<DestroyCollector><_this type="EventHistoryCollector">{col}</_this></DestroyCollector>', 30)
+            except Exception: pass
+        return out
+
+
+def iso_utc(t):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+
+
+def epoch(v):
+    """Fecha ISO del vCenter (con o sin fracción, Z o desfase) → epoch; None si no se entiende."""
+    import datetime as dt
+    if not v: return None
+    try: return dt.datetime.fromisoformat(v.replace('Z', '+00:00')).timestamp()
+    except ValueError: return None
+
+
 def txt(v):
     return v.text if v is not None and v.text is not None else None
 
@@ -277,9 +317,10 @@ def main():
         vc.iniciar(cfg['usuario'], cfg['password'])
         if cfg.get('solo_probar'):
             vc.cerrar(); salir(True, version=vc.version, vms=[], huella=vc.huella_vista)
-        # nombres de hosts ESXi y su cluster
+        # hosts ESXi (nombre, cluster, arranque y estado)
         hv = vc.vista(vc.root, 'HostSystem')
-        hosts = {mo: (txt(p.get('name')), p.get('parent')) for mo, p in vc.objetos(hv, 'HostSystem', ['name', 'parent'])}
+        hprops = vc.objetos(hv, 'HostSystem', PROPS_HOST)
+        hosts = {mo: (txt(p.get('name')), p.get('parent')) for mo, p in hprops}
         cv = vc.vista(vc.root, 'ComputeResource')
         clusters = {mo: txt(p.get('name')) for mo, p in vc.objetos(cv, 'ComputeResource', ['name'])}
         vms = []
@@ -309,12 +350,34 @@ def main():
                     'ram_mb': int(txt(p.get('config.hardware.memoryMB')) or 0) or None,
                     'hw_version': txt(p.get('config.version')),
                 })
+        # Hosts que arrancaron desde «hosts_desde»: se leen sus eventos y los de HA de su cluster para saber por qué
+        hdesde = epoch(cfg.get('hosts_desde'))
+        lista_h = []
+        for mo, p in hprops:
+            par = p.get('parent')
+            boot = txt(p.get('runtime.bootTime'))
+            h = {'moref': mo, 'nombre': txt(p.get('name')), 'cluster': clusters.get(txt(par)) if par is not None else None,
+                 'boot': boot, 'conexion': txt(p.get('runtime.connectionState')), 'power': txt(p.get('runtime.powerState')),
+                 'mantenimiento': 1 if txt(p.get('runtime.inMaintenanceMode')) == 'true' else 0, 'estado': txt(p.get('overallStatus')),
+                 'fabricante': txt(p.get('summary.hardware.vendor')), 'modelo': txt(p.get('summary.hardware.model')),
+                 'version': txt(p.get('config.product.fullName'))}
+            b = epoch(boot)
+            if hdesde and b and b >= hdesde:
+                ini, fin = iso_utc(b - 3 * 3600), iso_utc(min(time.time(), b + 1800))
+                try:
+                    h['eventos_host'] = vc.eventos_de('HostSystem', mo, ini, fin)
+                    if par is not None and par.get('type') == 'ClusterComputeResource':
+                        h['eventos_ha'] = [e for e in vc.eventos_de('ClusterComputeResource', txt(par), ini, fin, 'all', 5000)
+                                           if 'vSphere HA' in e['mensaje'] or '.ha.' in e['tipo'].lower()]
+                except Exception as e:
+                    h['eventos_error'] = str(e)[:300]
+            lista_h.append(h)
         eventos, eventos_error = None, None
         if cfg.get('eventos_desde'):
             try: eventos = vc.eventos(cfg['eventos_desde'])
             except Exception as e: eventos_error = str(e)[:300]
         vc.cerrar()
-        salir(True, version=vc.version, vms=vms, eventos=eventos, eventos_error=eventos_error, permisos=permisos, huella=vc.huella_vista)
+        salir(True, version=vc.version, vms=vms, hosts=lista_h, eventos=eventos, eventos_error=eventos_error, permisos=permisos, huella=vc.huella_vista)
     except SystemExit:
         raise
     except Exception as e:

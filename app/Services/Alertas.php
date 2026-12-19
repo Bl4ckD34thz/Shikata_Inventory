@@ -15,7 +15,7 @@ class Alertas
         'correo'  => ['Correo (SMTP)', 'envelope'],
     ];
     /** Tipos de cambio que avisan por defecto */
-    public const DEFECTO = ['nueva', 'desaparecio', 'renombrada', 'apagada', 'migrada', 'efimera', 'plantilla'];
+    public const DEFECTO = ['nueva', 'desaparecio', 'renombrada', 'apagada', 'migrada', 'efimera', 'plantilla', 'host_reinicio', 'host_desconectado'];
     private const MAX_LINEAS = 40;
 
     /** Cambios de una corrida (VMware + GCP) con su indicador de producción */

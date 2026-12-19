@@ -186,6 +186,27 @@ $pulso = [
   'pAct' => ['titulo' => 'Corridas (30 días)', 'icono' => 'activity', 'valor' => array_sum($actDia), 'estado' => 'info', 'sub' => \App\Core\I18n::t('barridos, recolecciones y mediciones'), 'serie' => $actDia, 'href' => '/corridas',
     'delta' => ['v' => array_sum(array_slice($actDia, -7)), 'texto' => 'en los últimos 7 días', 'bueno' => 'neutro']],
 ];
+/* Hosts ESXi: mosaicos, reinicios por semana y causa, y el «rack» de hosts por cluster */
+$ex = $g['esx'] ?? null;
+if ($ex && $ex['total']) {
+  $caidos = $ex['total'] - $ex['conectados'];
+  $pulsoEsx = [
+    'hEsxCon' => ['titulo' => 'Hosts ESXi conectados', 'icono' => 'hdd-rack', 'valor' => $ex['conectados'], 'sub' => 'de ' . $ex['total'] . ' hosts' . ($ex['mantenimiento'] ? ' · ' . $ex['mantenimiento'] . ' en mantenimiento' : ''),
+                  'estado' => $caidos ? 'crit' : 'ok', 'estadoTxt' => $caidos ? "$caidos no contestan al vCenter" : 'Todos conectados', 'anillo' => round($ex['conectados'] / $ex['total'] * 100), 'href' => '/cambios/hosts'],
+    'hEsxReb' => ['titulo' => 'Reinicios de hosts', 'icono' => 'arrow-repeat', 'valor' => $ex['r30'], 'sub' => 'últimos 30 días' . ($ex['malas30'] ? ' · ' . $ex['malas30'] . ' no planeados' : ''),
+                  'estado' => $ex['malas30'] ? 'crit' : ($ex['r30'] ? 'warn' : 'ok'), 'estadoTxt' => $ex['malas30'] ? 'Caídas no planeadas (PSOD o sin aviso)' : 'Sin caídas no planeadas', 'serie' => $ex['serieReb'], 'href' => '/cambios/hosts'],
+    'hEsxHa' => ['titulo' => 'VMs reiniciadas por HA', 'icono' => 'shuffle', 'valor' => $ex['ha30'], 'sub' => 'últimos 30 días', 'estado' => $ex['ha30'] ? 'serio' : 'ok',
+                 'estadoTxt' => $ex['ha30'] ? 'HA tuvo que mover VMs' : 'HA no ha tenido que actuar', 'serie' => $ex['serieHa'], 'href' => '/cambios/hosts'],
+    'hEsxDias' => ['titulo' => 'Días sin caída de host', 'icono' => 'calendar-check', 'valor' => $ex['dias_sin_caida'], 'sub' => $ex['ult_mala'] ? 'última: ' . date('d/m/Y H:i', strtotime($ex['ult_mala'])) : 'desde que se vigilan',
+                   'estado' => $ex['dias_sin_caida'] === null ? null : ($ex['dias_sin_caida'] < 7 ? 'crit' : ($ex['dias_sin_caida'] < 30 ? 'warn' : 'ok')), 'href' => '/cambios/hosts'],
+  ];
+  foreach ($pulsoEsx as $k => $d) {
+    foreach (['titulo', 'estadoTxt', 'sub'] as $c) if (!empty($d[$c])) $d[$c] = \App\Core\I18n::t($d[$c]);
+    $charts[$k] = ['mosaico', $d];
+  }
+  $charts['gEsxSem'] = ['columnas', ['titulo' => 'Reinicios de hosts ESXi por semana', 'x' => $ex['semanas']['x'], 'series' => array_map(fn($x) => ['nombre' => \App\Core\I18n::t($x['nombre'])] + $x, $ex['semanas']['series']),
+    'vacio' => 'Ningún host ESXi se ha reiniciado en 12 semanas.']];
+}
 // el traductor no entra a los scripts: los textos de los mosaicos se traducen aquí
 $tr = fn($x) => \App\Core\I18n::t($x);
 foreach ($pulso as $k => $d) {
@@ -304,11 +325,45 @@ foreach ($pulso as $k => $d) {
       <?php endforeach ?></div>
       <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Sin VMware Tools, vCenter no ve la IP ni el hostname de la VM y no se puede apagar limpio. <a href="/vmware">Ir a VMware →</a></p></div></div></div>
 </div>
+<?php if ($ex && $ex['total']):
+  $esxT = ['caido' => ['No contesta al vCenter', 'var(--sg-crit)', 'x-octagon-fill'], '24h' => ['Arrancó hace menos de 24 h', 'var(--sg-serio)', 'arrow-repeat'],
+         '7d' => ['Arrancó hace menos de 7 días', 'var(--sg-warn)', 'clock-history'], 'ok' => ['Más de 7 días arriba', 'var(--sg-ok)', 'check-circle-fill'], '_' => ['Sin dato de arranque', 'var(--sg-neutro)', 'question-circle']];
+  $cnt = []; foreach ($ex['grupos'] as $hs) foreach ($hs as $h) $cnt[$h['t']] = ($cnt[$h['t']] ?? 0) + 1; ?>
+<div class="d-flex align-items-center mt-4 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-hdd-rack me-1"></i>Hosts ESXi</h6>
+  <small class="ms-auto text-body-secondary">Arranque de cada host en cada barrido de VMware · PSOD, reinicios y VMs que movió HA · <a href="/cambios/hosts">ver detalle →</a></small></div>
+<div class="row g-3 mb-3">
+  <?php foreach (array_keys($pulsoEsx) as $k): ?><div class="col-6 col-xl-3"><div id="<?= $k ?>" class="h-100"></div></div><?php endforeach ?>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-xl-7"><div class="atl-card h-100"><div class="card-header d-flex align-items-center"><span><i class="bi bi-hdd-rack-fill me-2"></i>Rack de hosts <small class="text-body-secondary fw-normal ms-1">por cluster · color = último arranque</small></span>
+      <button type="button" class="sg-btn-tabla ms-auto" data-sg-rack title="Ver como tabla" aria-label="Ver como tabla"><i class="bi bi-table"></i></button></div>
+    <div class="p-3">
+      <div class="sg-ley mb-3"><?php foreach ($esxT as $k => [$t, $c, $i]): if (empty($cnt[$k])) continue; ?><span><i style="background:<?= $c ?>"></i><?= e($t) ?> <b><?= $cnt[$k] ?></b></span><?php endforeach ?></div>
+      <div class="sg-rack" id="esxRack">
+        <?php foreach ($ex['grupos'] as $grupo => $hs): ?>
+          <div class="sg-rack-g"><div class="sg-rack-t"><?= e($grupo) ?> <span class="text-body-secondary">· <?= count($hs) ?></span></div><div class="sg-rack-hs">
+          <?php foreach ($hs as $h): [$tt, $c, $i] = $esxT[$h['t']];
+            $tip = $h['n'] . ' · ' . $tt . ($h['arranque'] ? ' · arrancó ' . date('d/m/Y H:i', strtotime($h['arranque'])) : '') . ($h['causa'] ? ' · ' . $h['causa'] : '') . ($h['mant'] ? ' · en mantenimiento' : ''); ?>
+            <a class="sg-rack-h<?= in_array($h['t'], ['caido', '24h'], true) ? ' sg-rack-alerta' : '' ?>" style="--c:<?= $c ?>" href="/cambios/hosts?q=<?= e(rawurlencode($h['n'])) ?>" title="<?= e($tip) ?>" aria-label="<?= e($tip) ?>">
+              <i class="bi bi-<?= $i ?>"></i><span><?= e($h['n']) ?></span><?= $h['mant'] ? '<i class="bi bi-cone-striped ms-auto" title="mantenimiento"></i>' : '' ?></a>
+          <?php endforeach ?></div></div>
+        <?php endforeach ?>
+      </div>
+      <div class="sg-tablaw d-none" id="esxRackTabla"><table class="table table-sm small mb-0"><thead><tr><th>Host</th><th>Cluster</th><th>Estado</th><th>Último arranque</th><th>Causa</th></tr></thead><tbody>
+        <?php foreach ($ex['grupos'] as $grupo => $hs) foreach ($hs as $h): ?><tr><td><?= e($h['n']) ?></td><td><?= e($grupo) ?></td><td><?= e($esxT[$h['t']][0]) ?></td><td><?= $h['arranque'] ? fecha($h['arranque'], true) : '' ?></td><td><?= e((string) $h['causa']) ?></td></tr><?php endforeach ?>
+      </tbody></table></div>
+    </div></div></div>
+  <div class="col-xl-5"><div class="atl-card h-100"><?= $card('gEsxSem', 'bar-chart-steps', 'Reinicios por semana', 'por causa · 12 semanas') ?><div class="p-3" id="gEsxSem"></div>
+    <p class="small text-body-secondary mb-0 px-3 pb-3"><i class="bi bi-info-circle me-1"></i>Un PSOD o un host que se pierde sin aviso hace que vSphere HA reinicie sus VMs en otros hosts: revisa después los servidores que se movieron (montajes, red, servicios).</p></div></div>
+</div>
+<?php endif ?>
 </div><!-- /sg-tablero -->
 <?php ob_start() ?>
 <script>
 (() => { const C = <?= json_encode($charts, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-  for (const id in C) { const box = document.getElementById(id); if (box) SG.montar(box, C[id][0], C[id][1]); } })();
+  for (const id in C) { const box = document.getElementById(id); if (box) SG.montar(box, C[id][0], C[id][1]); }
+  document.querySelector('[data-sg-rack]')?.addEventListener('click', ev => { const b = ev.currentTarget; b.classList.toggle('active');
+    document.getElementById('esxRack').classList.toggle('d-none'); document.getElementById('esxRackTabla').classList.toggle('d-none'); }); })();
 </script>
 <?php $scripts = ($scripts ?? '') . ob_get_clean() ?>
 

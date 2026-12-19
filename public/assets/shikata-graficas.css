@@ -180,3 +180,19 @@ a.sg-mo:hover { transform:translateY(-3px); box-shadow:0 12px 28px rgba(0,0,0,.1
 .sg-pantalla.sg-pantalla-fija { position: fixed; inset: 0; z-index: 1090; }
 .sg-pantalla:fullscreen .sg-pantalla-lienzo, .sg-pantalla.sg-pantalla-fija .sg-pantalla-lienzo { height: calc(100vh - 7.5rem) !important; max-height: none !important; }
 .sg-pantalla:fullscreen .sg-pantalla-tabla, .sg-pantalla.sg-pantalla-fija .sg-pantalla-tabla { max-height: calc(100vh - 7.5rem) !important; }
+
+/* Rack de hosts ESXi (tablero): una ficha por host, agrupadas por cluster; el color es el estado, el texto va en tinta normal */
+.sg-rack { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:1rem; }
+.sg-rack-t { font-size:.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.03em; margin-bottom:.4rem; color:var(--bs-secondary-color); }
+.sg-rack-hs { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:4px; }
+.sg-rack a.sg-rack-h, .sg-rack-h { position:relative; display:flex; align-items:center; gap:.4rem; min-height:34px; padding:.3rem .55rem .3rem .65rem; border-radius:6px; font-size:.78rem;
+  color:var(--bs-body-color); text-decoration:none; background:color-mix(in srgb, var(--c) 14%, var(--bs-body-bg)); border:1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  transition:transform .15s ease, box-shadow .15s ease; overflow:hidden; }
+.sg-rack-h::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--c); }
+.sg-rack-h > .bi:first-child { color:var(--c); font-size:.85rem; }
+.sg-rack-h span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.sg-rack a.sg-rack-h:hover, .sg-rack a.sg-rack-h:focus-visible { transform:translateY(-2px); box-shadow:0 6px 16px rgba(0,0,0,.12); color:var(--bs-body-color); outline:none; }
+.sg-rack-alerta::after { content:""; position:absolute; inset:-1px; border-radius:6px; border:2px solid var(--c); animation:sgRackLatido 1.8s ease-out infinite; pointer-events:none; }
+@keyframes sgRackLatido { 0% { opacity:.9; } 70%, 100% { opacity:0; transform:scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .sg-rack-alerta::after { animation:none; opacity:.6; } .sg-rack-h { transition:none; } }
+@media (forced-colors: active) { .sg-rack-h { border:1px solid CanvasText; } .sg-rack-h::before { background:CanvasText; } }
