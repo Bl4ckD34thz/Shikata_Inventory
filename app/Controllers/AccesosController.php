@@ -16,7 +16,9 @@ class AccesosController extends Controller
         foreach ($srv as &$s) { $s['sk'] = Csd::sitioClave($s); $s['sitio_n'] = Csd::sitioNombre($s['sk'], $s); } unset($s);
         $ult = Accesos::ultimos($id);
         // Linux y Windows por separado: solo el sistema escogido (lista y números)
-        $srv = array_values(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])));
+        // ?sin=1 (desde el aviso de Autorizadas): solo los Linux sin escaneo de cuentas, aunque tengan motivo, para ver por qué
+        $sin = !empty($_GET['sin']) ? array_flip(Accesos::sinEscaneo($id)) : null;
+        $srv = array_values(array_filter($srv, fn($s) => $sin !== null ? isset($sin[(int) $s['id']]) : (!$s['motivo'] || isset($ult[$s['id']]))));
         $sisN = Sistema::conteo($srv, $id);
         $srv = Sistema::filtrar($srv, $id);
         $ult = Sistema::filtrarLlaves($ult, $id);
@@ -34,7 +36,7 @@ class AccesosController extends Controller
             'sa' => array_count_values(array_map(fn($e) => $e['sa_estado'] ?: 'no_corrido', $ok))];
         $creds = DB::all('SELECT id, nombre, usuario, auth, become FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre', [$id]);
         $this->render('accesos/index', ['avance' => Avance::accesos($id, Sistema::actual()), 'titulo' => 'Cuentas y sudo', 'srv' => $srv, 'sisN' => $sisN,
-            'ult' => $ult, 'creds' => $creds, 'kpi' => $kpi,
+            'ult' => $ult, 'creds' => $creds, 'kpi' => $kpi, 'sin' => $sin !== null,
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'acc' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'acc' ORDER BY c.id DESC LIMIT 8", [$id])]);
     }
@@ -138,8 +140,7 @@ class AccesosController extends Controller
             'win' => array_flip(array_map(fn($s) => (int) $s['id'], array_filter(Csd::medibles($id), [WinModulo::class, 'es']))),
             'cambiosUlt' => CuentasCambio::ultimos($id),
             'dondeCta' => CuentasCambio::donde($id, $todas),
-            'sinEscaneo' => (function () use ($id, $todas) { $con = array_flip(array_map(fn($x) => (int) $x['servidor_id'], $todas));
-                return count(array_filter(Csd::medibles($id), fn($s) => !WinModulo::es($s) && !isset($con[(int) $s['id']]))); })(),
+            'sinEscaneo' => count(Accesos::sinEscaneo($id, $todas)),
             'creds' => DB::all("SELECT id, nombre, usuario FROM credenciales WHERE cuenta_id = ? AND activo = 1 AND become <> 'ninguno' AND COALESCE(sistema, 'linux') = 'linux' ORDER BY prioridad, nombre", [$id]),
             'cambios' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'cta' ORDER BY c.id DESC LIMIT 8", [$id])]);
     }

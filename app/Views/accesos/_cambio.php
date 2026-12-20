@@ -5,7 +5,7 @@ use App\Services\CuentasCambio; ?>
   <div class="modal-header"><h5 class="modal-title"><i class="bi bi-person-gear text-primary me-2"></i><span id="cTit"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
   <div class="modal-body"><div class="row g-3">
     <div class="col-12"><div class="small text-body-secondary mb-1"><span id="cCuantas"></span></div>
-      <div class="alert alert-warning small py-2 mb-2 d-none" id="cSinEsc"><i class="bi bi-info-circle me-1"></i><b><?= (int) ($sinEscaneo ?? 0) ?></b> servidor(es) Linux todavía no tienen escaneo de cuentas: no se incluyen. Escanéalos en <a href="/accesos">Servidores</a> y vuelve a lanzarlo para cubrirlos.</div><div class="d-flex flex-wrap gap-1" style="max-height:110px;overflow:auto" id="cChips"></div></div>
+      <div class="alert alert-warning small py-2 mb-2 d-none" id="cSinEsc"><i class="bi bi-info-circle me-1"></i><b><?= (int) ($sinEscaneo ?? 0) ?></b> servidor(es) Linux todavía no tienen escaneo de cuentas: no se incluyen. Escanéalos en <a href="/accesos?sin=1&amp;sistema=linux">Servidores</a> y vuelve a lanzarlo para cubrirlos.</div><div class="d-flex flex-wrap gap-1" style="max-height:110px;overflow:auto" id="cChips"></div></div>
 
     <div class="col-12"><div class="btn-group w-100" role="group" aria-label="Modo">
       <input type="radio" class="btn-check" name="modo" value="simular" id="cSim" checked><label class="btn btn-outline-info" for="cSim"><i class="bi bi-eye me-1"></i>Simular (no cambia nada)</label>

@@ -10,7 +10,7 @@ DEST="${1:?Usage: bin/exportar_publico.sh <destination>}"
 mkdir -p "$DEST"
 
 rsync -a --delete \
-  --exclude='/.git/' --exclude='/storage/' --exclude='/node_modules/' --exclude='/vendor/wheels/' \
+  --exclude='/.git/' --exclude='/.claude/' --exclude='/storage/' --exclude='/node_modules/' --exclude='/vendor/wheels/' \
   --exclude='/.venv/' --exclude='/.venv-csd/' --exclude='__pycache__/' --exclude='*.pyc' \
   --exclude='*.run.py' --exclude='sfit.pl' --exclude='/csd/' --exclude='/~/' \
   --exclude='*.bak*' --exclude='*.orig' --exclude='*.db' --exclude='*.shkkey' \

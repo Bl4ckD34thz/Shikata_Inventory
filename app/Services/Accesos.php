@@ -567,6 +567,13 @@ class Accesos
     }
 
     /** Cuentas del último escaneo OK de cada servidor (o de uno), con su vigencia calculada a hoy */
+    /** Servidores Linux medibles sin cuentas en su último escaneo (nunca revisados, con error o sin acceso): ids */
+    public static function sinEscaneo(int $cuenta, ?array $todas = null): array
+    {
+        $con = array_flip(array_map(fn($x) => (int) $x['servidor_id'], $todas ?? self::cuentasFlota($cuenta)));
+        return array_values(array_map(fn($s) => (int) $s['id'], array_filter(Csd::medibles($cuenta), fn($s) => !WinModulo::es($s) && !isset($con[(int) $s['id']]))));
+    }
+
     public static function cuentasFlota(int $cuenta, int $dias = self::DIAS_AVISO, ?int $servidor = null, ?int $escaneo = null): array
     {
         if ($escaneo) $rows = DB::all('SELECT c.*, e.servidor_id, e.host, e.ip, e.fecha FROM acc_cuentas c JOIN acc_escaneos e ON e.id = c.escaneo_id WHERE e.id = ? AND e.cuenta_id = ?', [$escaneo, $cuenta]);

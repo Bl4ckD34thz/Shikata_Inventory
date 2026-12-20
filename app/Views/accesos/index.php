@@ -36,6 +36,11 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
 
 <div class="mb-3"><?php $av = ['id' => 'gAvA', 'titulo' => 'Avance de Cuentas y sudo', 'icono' => 'bar-chart-steps', 'd' => $avance]; require __DIR__ . '/../layout/_avance.php'; ?></div>
 
+<?php if ($sin): ?>
+<div class="alert alert-warning small d-flex align-items-center gap-2 mb-2"><i class="bi bi-funnel"></i>
+  <div><span>Solo los</span> <b><?= count($srv) ?></b> <span>servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los que no se pueden marcar dicen por qué en la última columna.</span></div>
+  <a class="btn btn-sm btn-outline-secondary ms-auto" href="/accesos">Ver todos</a></div>
+<?php endif ?>
 <div class="atl-card">
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <span><i class="bi bi-hdd-stack me-2"></i>Servidores</span><small class="text-body-secondary" id="selCuenta"></small>
@@ -127,7 +132,8 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
   document.addEventListener('change', e => { if (e.target.classList.contains('selS')) { poner(e.target, e.target.checked); cuenta(); } });
   el('selTodas').addEventListener('change', e => { filtradas().forEach(c => poner(c, e.target.checked)); cuenta(); });
   dt?.on('draw', () => { document.querySelectorAll('.selS').forEach(c => c.checked = SEL.has(c.value)); cuenta(); });
-  const mod = new bootstrap.Modal(el('mEsc'));
+<?php if ($sin): ?>  filtradas().forEach(c => poner(c, true)); cuenta();
+<?php endif ?>  const mod = new bootstrap.Modal(el('mEsc'));
   const revisar = () => {
     const v = [...SEL.values()], prod = v.filter(x => x.prod === '1'), cred = el('mCred').value, msg = [];
     const opt = el('mCred').selectedOptions[0]; let malo = false;

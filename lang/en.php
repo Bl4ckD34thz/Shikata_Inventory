@@ -2973,4 +2973,7 @@ return [
     'Al final del tablero, en las tres vistas (es infraestructura, no depende del SO): cuántos hosts contestan al vCenter, reinicios de hosts y VMs que reinició vSphere HA en 30 días, días sin caída no planeada, el' => 'At the end of the dashboard, in all three views (it is infrastructure, it does not depend on the OS): how many hosts respond to vCenter, host reboots and VMs restarted by vSphere HA in 30 days, days without an unplanned crash, the',
     'rack de hosts' => 'host rack',
     'por cluster (cada host pintado por su último arranque; clic abre su historial) y los reinicios por semana según la causa. Se llena con el barrido de VMware.' => 'by cluster (each host colored by its last boot; click opens its history) and reboots per week by cause. Filled by the VMware sweep.',
+    'Ver todos' => 'Show all',
+    'Solo los' => 'Only the',
+    'servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los que no se pueden marcar dicen por qué en la última columna.' => 'Linux server(s) without an account scan, already selected: click «Review access». Those that cannot be selected say why in the last column.',
 ];
