@@ -2975,5 +2975,5 @@ return [
     'por cluster (cada host pintado por su último arranque; clic abre su historial) y los reinicios por semana según la causa. Se llena con el barrido de VMware.' => 'by cluster (each host colored by its last boot; click opens its history) and reboots per week by cause. Filled by the VMware sweep.',
     'Ver todos' => 'Show all',
     'Solo los' => 'Only the',
-    'servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los que no se pueden marcar dicen por qué en la última columna.' => 'Linux server(s) without an account scan, already selected: click «Review access». Those that cannot be selected say why in the last column.',
+    'servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los templates no cuentan.' => 'Linux server(s) without an account scan, already selected: click «Review access». Templates are not counted.',
 ];

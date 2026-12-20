@@ -567,11 +567,18 @@ class Accesos
     }
 
     /** Cuentas del último escaneo OK de cada servidor (o de uno), con su vigencia calculada a hoy */
-    /** Servidores Linux medibles sin cuentas en su último escaneo (nunca revisados, con error o sin acceso): ids */
+    /** ¿Se le puede lanzar la revisión de cuentas? (los templates y demás motivos no; un SO no soportado sí se intenta). Misma regla que la casilla de Servidores */
+    public static function escaneable(array $s): bool
+    {
+        $m = (string) ($s['motivo'] ?? '');
+        return $m === '' || str_starts_with($m, 'SO no soportado') || (bool) preg_match('/^RHEL \d+: no soportado/', $m);
+    }
+
+    /** Servidores Linux que se pueden revisar y no tienen cuentas en su último escaneo (nunca revisados o con error): ids */
     public static function sinEscaneo(int $cuenta, ?array $todas = null): array
     {
         $con = array_flip(array_map(fn($x) => (int) $x['servidor_id'], $todas ?? self::cuentasFlota($cuenta)));
-        return array_values(array_map(fn($s) => (int) $s['id'], array_filter(Csd::medibles($cuenta), fn($s) => !WinModulo::es($s) && !isset($con[(int) $s['id']]))));
+        return array_values(array_map(fn($s) => (int) $s['id'], array_filter(Csd::medibles($cuenta), fn($s) => !WinModulo::es($s) && self::escaneable($s) && !isset($con[(int) $s['id']]))));
     }
 
     public static function cuentasFlota(int $cuenta, int $dias = self::DIAS_AVISO, ?int $servidor = null, ?int $escaneo = null): array

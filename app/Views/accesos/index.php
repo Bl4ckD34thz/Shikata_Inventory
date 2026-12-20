@@ -38,7 +38,7 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
 
 <?php if ($sin): ?>
 <div class="alert alert-warning small d-flex align-items-center gap-2 mb-2"><i class="bi bi-funnel"></i>
-  <div><span>Solo los</span> <b><?= count($srv) ?></b> <span>servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los que no se pueden marcar dicen por qué en la última columna.</span></div>
+  <div><span>Solo los</span> <b><?= count($srv) ?></b> <span>servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los templates no cuentan.</span></div>
   <a class="btn btn-sm btn-outline-secondary ms-auto" href="/accesos">Ver todos</a></div>
 <?php endif ?>
 <div class="atl-card">
@@ -52,7 +52,7 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
     <tbody>
     <?php foreach ($srv as $s): $u = $ult[$s['id']] ?? null; $ok = $u && $u['estado'] === 'ok'; $st = $ok ? ($u['sfit_estado'] ?: 'no_corrido') : null; ?>
       <tr data-sid="<?= (int) $s['id'] ?>">
-        <td><?php if (!$s['motivo'] || str_starts_with($s['motivo'], 'SO no soportado') || preg_match('/^RHEL \d+: no soportado/', $s['motivo'])): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-sincred="<?= $s['sin_cred'] ? 1 : 0 ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-cred="<?= (int) $s['credencial_id'] ?>" aria-label="Marcar <?= e($s['hostname']) ?>"><?php endif ?></td>
+        <td><?php if (Accesos::escaneable($s)): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-sincred="<?= $s['sin_cred'] ? 1 : 0 ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-cred="<?= (int) $s['credencial_id'] ?>" aria-label="Marcar <?= e($s['hostname']) ?>"><?php endif ?></td>
         <td><a class="fw-semibold text-decoration-none" href="/accesos/servidor?id=<?= (int) $s['id'] ?>"><?= e($s['hostname']) ?></a><?= $s['prod'] ? ' <span class="badge text-bg-danger">PROD</span>' : '' ?>
           <div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>
         <td><?= e($s['sitio_n']) ?></td>

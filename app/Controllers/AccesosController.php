@@ -16,7 +16,7 @@ class AccesosController extends Controller
         foreach ($srv as &$s) { $s['sk'] = Csd::sitioClave($s); $s['sitio_n'] = Csd::sitioNombre($s['sk'], $s); } unset($s);
         $ult = Accesos::ultimos($id);
         // Linux y Windows por separado: solo el sistema escogido (lista y números)
-        // ?sin=1 (desde el aviso de Autorizadas): solo los Linux sin escaneo de cuentas, aunque tengan motivo, para ver por qué
+        // ?sin=1 (desde el aviso de Autorizadas): solo los Linux que se pueden revisar y no tienen escaneo de cuentas
         $sin = !empty($_GET['sin']) ? array_flip(Accesos::sinEscaneo($id)) : null;
         $srv = array_values(array_filter($srv, fn($s) => $sin !== null ? isset($sin[(int) $s['id']]) : (!$s['motivo'] || isset($ult[$s['id']]))));
         $sisN = Sistema::conteo($srv, $id);

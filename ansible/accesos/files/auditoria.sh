@@ -15,6 +15,8 @@
 #   S  usuario  regla                       salida de sudo -l -U (o __NO__ / __ERROR__)
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+# Nada lee de la terminal: un comando que espere entrada (p. ej. awk con un operando que parece «var=valor») termina en vez de colgarse
+exec </dev/null
 LC_ALL=C; export LC_ALL
 COLUMNS=10000; export COLUMNS
 
@@ -65,7 +67,9 @@ h pass_max_defs "$(awk '$1=="PASS_MAX_DAYS"{print $2}' /etc/login.defs 2>/dev/nu
 INC=$(awk '$1~/^[#@]include$/{print $2}' /etc/sudoers 2>/dev/null | tr '\n' ' ')
 INCDIR=$(awk '$1~/^[#@]includedir$/{print $2}' /etc/sudoers 2>/dev/null | tr '\n' ' ')
 h sudoers_includedir "${INCDIR:-ninguno}"
-ACT="/etc/sudoers"; VISTOS=" /etc/sudoers "
+# Lista de activos, uno por linea: hay sudoers.d con espacios en el nombre (p. ej. un archivo llamado
+# «%grupo  ALL=(ALL) NOPASSWD: ALL», que sudo SI lee); partirlos por palabras colgaba awk leyendo la terminal
+echo /etc/sudoers > "$TMP/act"; VISTOS=" /etc/sudoers "
 printf 'F\t/etc/sudoers\t%s\t%s\tsi\t%s\n' "$(stat -c '%a' /etc/sudoers 2>/dev/null)" "$(stat -c '%U:%G' /etc/sudoers 2>/dev/null)" "$(md5sum /etc/sudoers 2>/dev/null | cut -c1-32)"
 for f in /etc/sudoers.d/* $INC; do
   [ -f "$f" ] || continue
@@ -79,22 +83,21 @@ for f in /etc/sudoers.d/* $INC; do
       case "$b" in *.*|*~) ;; *) act=si ;; esac
     done
   fi
-  [ "$act" = si ] && ACT="$ACT $f"
+  [ "$act" = si ] && printf '%s\n' "$f" >> "$TMP/act"
   printf 'F\t%s\t%s\t%s\t%s\t%s\n' "$f" "$(stat -c '%a' "$f")" "$(stat -c '%U:%G' "$f")" "$act" "$(md5sum "$f" | cut -c1-32)"
 done
 
 # Reglas crudas de los sudoers activos (lineas logicas, sin comentarios) y la version de cada plantilla
-for f in $ACT; do
-  awk -v f="$f" '{ sub(/\r$/, "") } /\\[ \t]*$/ { sub(/\\[ \t]*$/, ""); b = b $0 " "; next }
+while IFS= read -r f; do
+  awk -v f="$(limpia "$f")" '{ sub(/\r$/, "") } /\\[ \t]*$/ { sub(/\\[ \t]*$/, ""); b = b $0 " "; next }
     { l = b $0; b = "" } l ~ /^[ \t]*#/ && l !~ /^[ \t]*#include/ { next } l ~ /^[ \t]*$/ { next }
-    { gsub(/\t/, " ", l); print "R\t" f "\t" substr(l, 1, 2000) }' "$f" 2>/dev/null
-  v=$(grep -m1 -iE 'Begin.*(Ver|Version)' "$f" 2>/dev/null | tr '\t' ' ' | cut -c1-200)
-  [ -n "$v" ] && printf 'V\t%s\t%s\n' "$f" "$v"
-done
+    { gsub(/\t/, " ", l); print "R\t" f "\t" substr(l, 1, 2000) }' < "$f" 2>/dev/null
+  v=$(grep -m1 -iE 'Begin.*(Ver|Version)' < "$f" 2>/dev/null | tr '\t' ' ' | cut -c1-200)
+  [ -n "$v" ] && printf 'V\t%s\t%s\n' "$(limpia "$f")" "$v"
+done < "$TMP/act"
 
 # Usuarios y grupos que nombran los sudoers activos (u nombre / g grupo / a regla para ALL)
-# shellcheck disable=SC2086
-awk '
+while IFS= read -r f; do cat < "$f" 2>/dev/null; echo; done < "$TMP/act" | awk '
   { sub(/\r$/, "") }
   /\\[ \t]*$/ { sub(/\\[ \t]*$/, ""); buf = buf $0 " "; next }
   { l = buf $0; buf = "" }
@@ -121,7 +124,7 @@ awk '
       if (t ~ /^%/) { sub(/^%:?/, "", t); print "g " t; continue }
       if (t ~ /^[A-Z][A-Z0-9_]*$/ || t ~ /^[#+]/) continue
       if (t ~ /^[A-Za-z_][A-Za-z0-9_.@-]*[$]?$/) print "u " t } }
-' $ACT 2>/dev/null | sort -u > "$TMP/principales"
+' 2>/dev/null | sort -u > "$TMP/principales"
 h regla_para_todos "$(grep -q '^a ALL' "$TMP/principales" && echo si || echo no)"
 
 : > "$TMP/cand"
