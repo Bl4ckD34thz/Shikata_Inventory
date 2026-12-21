@@ -574,11 +574,15 @@ class Accesos
         return $m === '' || str_starts_with($m, 'SO no soportado') || (bool) preg_match('/^RHEL \d+: no soportado/', $m);
     }
 
-    /** Servidores Linux que se pueden revisar y no tienen cuentas en su último escaneo (nunca revisados o con error): ids */
+    /**
+     * Servidores Linux que se pueden revisar y no tienen cuentas en su último escaneo (nunca revisados o con error): ids.
+     * Linux según Sistema (SO recolectado o, si no hay, el de VMware) y en operación: la misma regla que la lista de
+     * Servidores; con WinModulo::es un Windows nunca recolectado (SO vacío) contaba como Linux y el filtro salía vacío.
+     */
     public static function sinEscaneo(int $cuenta, ?array $todas = null): array
     {
         $con = array_flip(array_map(fn($x) => (int) $x['servidor_id'], $todas ?? self::cuentasFlota($cuenta)));
-        return array_values(array_map(fn($s) => (int) $s['id'], array_filter(Csd::medibles($cuenta), fn($s) => !WinModulo::es($s) && self::escaneable($s) && !isset($con[(int) $s['id']]))));
+        return array_values(array_map(fn($s) => (int) $s['id'], array_filter(Sistema::filtrar(Csd::medibles($cuenta), $cuenta, 'linux'), fn($s) => self::escaneable($s) && !isset($con[(int) $s['id']]))));
     }
 
     public static function cuentasFlota(int $cuenta, int $dias = self::DIAS_AVISO, ?int $servidor = null, ?int $escaneo = null): array
