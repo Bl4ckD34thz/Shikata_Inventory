@@ -76,6 +76,8 @@
           <?php if (!$soyYo): ?>
           <form method="post" action="/admin/usuarios/estado" class="d-inline" data-confirma="¿<?= $f['activo'] ? 'Desactivar' : 'Activar' ?> a <?= e($f['usuario']) ?>?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $f['id'] ?>">
             <button class="btn btn-sm <?= $f['activo'] ? 'btn-outline-danger' : 'btn-outline-success' ?>" title="<?= $f['activo'] ? 'Desactivar' : 'Activar' ?>"><i class="bi bi-<?= $f['activo'] ? 'person-x' : 'person-check' ?>"></i></button></form>
+          <?php if (!$f['activo']): ?><form method="post" action="/admin/usuarios/eliminar" class="d-inline" data-confirma="¿Eliminar a <?= e($f['usuario']) ?> para siempre? No tiene reversa: la bitácora conserva lo que hizo."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $f['id'] ?>">
+            <button class="btn btn-sm btn-danger" title="Eliminar (solo usuarios desactivados)"><i class="bi bi-trash"></i></button></form><?php endif ?>
           <?php endif ?>
         </td>
       </tr>

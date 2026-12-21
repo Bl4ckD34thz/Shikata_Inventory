@@ -326,6 +326,7 @@ $r->get('/admin/usuarios/editar', 'AdminController@editar');
 $r->post('/admin/usuarios/guardar', 'AdminController@guardar');
 $r->post('/admin/usuarios/estado', 'AdminController@estado');
 $r->post('/admin/usuarios/reset', 'AdminController@reset');
+$r->post('/admin/usuarios/eliminar', 'AdminController@eliminar');
 $r->get('/admin/bitacora', 'AdminController@bitacora');
 $r->get('/admin/integridad', 'AdminController@integridad');
 $r->post('/admin/integridad', 'AdminController@integridad');

@@ -75,6 +75,24 @@ class AdminController extends Controller
         $this->redirect('admin/usuarios');
     }
 
+    /**
+     * Elimina un usuario. Solo si antes se desactivó (dos pasos a propósito) y nunca a uno mismo.
+     * Lo que hizo se conserva: la bitácora guarda su nombre en cada evento; sus corridas se quedan (sin el enlace al usuario).
+     */
+    public function eliminar(): void
+    {
+        $yo = Auth::usuario();
+        $u = DB::one('SELECT * FROM app_usuarios WHERE id = ?', [$this->id()]);
+        if (!$u) $this->redirect('admin/usuarios');
+        if ((int) $u['id'] === (int) $yo['id']) { flash('No puedes eliminar tu propia cuenta.', 'error'); $this->redirect('admin/usuarios'); }
+        if ((int) $u['activo']) { flash("Primero desactiva a {$u['usuario']}; luego ya se puede eliminar.", 'error'); $this->redirect('admin/usuarios'); }
+        DB::run('DELETE FROM app_sesiones WHERE usuario_id = ?', [$u['id']]);
+        DB::run('DELETE FROM app_usuarios WHERE id = ? AND activo = 0', [$u['id']]);   // usuario_cuenta se va en cascada
+        Auth::log((int) $yo['id'], null, 'eliminar_usuario', "{$u['usuario']} (#{$u['id']}, {$u['rol']}, alta " . ($u['creado_en'] ?? '?') . ')');
+        flash("Usuario {$u['usuario']} eliminado.", 'ok');
+        $this->redirect('admin/usuarios');
+    }
+
     public function reset(): void
     {
         $yo = Auth::usuario();

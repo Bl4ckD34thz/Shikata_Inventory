@@ -2976,4 +2976,12 @@ return [
     'Ver todos' => 'Show all',
     'Solo los' => 'Only the',
     'servidor(es) Linux sin escaneo de cuentas, ya marcados: dale «Revisar accesos». Los templates no cuentan.' => 'Linux server(s) without an account scan, already selected: click «Review access». Templates are not counted.',
+    // 2026-12-21 · Eliminar usuarios (Administración → Usuarios y roles)
+    'Eliminar (solo usuarios desactivados)' => 'Delete (disabled users only)',
+    'Eliminar un usuario' => 'Deleting a user',
+    '(Administración → Usuarios y roles) son dos pasos a propósito: primero se' => '(Administration → Users and roles) takes two steps on purpose: first',
+    'desactiva' => 'disable it',
+    '(deja de entrar y se puede volver a activar) y solo entonces aparece el bote de basura para' => '(it can no longer sign in and can be enabled again); only then does the trash button appear to',
+    'eliminarlo' => 'delete it',
+    ', que no tiene reversa. Nadie puede eliminarse a sí mismo. Lo que hizo no se pierde: la bitácora guarda su nombre en cada evento y registra quién lo eliminó; sus corridas se quedan.' => ', which cannot be undone. Nobody can delete themselves. Their history is kept: the audit log keeps their name on every event and records who deleted them; their runs stay.',
 ];
