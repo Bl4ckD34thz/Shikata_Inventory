@@ -120,9 +120,9 @@
 [data-theme="atalaya-empresa"] footer.atl-footer strong::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--oro); vertical-align: middle; }
 
 /* barras de desplazamiento */
-[data-theme="atalaya-empresa"] * { scrollbar-color: #c3ccdc transparent; }
+[data-theme="atalaya-empresa"] * { scrollbar-color: #9aa4b6 transparent; }
 [data-theme="atalaya-empresa"] ::-webkit-scrollbar { width: 10px; height: 10px; }
-[data-theme="atalaya-empresa"] ::-webkit-scrollbar-thumb { background: #c3ccdc; border-radius: 10px; border: 2px solid #f5f6f8; }
+[data-theme="atalaya-empresa"] ::-webkit-scrollbar-thumb { background: #9aa4b6; border-radius: 10px; border: 2px solid #f5f6f8; }
 
 /* logo y lema propios del tema */
 .atl-logo-empresa, .atl-lema-empresa { display: none !important; }

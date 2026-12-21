@@ -38,3 +38,23 @@
     });
   });
 })();
+
+// Scroll a lo ancho para cualquier tabla: las DataTables ya se envuelven en atalaya-dt.js; aquí las demás
+// (también las que llegan después por fetch). No toca las que ya están dentro de algo que se desplaza.
+(function () {
+  const desplaza = el => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (p.classList.contains('table-responsive') || p.classList.contains('dt-container')) return true;
+    const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll') return true;
+    if (p.classList.contains('card') || p.classList.contains('app-content')) return false; } return false; };
+  const envolver = t => {
+    if (t.dataset.envuelta || t.classList.contains('atl-dt') || desplaza(t)) return;
+    t.dataset.envuelta = 1; const w = document.createElement('div'); w.className = 'table-responsive';
+    t.parentNode.insertBefore(w, t); w.appendChild(t);
+  };
+  const barrer = raiz => raiz.querySelectorAll('table').forEach(envolver);
+  barrer(document);
+  const zona = document.querySelector('.app-main') || document.body;
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType !== 1) return; if (n.tagName === 'TABLE') envolver(n); else barrer(n);
+  }))).observe(zona, { childList: true, subtree: true });
+})();
