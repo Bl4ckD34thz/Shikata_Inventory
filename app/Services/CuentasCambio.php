@@ -27,7 +27,9 @@ class CuentasCambio
     public static function objetivos(int $cuenta, array $pares): array
     {
         $hay = [];
-        foreach (Accesos::cuentasFlota($cuenta) as $r) if ($r['usuario'] !== 'root' && (string) $r['uid'] !== '0') $hay[$r['servidor_id'] . '|' . $r['usuario']] = true;
+        // Sin reglas huérfanas (nombrada en sudoers pero la cuenta no existe) ni servidores fuera de operación: ahí no hay nada que cambiar
+        $fuera = Sistema::fuera($cuenta);
+        foreach (Accesos::cuentasFlota($cuenta) as $r) if ($r['usuario'] !== 'root' && (string) $r['uid'] !== '0' && $r['origen'] !== 'NO_EXISTE' && !isset($fuera[(int) $r['servidor_id']])) $hay[$r['servidor_id'] . '|' . $r['usuario']] = true;
         $o = [];
         foreach (array_unique(array_map('strval', $pares)) as $p) {
             if (!isset($hay[$p]) || !preg_match('/^(\d+)\|([A-Za-z0-9._@-]{1,64})$/', $p, $m) || $m[2][0] === '-') continue;
@@ -36,13 +38,13 @@ class CuentasCambio
         return $o;
     }
 
-    /** Para «En todos los servidores»: usuario de cada permiso → servidores Linux donde el último escaneo encontró la cuenta (tenga root o no) */
+    /** Para «En todos los servidores»: usuario de cada permiso → servidores Linux en operación donde el último escaneo encontró la cuenta (tenga root o no; sin reglas huérfanas) */
     public static function donde(int $cuenta, array $todas): array
     {
         $us = array_flip(array_column(DB::all('SELECT DISTINCT usuario FROM acc_excepciones WHERE cuenta_id = ?', [$cuenta]), 'usuario'));
-        $med = array_column(Csd::medibles($cuenta), null, 'id'); $r = [];
+        $med = array_column(Csd::medibles($cuenta), null, 'id'); $r = []; $fuera = Sistema::fuera($cuenta);
         foreach ($todas as $x) {
-            if (!isset($us[$x['usuario']]) || $x['usuario'] === 'root' || (string) $x['uid'] === '0') continue;
+            if (!isset($us[$x['usuario']]) || $x['usuario'] === 'root' || (string) $x['uid'] === '0' || $x['origen'] === 'NO_EXISTE' || isset($fuera[(int) $x['servidor_id']])) continue;
             $s = $med[(int) $x['servidor_id']] ?? null; if (!$s || WinModulo::es($s)) continue;
             $r[$x['usuario']][] = ['k' => $x['servidor_id'] . '|' . $x['usuario'], 'usuario' => $x['usuario'], 'host' => $x['host'], 'prod' => !empty($s['prod']) ? '1' : '0'];
         }
