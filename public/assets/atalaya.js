@@ -58,3 +58,10 @@
     if (n.nodeType !== 1) return; if (n.tagName === 'TABLE') envolver(n); else barrer(n);
   }))).observe(zona, { childList: true, subtree: true });
 })();
+
+// Casillas en tablas: basta con tocar la celda, no hay que atinarle al cuadrito
+document.addEventListener('click', e => {
+  if (!e.target.matches('td, th')) return;
+  const c = e.target.querySelector(':scope > input[type=checkbox].form-check-input:not(:disabled)');
+  if (c) { e.stopPropagation(); c.click(); }
+});

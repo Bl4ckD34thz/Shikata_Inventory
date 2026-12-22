@@ -27,7 +27,7 @@ class CuentaController extends Controller
     {
         $c = $this->id() ? DB::one('SELECT * FROM cuentas WHERE id = ?', [$this->id()]) : ['id' => 0, 'nombre' => '', 'descripcion' => '', 'color' => '#0d9488', 'activa' => 1, 'sitios_prod' => '', 'logo' => null];
         if (!$c) $this->redirect('/admin/cuentas');
-        $usuarios = DB::all("SELECT u.id, u.usuario, u.nombre, u.rol, u.activo, EXISTS(SELECT 1 FROM usuario_cuenta uc WHERE uc.usuario_id = u.id AND uc.cuenta_id = ?) asignado FROM app_usuarios u ORDER BY u.activo DESC, u.usuario", [$c['id']]);
+        $usuarios = DB::all("SELECT u.id, u.usuario, u.nombre, u.foto, u.rol, u.rol_id, u.activo, EXISTS(SELECT 1 FROM usuario_cuenta uc WHERE uc.usuario_id = u.id AND uc.cuenta_id = ?) asignado FROM app_usuarios u ORDER BY u.activo DESC, u.usuario", [$c['id']]);
         $this->render('admin/cuenta_form', ['titulo' => $c['id'] ? "Cuenta {$c['nombre']}" : 'Nueva cuenta', 'c' => $c, 'usuarios' => $usuarios]);
     }
 
@@ -59,7 +59,8 @@ class CuentaController extends Controller
         if ($dup) { flash('Ya existe una cuenta con ese nombre.', 'error'); $this->redirect('/admin/cuentas/editar', ['id' => $id]); }
         DB::transaccion(function () use (&$id, $d) {
             if ($id) DB::update('cuentas', $id, $d); else $id = DB::insert('cuentas', $d);
-            DB::run('DELETE FROM usuario_cuenta WHERE cuenta_id = ?', [$id]);
+            // Solo se mueven los que salen con casilla: los administradores entran a todas y los desactivados conservan lo que tenían
+            DB::run("DELETE FROM usuario_cuenta WHERE cuenta_id = ? AND usuario_id IN (SELECT id FROM app_usuarios WHERE activo = 1 AND rol <> 'admin')", [$id]);
             foreach ((array) ($_POST['usuarios'] ?? []) as $u) DB::run('INSERT OR IGNORE INTO usuario_cuenta (usuario_id, cuenta_id) SELECT id, ? FROM app_usuarios WHERE id = ?', [$id, (int) $u]);
         });
         Auth::evento('cuenta', "{$d['nombre']} guardada");

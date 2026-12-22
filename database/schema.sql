@@ -18,6 +18,16 @@ CREATE TABLE IF NOT EXISTS app_usuarios (
     creado_en TEXT DEFAULT (datetime('now','localtime')),
     actualizado_en TEXT DEFAULT (datetime('now','localtime'))
 );
+-- Roles propios: permisos por módulo (JSON módulo => 0 oculto · 1 ver · 2 ejecutar · 3 cambiar servidores). Ver App\Core\Permisos.
+-- El usuario queda con rol = 'consulta' y rol_id = este rol (columna agregada en Database::migrar).
+CREATE TABLE IF NOT EXISTS app_roles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    descripcion TEXT, color TEXT,
+    permisos TEXT NOT NULL DEFAULT '{}',
+    creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime')),
+    actualizado_por TEXT, actualizado_en TEXT
+);
 CREATE TABLE IF NOT EXISTS app_bitacora (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     usuario_id INTEGER, usuario TEXT, cuenta_id INTEGER,

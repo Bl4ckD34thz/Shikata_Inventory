@@ -5,7 +5,7 @@
   <a href="#que">Qué hace Shikata</a><a href="#pasos">Primeros pasos</a><a href="#menu">Menú lateral</a><a href="#comando">Centro de comando (Ctrl+K)</a><a href="#bastion">Bastión: alias o manual</a><a href="#credenciales">Credenciales</a>
   <a href="#windows">Servidores Windows</a><a href="#uuid">Cómo se arma cada servidor</a><a href="#editar">Editar y fijar datos</a><a href="#sinacceso">Sin acceso</a><a href="#clasificar">Appliances, templates y no administradas</a>
   <a href="#gcp">Google Cloud: conexión</a><a href="#gcpscan">Google Cloud: escaneo por IAP</a><a href="#gcpvms">VMs en GCP</a><a href="#centro">Centro de reportes</a><a href="#reportes">Reportes Excel</a><a href="#grupos">Grupos de aplicación</a><a href="#nomenclatura">Nomenclatura de hostnames</a><a href="#alcance">Alcance: dónde correr</a><a href="#vigilancia">Vigilancia de cambios</a><a href="#campanita">Notificaciones</a><a href="#csd">Cumplimiento CSD</a><a href="#tablero">Tablero y gráficas</a><a href="#mapa">Mapa de relaciones</a><a href="#estandares">Estándares CSD / CIS</a><a href="#openscap">OpenSCAP</a><a href="#cis">Aplicar CIS</a><a href="#cve">Vulnerabilidades (CVE)</a><a href="#obsolescencia">Obsolescencia</a><a href="#accesos">Cuentas y sudo</a><a href="#sudoauditor">sudo-auditor</a><a href="#postcuantico">Preparación postcuántica</a><a href="#respaldos">Respaldos cifrados</a><a href="#firmas">Firma de reportes</a><a href="#descubrimiento">Software descubierto</a><a href="#software">Software instalado</a><a href="#dependencias">Dependencias de aplicaciones</a><a href="#salud">Healthcheck</a><a href="#programaciones">Programaciones</a><a href="#ambientes">Ambientes</a>
-  <a href="#errores">Errores comunes</a><a href="#roles">Cuentas y roles</a>
+  <a href="#errores">Errores comunes</a><a href="#roles">Cuentas y roles</a><a href="#permisos">Roles propios</a>
   <a href="#seguridad">Seguridad</a><a href="#sso">Inicio de sesión único (SSO)</a><a href="#instalar">Instalación y sin internet</a><a href="#librerias">Librerías y vulnerabilidades</a><a href="#tls">HTTPS postcuántico</a>
   <hr><button class="btn btn-outline-primary btn-sm w-100" onclick="Object.keys(localStorage).filter(k=>k.startsWith('atl-tour:')).forEach(k=>localStorage.removeItem(k));location.href='/'"><i class="bi bi-arrow-counterclockwise me-1"></i>Volver a ver los recorridos</button>
 </div></div>
@@ -613,9 +613,23 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
 </tbody></table></div>
 
 <h5 id="roles"><i class="bi bi-people me-2"></i>Cuentas y roles</h5>
-<ul><li><b>Administrador</b>: todas las cuentas, crea usuarios, asigna cuentas, ve la bitácora.</li>
-<li><b>Operador</b>: en sus cuentas configura conexiones, lanza barridos y recolecciones y edita el inventario.</li>
-<li><b>Consulta</b>: solo ve el inventario de sus cuentas.</li></ul>
+<p>Lo que alguien puede hacer sale de dos cosas: su <b>rol</b> (qué puede hacer) y sus <b>cuentas</b> (en cuáles servidores). Las dos se escogen al editar al usuario, en tres pasos: quién es, qué puede hacer y en qué cuentas.</p>
+<ul><li><b>Administrador</b>: todas las cuentas y todos los módulos; crea usuarios y roles, asigna cuentas y ve la bitácora.</li>
+<li><b>Operador</b>: en sus cuentas, conexiones, barridos y los playbooks que no cambian servidores, en todos los módulos.</li>
+<li><b>Consulta</b>: solo ve sus cuentas; no lanza nada.</li></ul>
+<h6 id="permisos">Roles propios: permisos por módulo</h6>
+<p>En <b>Administración → <a href="/admin/roles">Roles y permisos</a></b> se arma un rol a la medida: por cada módulo se escoge uno de estos niveles.</p>
+<ul><li><b>Oculto</b>: no sale en su menú y no puede abrir sus pantallas ni sus reportes. El tablero y la ficha del servidor siguen mostrando su resumen.</li>
+<li><b>Ver</b>: consulta resultados y descarga reportes.</li>
+<li><b>Ejecutar</b>: además lanza los playbooks que no modifican servidores (healthcheck, mediciones, escaneos, simulaciones) y edita los datos del módulo en Shikata.</li>
+<li><b>Cambiar servidores</b>: solo existe en Parches (snapshots, parchar, reiniciar), Aplicar CIS (aplicar) y Cuentas y sudo (extender vigencias y contraseñas nuevas). Los candados de siempre siguen: simulación, canario, confirmación y autorización en producción.</li></ul>
+<ul><li>Para no empezar de cero hay modelos (Solo consulta, Operador, Monitoreo, Auditor de seguridad, Ventanas de parches) y se puede duplicar un rol. La tabla <b>Comparar roles</b> muestra todos juntos.</li>
+<li>Al guardar un rol, el cambio les aplica de inmediato a quienes lo tienen, sin volver a entrar. La bitácora guarda qué módulo cambió, de qué nivel a cuál y quién lo hizo.</li>
+<li>El permiso se revisa en el servidor, no solo en los botones: en <b>Programaciones</b> solo se programan los módulos que el rol puede ejecutar, y el <b>Centro de reportes</b> solo incluye los que puede ver. Quitarle un permiso a alguien no detiene las programaciones que ya había creado: revísalas aparte.</li>
+<li>La administración (usuarios, cuentas, ambientes, playbook CSD, políticas, ajustes) nunca se delega: es solo del administrador.</li>
+<li>Un rol no se puede borrar mientras alguien lo tenga, aunque esté desactivado.</li>
+<li>Con SSO, si los grupos del proveedor dan Operador o Administrador, mandan los grupos; un rol propio solo aplica a quien entra como Consulta.</li></ul>
+<p><b>Marcar servidores</b>: en las tablas basta con hacer clic en la celda de la casilla. Los marcados se pintan completos y llevan una línea de color a la izquierda.</p>
 <p><b>Eliminar un usuario</b> (Administración → Usuarios y roles) son dos pasos a propósito: primero se <b>desactiva</b> (deja de entrar y se puede volver a activar) y solo entonces aparece el bote de basura para <b>eliminarlo</b>, que no tiene reversa. Nadie puede eliminarse a sí mismo. Lo que hizo no se pierde: la bitácora guarda su nombre en cada evento y registra quién lo eliminó; sus corridas se quedan.</p>
 <p><b>Conectados ahora</b> (Administración → Usuarios y roles): quién tiene la app abierta en los últimos 5 minutos, desde qué hora entró, cuánto tiempo lleva conectado, su última actividad, IP y navegador. La <b>última actividad</b> solo cuenta lo que hace la persona (abrir páginas, enviar formularios); las consultas automáticas de la página, como el progreso de una corrida, no cuentan. Por eso alguien puede salir <i>conectado pero inactivo</i> si dejó la pestaña abierta. En la lista de usuarios, el punto verde marca a los que están conectados. Al cerrar sesión, o cuando la sesión vence por inactividad (2 h) o por duración máxima (12 h), la persona deja de aparecer. El historial de sesiones se guarda 30 días.</p>
 

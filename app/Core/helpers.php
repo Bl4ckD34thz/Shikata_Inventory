@@ -260,6 +260,19 @@ function puede(string $rol): bool
     return App\Core\Auth::puede($rol);
 }
 
+/** ¿Puede hacer esto en un módulo? Nivel: 1 ver · 2 ejecutar · 3 cambiar servidores (App\Core\Permisos) */
+function puede_en(string $modulo, int $nivel): bool
+{
+    return App\Core\Permisos::puedeEn($modulo, $nivel);
+}
+
+/** Etiqueta del rol de un usuario (incluido o propio). $u necesita rol y rol_id */
+function rol_badge(?array $u): string
+{
+    $r = App\Core\Permisos::rolDe($u);
+    return '<span class="atl-rol ' . e($r['color'] ? 'propio' : $r['clave']) . '"' . ($r['color'] ? ' style="--rc:' . e($r['color']) . '"' : '') . ($r['desc'] !== '' ? ' title="' . e($r['desc']) . '"' : '') . '><i class="bi bi-' . e($r['icono']) . '"></i>' . e($r['nombre']) . '</span>';
+}
+
 /** Iniciales para el avatar */
 function iniciales(string $nombre): string
 {

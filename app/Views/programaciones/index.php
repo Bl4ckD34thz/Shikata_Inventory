@@ -46,7 +46,7 @@ $tipos = Programador::TIPOS;
             <?php if ($p['ultima_corrida_id']): ?> <a href="<?= e(Programador::urlCorrida($p['tipo'], (int) $p['ultima_corrida_id'])) ?>" class="badge text-bg-<?= $estC[$p['corrida_estado']] ?? 'secondary' ?> text-decoration-none">#<?= (int) $p['ultima_corrida_id'] ?> <?= e($p['corrida_estado']) ?></a><?php endif ?>
             <div class="text-body-secondary" style="max-width:260px"><?= e(mb_substr((string) $p['ultimo_resultado'], 0, 120)) ?></div>
           <?php else: ?><span class="text-body-secondary">nunca</span><?php endif ?></td>
-        <td class="text-end text-nowrap"><?php if ($puede): ?>
+        <td class="text-end text-nowrap"><?php if ($puede && App\Core\Permisos::ejecutaTipo((string) $p['tipo'])): ?>
           <form method="post" action="/programaciones/ahora" class="d-inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $p['id'] ?>"><button class="btn btn-sm btn-outline-primary" title="Correr ahora"><i class="bi bi-play-fill"></i></button></form>
           <button class="btn btn-sm btn-outline-secondary" title="Editar" onclick='progEditar(<?= e(json_encode(['id' => (int) $p['id'], 'nombre' => $p['nombre'], 'tipo' => $p['tipo'], 'cron' => $p['cron'], 'credencial_id' => $p['credencial_id'], 'incluir_prod' => (int) $p['incluir_prod'], 'notas' => $p['notas'], 'parametros' => json_decode((string) $p['parametros'], true) ?: new stdClass, 'alcance' => json_decode((string) $p['alcance'], true) ?: ['modo' => 'todos']])) ?>)'><i class="bi bi-pencil"></i></button>
           <form method="post" action="/programaciones/activar" class="d-inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $p['id'] ?>"><button class="btn btn-sm btn-outline-<?= $p['activo'] ? 'warning' : 'success' ?>" title="<?= $p['activo'] ? 'Pausar' : 'Activar' ?>"><i class="bi bi-<?= $p['activo'] ? 'pause-fill' : 'play-circle' ?>"></i></button></form>
@@ -79,7 +79,7 @@ $tipos = Programador::TIPOS;
   <div class="modal-body">
     <div class="row g-3">
       <div class="col-md-6"><label class="form-label fw-semibold" for="pTipo">Qué se corre</label>
-        <select class="form-select" name="tipo" id="pTipo"><?php foreach ($tipos as $k => $t): ?><option value="<?= $k ?>"><?= e($t[0]) ?></option><?php endforeach ?></select>
+        <select class="form-select" name="tipo" id="pTipo"><?php foreach ($tipos as $k => $t): if (!App\Core\Permisos::ejecutaTipo($k)) continue; ?><option value="<?= $k ?>"><?= e($t[0]) ?></option><?php endforeach ?></select>
         <div class="form-text" id="pTipoD"></div></div>
       <div class="col-md-6"><label class="form-label fw-semibold" for="pNom">Nombre</label><input class="form-control" name="nombre" id="pNom" maxlength="80" placeholder="Ej. Inventario semanal"></div>
 

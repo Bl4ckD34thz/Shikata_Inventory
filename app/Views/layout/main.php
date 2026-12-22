@@ -2,7 +2,7 @@
 use App\Core\Auth;
 $ruta = '/' . trim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
 $yo = Auth::usuario();
-$rolInfo = Auth::ROLES[$yo['rol'] ?? 'consulta'];
+$rolInfo = App\Core\Permisos::rolDe($yo);
 // [ruta, texto, icono, rol mínimo]
 $menu = [
     'Inventario' => [
@@ -54,6 +54,7 @@ $menu = [
         ['/admin/cuentas', 'Cuentas', 'buildings', 'admin'],
         ['/admin/ambientes', 'Ambientes', 'layers', 'admin'],
         ['/admin/usuarios', 'Usuarios y roles', 'people', 'admin'],
+        ['/admin/roles', 'Roles y permisos', 'person-gear', 'admin'],
         ['/admin/ajustes', 'Ajustes', 'sliders', 'admin'],
         ['/admin/sso', 'Inicio de sesión único (SSO)', 'person-badge', 'admin'],
         ['/admin/cripto', 'Respaldos cifrados', 'safe', 'admin'],
@@ -68,6 +69,7 @@ $grupoMeta = ['Inventario' => ['hdd-stack', '#3b82f6'], 'Descubrimiento' => ['ra
 $cuentas = App\Core\Cuenta::disponibles();
 $cta = App\Core\Cuenta::actual();
 $asis = App\Services\Asistente::siguiente();
+if ($asis && !empty($asis['url']) && App\Core\Permisos::esPropio($yo) && !App\Core\Permisos::permitida('GET', (string) parse_url($asis['url'], PHP_URL_PATH))) $asis = null;   // no mandar a una pantalla que su rol no abre
 // activo = el prefijo más largo que coincide
 $mejor = ''; $grupoActivo = '';
 $icoActivo = 'grid';
@@ -193,13 +195,13 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
         <li class="nav-item dropdown user-menu">
           <a href="#" class="nav-link dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown">
             <?= avatar($yo) ?>
-            <span class="d-none d-md-inline lh-sm text-start"><b class="d-block"><?= e($yo['nombre'] ?? '') ?></b><small class="text-body-secondary"><?= e($rolInfo[0]) ?></small></span>
+            <span class="d-none d-md-inline lh-sm text-start"><b class="d-block"><?= e($yo['nombre'] ?? '') ?></b><small class="text-body-secondary"><?= e($rolInfo['nombre']) ?></small></span>
           </a>
           <ul class="dropdown-menu dropdown-menu-lg dropdown-menu-end atl-user">
             <li class="atl-user-head">
               <?= avatar($yo, 'lg') ?>
               <b><?= e($yo['nombre'] ?? '') ?></b>
-              <small><?= e($yo['usuario'] ?? '') ?> · <span class="badge text-bg-<?= $rolInfo[2] ?>"><?= e($rolInfo[0]) ?></span></small>
+              <small><?= e($yo['usuario'] ?? '') ?> · <?= rol_badge($yo) ?></small>
               <?php if (!empty($yo['ultimo_acceso'])): ?><small class="op">último acceso <?= fecha($yo['ultimo_acceso'], true) ?></small><?php endif ?>
             </li>
             <li><a class="dropdown-item" href="/perfil"><i class="bi bi-person-gear me-2"></i>Mi perfil y contraseña</a></li>
@@ -216,7 +218,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
     <?php $emb = App\Services\Tema::url(App\Services\Tema::actual(), 'emblema') ?? '/assets/shikata-icon.png'; ?>
     <nav class="mn-riel" aria-label="Secciones">
       <a href="/" class="mn-riel-m" title="Inicio" aria-label="Inicio"><img src="<?= e($emb) ?>" alt=""></a>
-      <?php foreach ($menu as $grupo => $items): $vis = array_filter($items, fn($i) => puede($i[3])); if (!$vis) continue;
+      <?php foreach ($menu as $grupo => $items): $vis = array_filter($items, fn($i) => App\Core\Permisos::menu($i[0], $i[3])); if (!$vis) continue;
         $al = array_filter($vis, fn($i) => ($menuCnt[$i[0]][1] ?? '') === 'crit' && $menuCnt[$i[0]][0] > 0); ?>
         <button type="button" class="mn-riel-b<?= $grupo === $grupoActivo ? ' act' : '' ?>" data-g="<?= substr(md5($grupo), 0, 8) ?>"><i class="bi bi-<?= ($grupoMeta[$grupo] ?? ['folder'])[0] ?>"></i><span><?= e($grupo) ?></span><?= $al ? '<b class="mn-riel-a"></b>' : '' ?></button>
       <?php endforeach ?>
@@ -234,7 +236,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
       <nav class="mt-1" aria-label="Menú principal">
         <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" data-accordion="false" id="navigation">
           <?php foreach ($menu as $grupo => $items):
-            $vis = array_filter($items, fn($i) => puede($i[3]));
+            $vis = array_filter($items, fn($i) => App\Core\Permisos::menu($i[0], $i[3]));
             if (!$vis) continue;
             [$gIco, $gCol] = $grupoMeta[$grupo] ?? ['folder', '#94a3b8'];
             $gk = substr(md5($grupo), 0, 8); ?>

@@ -1,4 +1,4 @@
-<?php use App\Core\Auth; $r = Auth::ROLES[$u['rol']]; ?>
+<?php use App\Core\Auth; $r = App\Core\Permisos::rolDe($u); ?>
 <div class="row g-4">
   <div class="col-lg-4">
     <div class="atl-card p-4 text-center h-100">
@@ -13,8 +13,9 @@
       <?php else: ?><div class="small text-body-secondary mb-2">Haz clic en la cámara para poner una foto</div><?php endif ?>
       <h4 class="fw-bold mb-0"><?= e($u['nombre']) ?></h4>
       <div class="text-body-secondary mb-2"><?= e($u['usuario']) ?></div>
-      <span class="atl-rol <?= e($u['rol']) ?>"><i class="bi bi-person-badge"></i><?= e($r[0]) ?></span>
-      <p class="text-body-secondary small mt-3 mb-0"><?= e($r[1]) ?></p>
+      <?= rol_badge($u) ?>
+      <p class="text-body-secondary small mt-3 mb-0"><?= e($r['desc']) ?></p>
+      <details class="text-start mt-3 small"><summary>Lo que puedes hacer</summary><?php require BASE_PATH . '/app/Views/admin/_mis_permisos.php' ?></details>
       <hr>
       <div class="small text-body-secondary text-start">
         <div><i class="bi bi-clock me-2"></i>Último acceso: <b><?= fecha($u['ultimo_acceso'], true) ?></b></div>

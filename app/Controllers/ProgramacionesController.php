@@ -1,7 +1,7 @@
 <?php
 namespace App\Controllers;
 
-use App\Core\{Auth, Controller, Cuenta, Database as DB};
+use App\Core\{Auth, Controller, Cuenta, Database as DB, Permisos};
 use App\Services\{Ambientes, Estandar, Programador, Salud};
 
 /** Programaciones: corridas de solo lectura que Shikata lanza sola (inventario, healthcheck, descubrimiento, CSD, cuentas, CVE) */
@@ -51,6 +51,7 @@ class ProgramacionesController extends Controller
         if ($pid && !$antes) $volver('Esa programación no existe en esta cuenta.');
         $tipo = (string) $this->input('tipo');
         if (!isset(Programador::TIPOS[$tipo])) $volver('Escoge qué se va a correr.');
+        foreach (array_unique([$tipo, $antes['tipo'] ?? $tipo]) as $t) if (!Permisos::ejecutaTipo($t)) $volver('Tu rol no puede ejecutar «' . Programador::TIPOS[$t][0] . '»: tampoco programarlo.');
         $nombre = mb_substr((string) $this->input('nombre'), 0, 80) ?: Programador::TIPOS[$tipo][0];
         $cron = preg_replace('/\s+/', ' ', (string) $this->input('cron'));
         try { if (!Programador::siguiente($cron)) $volver('Ese horario nunca se cumple.'); } catch (\InvalidArgumentException $e) { $volver('Horario: ' . $e->getMessage()); }
@@ -83,6 +84,7 @@ class ProgramacionesController extends Controller
     {
         $p = DB::one('SELECT * FROM programaciones WHERE id = ? AND cuenta_id = ?', [$this->id(), Cuenta::id()]);
         if (!$p) { flash('Esa programación no existe en esta cuenta.', 'error'); $this->redirect('/programaciones'); }
+        if (!Permisos::ejecutaTipo($p['tipo'])) { flash('Tu rol no puede ejecutar «' . (Programador::TIPOS[$p['tipo']][0] ?? $p['tipo']) . '».', 'error'); $this->redirect('/programaciones'); }
         return $p;
     }
 

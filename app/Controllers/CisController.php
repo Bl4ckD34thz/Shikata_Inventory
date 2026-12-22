@@ -40,7 +40,7 @@ class CisController extends Controller
         $volver = fn($m) => [flash($m, 'error'), $this->redirect('/cis')];
         if (!$ids) $volver('Marca al menos un servidor.');
         if (!$p) $volver('Escoge un perfil.');
-        if ($aplicar && !puede('admin')) $volver('Aplicar CIS cambia los servidores: solo un administrador puede hacerlo. Tú puedes simular.');
+        if ($aplicar && !puede_en('cis', 3)) $volver('Aplicar CIS cambia los servidores y tu rol no lo permite. Tú puedes simular.');
         if ($cred && !DB::one("SELECT id FROM credenciales WHERE id = ? AND cuenta_id = ? AND activo = 1 AND become <> 'ninguno'", [$cred, $cuenta])) $volver('Esa credencial no existe, está inactiva o no tiene sudo.');
         Csd::usar(DB::one('SELECT * FROM estandares WHERE clave = ?', [CisAplicar::BASES[$p['base']]['estandar']]));
         $medibles = array_column(Csd::medibles($cuenta), null, 'id');

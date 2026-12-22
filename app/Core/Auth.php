@@ -5,14 +5,15 @@ use App\Core\Database as DB;
 
 /**
  * Sesión y permisos de Shikata.
- * Roles: admin > operador > consulta. Cada ruta pide un nivel mínimo (ver nivelRuta()).
+ * Roles incluidos: admin > operador > consulta. Cada ruta pide un nivel mínimo (ver nivelRuta()).
+ * Los roles propios dan permisos módulo por módulo: ver App\Core\Permisos.
  */
 class Auth
 {
     public const ROLES = [
         'admin'    => ['Administrador', 'Todas las cuentas, usuarios, roles y bitácora', 'danger', 3],
-        'operador' => ['Operador', 'Configura conexiones de sus cuentas, barre VMware, recolecta y edita el inventario', 'primary', 2],
-        'consulta' => ['Consulta', 'Solo ve el inventario de sus cuentas', 'secondary', 1],
+        'operador' => ['Operador', 'En sus cuentas: conexiones, barridos y los playbooks que no cambian servidores, en todos los módulos', 'primary', 2],
+        'consulta' => ['Consulta', 'Solo ve sus cuentas; no lanza nada', 'secondary', 1],
     ];
     private const MAX_INTENTOS = 5;
     private const BLOQUEO_MIN = 15;
@@ -26,7 +27,7 @@ class Auth
     /** Rutas que exigen admin (prefijo) */
     private const SOLO_ADMIN = ['/admin'];
     /** GET que cambian algo o lanzan trabajo: exigen operador */
-    private const GET_OPERADOR = ['/conexiones', '/conexiones/editar', '/servidores/editar'];
+    private const GET_OPERADOR = ['/conexiones', '/conexiones/editar', '/conexiones/gcp/editar', '/servidores/editar'];
     /** POST que cualquier usuario con sesión puede hacer */
     private const POST_TODOS = ['/logout', '/perfil/password', '/perfil/guardar', '/perfil/foto', '/perfil/foto/quitar', '/cuenta/cambiar', '/csd/estandar/escoger', '/verificar', '/notificaciones/vistas', '/notificaciones/limpiar'];
 
@@ -61,7 +62,14 @@ class Auth
     }
 
     public static function nivel(?string $rol): int { return self::ROLES[$rol][3] ?? 0; }
-    public static function puede(string $rolMinimo): bool { return self::nivel(self::usuario()['rol'] ?? null) >= self::nivel($rolMinimo); }
+
+    /** Con un rol propio, «operador» quiere decir «puede ejecutar en el módulo de esta pantalla» y «admin» nunca se cumple */
+    public static function puede(string $rolMinimo): bool
+    {
+        $u = self::usuario();
+        if (Permisos::esPropio($u)) return $rolMinimo === 'consulta' || ($rolMinimo === 'operador' && Permisos::ejecutaAqui());
+        return self::nivel($u['rol'] ?? null) >= self::nivel($rolMinimo);
+    }
     public static function hayUsuarios(): bool { return (int) DB::val('SELECT COUNT(*) FROM app_usuarios') > 0; }
 
     /** Nivel que pide una ruta: null = pública */
@@ -78,6 +86,7 @@ class Auth
     public static function proteger(string $metodo, string $ruta): void
     {
         $nivel = self::nivelRuta($metodo, $ruta);
+        Permisos::contexto($ruta);
         if ($nivel === null) return;
         $u = self::usuario();
         $ajax = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest';
@@ -90,9 +99,12 @@ class Auth
             flash('Antes de seguir, cambia tu contraseña temporal.', 'info');
             header('Location: /perfil'); exit;
         }
-        if (!self::puede($nivel)) {
+        $propio = Permisos::esPropio($u); $todos = in_array($ruta, self::POST_TODOS, true);
+        // GET que son formularios de edición: también piden «Ejecutar»
+        $editar = $metodo === 'GET' && in_array($ruta, self::GET_OPERADOR, true);
+        if ($propio ? !Permisos::permitida($editar ? 'POST' : $metodo, $ruta, $todos) : !self::puede($nivel)) {
             http_response_code(403);
-            (new Controller())->render('auth/403', ['titulo' => 'Sin permiso', 'nivel' => $nivel]);
+            (new Controller())->render('auth/403', ['titulo' => 'Sin permiso', 'nivel' => $nivel, 'pide' => $propio ? Permisos::pide($editar ? 'POST' : $metodo, $ruta, $todos) : null]);
             exit;
         }
     }
@@ -185,7 +197,7 @@ class Auth
     {
         $limite = date('Y-m-d H:i:s', time() - self::CONECTADO_MIN * 60);
         DB::run("DELETE FROM app_sesiones WHERE visto < ?", [date('Y-m-d H:i:s', time() - 30 * 86400)]);
-        return DB::all("SELECT s.*, u.usuario, u.nombre, u.rol, u.foto, u.correo FROM app_sesiones s JOIN app_usuarios u ON u.id = s.usuario_id
+        return DB::all("SELECT s.*, u.usuario, u.nombre, u.rol, u.rol_id, u.foto, u.correo FROM app_sesiones s JOIN app_usuarios u ON u.id = s.usuario_id
                         WHERE s.fin IS NULL AND s.visto >= ? ORDER BY s.actividad DESC", [$limite]);
     }
 

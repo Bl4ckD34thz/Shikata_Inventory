@@ -1,7 +1,7 @@
 <?php
 use App\Services\{CisAplicar, Oscap};
 $tab = 'servidores'; require __DIR__ . '/_tabs.php';
-$esAdmin = puede('admin');
+$esAdmin = puede_en('cis', 3);   // aplicar
 $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80 ? 'warning' : 'danger'));
 ?>
 <?php if ($enCurso): ?>
@@ -80,7 +80,7 @@ $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80
         <label class="form-label fw-semibold d-block">¿Qué hacer?</label>
         <div class="btn-group w-100" role="group">
           <input type="radio" class="btn-check" name="modo" value="simular" id="moSim" checked><label class="btn btn-outline-primary" for="moSim"><i class="bi bi-eye me-1"></i>Simular</label>
-          <input type="radio" class="btn-check" name="modo" value="aplicar" id="moApl" <?= $esAdmin ? '' : 'disabled' ?>><label class="btn btn-outline-danger" for="moApl" title="<?= $esAdmin ? '' : 'Solo administradores' ?>"><i class="bi bi-lightning-charge me-1"></i>Aplicar</label>
+          <input type="radio" class="btn-check" name="modo" value="aplicar" id="moApl" <?= $esAdmin ? '' : 'disabled' ?>><label class="btn btn-outline-danger" for="moApl" title="<?= $esAdmin ? '' : 'Tu rol solo puede simular' ?>"><i class="bi bi-lightning-charge me-1"></i>Aplicar</label>
         </div>
       </div>
       <div class="col-md-7">

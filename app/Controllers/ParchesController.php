@@ -128,7 +128,7 @@ class ParchesController extends Controller
     {
         $v = $this->ventana(); $accion = (string) $this->input('accion'); $a = Parches::ACCIONES[$accion] ?? null;
         if (!$a) $this->volver($v, 'Acción no válida.');
-        if (!puede($a[2])) $this->volver($v, 'Esa acción solo la puede hacer un administrador.');
+        if (!puede_en('parches', $a[2] === 'admin' ? 3 : 2)) $this->volver($v, 'Tu rol no permite esa acción en Parches.');
         $srv = $accion === 'reporte' ? Parches::servidores(Cuenta::id(), (int) $v['id']) : $this->marcados($v);
         if (!$srv) $this->volver($v, 'Marca al menos un servidor.');
         $prod = count(array_filter($srv, fn($s) => !empty($s['inv']['prod'])));
@@ -149,7 +149,7 @@ class ParchesController extends Controller
     public function snapshotManual(): void
     {
         $v = $this->ventana(); $e = $this->input('tipo') === 'exento' ? 'exento' : 'manual'; $nota = mb_substr((string) $this->input('nota', ''), 0, 300);
-        if (!puede('admin')) $this->volver($v, 'Esa acción solo la puede hacer un administrador.');
+        if (!puede_en('parches', 3)) $this->volver($v, 'Tu rol no permite esa acción en Parches.');
         if ($v['estado'] !== 'abierta') $this->volver($v, 'La ventana está cerrada.');
         if (mb_strlen($nota) < 5) $this->volver($v, $e === 'exento' ? 'Escribe por qué va sin snapshot.' : 'Escribe el nombre del snapshot o quién lo tomó.');
         $n = 0;

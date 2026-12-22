@@ -7,6 +7,7 @@ class Trabajos
 {
     public static function lanzar(int $cuenta, string $tipo, array $param = [], bool $segundoPlano = false): int
     {
+        \App\Core\Permisos::exigirCorrida($tipo, $param);
         // Una corrida a la vez por cuenta. Las de segundo plano (p. ej. permisos de archivos del CSD, que pueden durar horas)
         // no bloquean ni se bloquean con las demás, pero solo puede haber una de ellas a la vez.
         $sp = "COALESCE(parametros, '') LIKE '%\"segundo_plano\":1%'";

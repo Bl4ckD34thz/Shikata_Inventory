@@ -50,7 +50,7 @@ $lista = function (?string $j) use ($cat) {
     <?php if (!$apl): ?><tr><td colspan="8" class="text-body-secondary">Sin resultados (revisa la bitácora).</td></tr><?php endif ?>
     </tbody>
   </table>
-  <?php if (!$aplicar && $apl && puede('admin')): ?><p class="small px-3 py-2 mb-0 border-top"><i class="bi bi-arrow-right-circle me-1"></i>Si la lista te late, regresa a <a href="/cis">Servidores</a>, marca <b>uno</b> de estos y usa <b>Aplicar</b> (canario); después el resto en bloques.</p><?php endif ?>
+  <?php if (!$aplicar && $apl && puede_en('cis', 3)): ?><p class="small px-3 py-2 mb-0 border-top"><i class="bi bi-arrow-right-circle me-1"></i>Si la lista te late, regresa a <a href="/cis">Servidores</a>, marca <b>uno</b> de estos y usa <b>Aplicar</b> (canario); después el resto en bloques.</p><?php endif ?>
 </div>
 <?php endif ?>
 

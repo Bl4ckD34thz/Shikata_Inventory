@@ -1,7 +1,8 @@
 <?php
 use App\Services\Accesos;
 $tab = 'autorizadas'; $conSis = true; $repTipo = 'autorizadas'; require __DIR__ . '/_tabs.php';
-$admin = puede('admin'); $hoy = date('Y-m-d'); $pronto = date('Y-m-d', strtotime('+30 days'));
+$admin = puede('admin'); $cambia = puede_en('accesos', 3);   // $admin: el registro de permisos; $cambia: vigencias y contraseñas en los servidores
+ $hoy = date('Y-m-d'); $pronto = date('Y-m-d', strtotime('+30 days'));
 ?>
 <div class="atl-card mb-3">
   <div class="card-header d-flex flex-wrap align-items-center gap-2"><span><i class="bi bi-person-check me-2"></i>Permisos para tener root</span>
@@ -90,13 +91,13 @@ $admin = puede('admin'); $hoy = date('Y-m-d'); $pronto = date('Y-m-d', strtotime
 <?php if ($rows): ?>
 <div class="atl-card">
   <div class="card-header d-flex flex-wrap align-items-center gap-2"><span><i class="bi bi-list-check me-2"></i>Dónde están hoy</span><small class="text-body-secondary"><?= count($rows) ?> en <?= count(array_unique(array_column($rows, 'servidor_id'))) ?> servidor(es)</small>
-    <?php if ($admin): ?><div class="ms-auto d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-primary" data-cambio="vigencia" disabled><i class="bi bi-calendar-plus me-1"></i>Extender vigencia <span class="nSel"></span></button>
+    <?php if ($cambia): ?><div class="ms-auto d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-primary" data-cambio="vigencia" disabled><i class="bi bi-calendar-plus me-1"></i>Extender vigencia <span class="nSel"></span></button>
       <button type="button" class="btn btn-sm btn-outline-primary" data-cambio="contrasena" disabled><i class="bi bi-key me-1"></i>Contraseña nueva <span class="nSel"></span></button></div><?php endif ?></div>
   <table class="table table-sm table-hover mb-0 small align-middle atl-dt atl-izq" data-pagina="50" id="tDonde">
-    <thead class="table-light"><tr><?php if ($admin): ?><th class="no-orden"><input type="checkbox" class="form-check-input" id="selTodasD" aria-label="Marcar todas"></th><?php endif ?><th>Servidor</th><th>Cuenta</th><th>Dueño</th><th>Nivel real</th><th>Motivo</th><th>Permiso hasta</th><th>Vigencia</th><th>Cuenta expira</th><th>Contraseña vence</th><?php if ($admin): ?><th>Último cambio</th><?php endif ?><th>Último acceso</th></tr></thead>
+    <thead class="table-light"><tr><?php if ($cambia): ?><th class="no-orden"><input type="checkbox" class="form-check-input" id="selTodasD" aria-label="Marcar todas"></th><?php endif ?><th>Servidor</th><th>Cuenta</th><th>Dueño</th><th>Nivel real</th><th>Motivo</th><th>Permiso hasta</th><th>Vigencia</th><th>Cuenta expira</th><th>Contraseña vence</th><?php if ($cambia): ?><th>Último cambio</th><?php endif ?><th>Último acceso</th></tr></thead>
     <tbody><?php foreach ($rows as $u): [$nn, $nc] = Accesos::NIVELES[$u['nivel']] ?? [$u['nivel'], 'secondary']; [$vn, $vc] = Accesos::VIGENCIAS[$u['vig']]; $m = $map[$u['servidor_id']] ?? []; ?>
       <?php $k = $u['servidor_id'] . '|' . $u['usuario']; $esWin = isset($win[(int) $u['servidor_id']]); $noCambia = $esWin || $u['usuario'] === 'root' || (string) $u['uid'] === '0'; ?>
-      <tr><?php if ($admin): ?><td><input type="checkbox" class="form-check-input selD" value="<?= e($k) ?>" data-usuario="<?= e($u['usuario']) ?>" data-host="<?= e($u['host']) ?>" data-prod="<?= !empty($m['prod']) ? 1 : 0 ?>"<?= $noCambia ? ' disabled title="' . e($esWin ? 'Windows: por ahora solo Linux' : 'root y UID 0 no se cambian aquí') . '"' : '' ?> aria-label="Marcar <?= e($u['usuario'] . ' en ' . $u['host']) ?>"></td><?php endif ?>
+      <tr><?php if ($cambia): ?><td><input type="checkbox" class="form-check-input selD" value="<?= e($k) ?>" data-usuario="<?= e($u['usuario']) ?>" data-host="<?= e($u['host']) ?>" data-prod="<?= !empty($m['prod']) ? 1 : 0 ?>"<?= $noCambia ? ' disabled title="' . e($esWin ? 'Windows: por ahora solo Linux' : 'root y UID 0 no se cambian aquí') . '"' : '' ?> aria-label="Marcar <?= e($u['usuario'] . ' en ' . $u['host']) ?>"></td><?php endif ?>
         <td><a class="fw-semibold text-decoration-none" href="/accesos/servidor?id=<?= (int) $u['servidor_id'] ?>"><?= e($u['host']) ?></a><?= !empty($m['prod']) ? ' <span class="badge text-bg-danger">PROD</span>' : '' ?><div class="text-body-secondary"><?= e($m['sitio'] ?? '') ?></div></td>
         <td><b><?= e($u['usuario']) ?></b> <span class="text-body-secondary">uid <?= e((string) $u['uid']) ?></span></td>
         <td style="white-space:normal"><?= ($u['exc']['dueno'] ?? '') !== '' || ($u['exc']['dueno_correo'] ?? '') !== '' ? e((string) ($u['exc']['dueno'] ?: $u['exc']['dueno_correo'])) : '<span class="text-body-secondary">sin dueño</span>' ?></td>
@@ -106,7 +107,7 @@ $admin = puede('admin'); $hoy = date('Y-m-d'); $pronto = date('Y-m-d', strtotime
         <td><span class="badge text-bg-<?= $vc ?>"><?= e($vn) ?></span></td>
         <td data-order="<?= e((string) ($u['cuenta_vence'] ?: '9999')) ?>"><?= $u['cuenta_vence'] ? fecha($u['cuenta_vence']) : '<span class="text-body-secondary">nunca</span>' ?></td>
         <td data-order="<?= e((string) ($u['pass_vence'] ?: '9999')) ?>"><?= $u['pass_vence'] ? fecha($u['pass_vence']) : '<span class="text-body-secondary">' . ($u['vig'] === 'debe_cambiar' ? 'debe cambiarse' : 'nunca') . '</span>' ?></td>
-        <?php if ($admin): $uc = $cambiosUlt[$k] ?? []; $ap = array_filter([$uc['vigencia']['aplicar'] ?? null, $uc['contrasena']['aplicar'] ?? null]); usort($ap, fn($a, $b) => $b['id'] <=> $a['id']); $ap = $ap[0] ?? null; ?>
+        <?php if ($cambia): $uc = $cambiosUlt[$k] ?? []; $ap = array_filter([$uc['vigencia']['aplicar'] ?? null, $uc['contrasena']['aplicar'] ?? null]); usort($ap, fn($a, $b) => $b['id'] <=> $a['id']); $ap = $ap[0] ?? null; ?>
         <td class="text-nowrap"><?php if ($ap): [$en0, $ec0] = \App\Services\CuentasCambio::ESTADOS[$ap['estado']] ?? [$ap['estado'], 'secondary']; ?><a class="text-decoration-none" href="/accesos/cambio?id=<?= (int) $ap['corrida_id'] ?>"><?= e(\App\Services\CuentasCambio::ACCIONES[$ap['accion']]) ?></a> <span class="badge text-bg-<?= $ec0 ?>"><?= e($en0) ?></span><div class="text-body-secondary"><?= fecha($ap['fecha'], true) ?></div><?php else: ?><span class="text-body-secondary">—</span><?php endif ?></td>
         <?php endif ?>
         <td class="text-body-secondary" style="max-width:200px;white-space:normal"><?= e(str_contains((string) $u['ultimo_login'], 'Never') ? 'nunca' : (string) $u['ultimo_login']) ?></td></tr>
@@ -115,7 +116,7 @@ $admin = puede('admin'); $hoy = date('Y-m-d'); $pronto = date('Y-m-d', strtotime
 </div>
 <?php endif ?>
 
-<?php if ($admin && $cambios): ?>
+<?php if ($cambia && $cambios): ?>
 <div class="atl-card mt-3">
   <div class="card-header"><i class="bi bi-clock-history me-2"></i>Cambios recientes en cuentas</div>
   <table class="table table-sm mb-0 small align-middle"><thead class="table-light"><tr><th>#</th><th>Qué</th><th>Modo</th><th>Lanzó</th><th>Inicio</th><th>Estado</th><th>Resumen</th></tr></thead><tbody>
@@ -128,8 +129,8 @@ $admin = puede('admin'); $hoy = date('Y-m-d'); $pronto = date('Y-m-d', strtotime
 </div>
 <?php endif ?>
 
+<?php if ($cambia && ($rows || $dondeCta)) require __DIR__ . '/_cambio.php'; ?>
 <?php if ($admin): $de = 'autorizadas'; require __DIR__ . '/_autorizar.php'; ?>
-<?php if ($rows || $dondeCta) require __DIR__ . '/_cambio.php'; ?>
 <div class="modal fade" id="mQuitar" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="/admin/accesos/autorizadas/borrar"><?= csrf_field() ?><input type="hidden" name="id" id="qId">
   <div class="modal-header"><h5 class="modal-title">Quitar permiso</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
   <div class="modal-body"><b id="qNom"></b><div class="mt-2">Vuelve a salir en Cuentas privilegiadas. No cambia nada en los servidores.</div></div>

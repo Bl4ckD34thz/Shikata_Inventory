@@ -13,4 +13,4 @@
     <?php if (!$cuentas): ?><tr><td colspan="7" class="text-body-secondary p-4">Crea la primera cuenta (un cliente o proyecto).</td></tr><?php endif ?>
   </tbody></table></div>
 </div>
-<p class="small text-body-secondary mt-2"><i class="bi bi-info-circle me-1"></i>Los administradores ven todas las cuentas. Operadores y consultas solo ven las que se les asignan aquí.</p>
+<p class="small text-body-secondary mt-2"><i class="bi bi-info-circle me-1"></i>Los administradores ven todas las cuentas. Operadores y consultas solo ven las que se les asignan, aquí o al editar al usuario.</p>

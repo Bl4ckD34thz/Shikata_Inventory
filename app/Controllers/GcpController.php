@@ -73,7 +73,7 @@ class GcpController extends Controller
     {
         $w = 'cuenta_id = ?'; $p = [Cuenta::id()];
         if ($id = (int) $this->input('id')) { $w .= ' AND id = ?'; $p[] = $id; }
-        $puede = puede('operador');
+        $puede = puede_en('conexiones', 2);
         soltar_sesion();   // gcloud puede tardar (sin red, hasta su límite): que no frene las demás páginas
         $this->json(['puede' => $puede, 'conexiones' => array_map([GcloudSesion::class, 'estadoRapido'], DB::all("SELECT * FROM gcp_conexiones WHERE $w ORDER BY nombre", $p))]);
     }

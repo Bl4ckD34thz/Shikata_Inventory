@@ -10,11 +10,14 @@ use App\Services\{CentroReportes, Firmas, Reportes};
  */
 class ReportesController extends Controller
 {
+    /** Reportes de los módulos que el rol puede ver */
+    private static function permitidos(): array { return array_values(array_filter(array_keys(CentroReportes::MODULOS), [\App\Core\Permisos::class, 'verReporte'])); }
+
     public function index(): void
     {
         $cuenta = Cuenta::id();
         $f = CentroReportes::filtro($_GET);
-        $mods = CentroReportes::armar($cuenta, $f, array_keys(CentroReportes::MODULOS));
+        $mods = CentroReportes::armar($cuenta, $f, self::permitidos());
         $recientes = DB::all("SELECT usuario, detalle, fecha FROM app_bitacora WHERE cuenta_id = ? AND evento = 'reporte_descargado' ORDER BY id DESC LIMIT 8", [$cuenta]);
         $this->render('reportes/index', ['titulo' => 'Centro de reportes', 'f' => $f, 'op' => CentroReportes::opciones($cuenta), 'mods' => $mods,
             'nSrv' => CentroReportes::nServidores(), 'alcance' => CentroReportes::describir($cuenta, $f), 'recientes' => $recientes]);
@@ -26,8 +29,8 @@ class ReportesController extends Controller
         $cuenta = Cuenta::id();
         $que = (string) $this->input('que', 'general');
         $general = $que === 'general';
-        if (!$general && !isset(CentroReportes::MODULOS[$que])) { flash('Reporte no válido.', 'error'); $this->redirect('/reportes'); }
-        $claves = $general ? array_values(array_intersect(array_keys(CentroReportes::MODULOS), (array) ($_GET['mods'] ?? array_keys(CentroReportes::MODULOS)))) : [$que];
+        if (!$general && !in_array($que, self::permitidos(), true)) { flash('Reporte no válido.', 'error'); $this->redirect('/reportes'); }
+        $claves = $general ? array_values(array_intersect(self::permitidos(), (array) ($_GET['mods'] ?? self::permitidos()))) : [$que];
         if (!$claves) { flash('Elige al menos un módulo para el reporte general.', 'error'); $this->redirect('/reportes'); }
         $formato = $this->input('f') === 'pdf' ? 'pdf' : 'xlsx';
         $completo = $this->input('nivel') === 'completo';

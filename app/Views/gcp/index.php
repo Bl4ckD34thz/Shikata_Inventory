@@ -16,7 +16,7 @@ $est = ['RUNNING' => 'success', 'TERMINATED' => 'secondary', 'STOPPING' => 'warn
   <i class="bi bi-google fs-1 text-info"></i>
   <h5 class="mt-2">Todavía no hay una conexión a Google Cloud</h5>
   <p class="text-body-secondary mb-3">Agrega el alcance (la organización, una carpeta o un proyecto) y Shikata trae todas las VMs en una sola consulta de solo lectura (Cloud Asset Inventory).</p>
-  <?php if (puede('operador')): ?><a class="btn btn-primary" href="/conexiones/gcp/editar"><i class="bi bi-plus-lg me-1"></i>Agregar conexión a GCP</a><?php endif ?>
+  <?php if (puede_en('conexiones', 2)): ?><a class="btn btn-primary" href="/conexiones/gcp/editar"><i class="bi bi-plus-lg me-1"></i>Agregar conexión a GCP</a><?php endif ?>
 </div>
 <?php else: ?>
 <div class="d-flex flex-wrap gap-2 mb-3 align-items-center small">
@@ -26,7 +26,7 @@ $est = ['RUNNING' => 'success', 'TERMINATED' => 'secondary', 'STOPPING' => 'warn
       · <span data-gses="<?= (int) $c['id'] ?>"></span>
       <button type="button" class="gSesBtn btn btn-sm py-0 ms-1 d-none" data-id="<?= (int) $c['id'] ?>" data-cuenta="<?= e($c['cuenta_google']) ?>"></button></span>
   <?php endforeach ?>
-  <?php if (puede('operador')): ?>
+  <?php if (puede_en('recoleccion', 2)): ?>
   <form method="post" action="/corridas/lanzar" class="ms-auto"><?= csrf_field() ?><input type="hidden" name="tipo" value="gcp">
     <div class="btn-group btn-group-sm">
       <button class="btn btn-primary" title="Trae la lista de VMs y escanea por IAP las Linux de los ambientes habilitados"><i class="bi bi-arrow-repeat me-1"></i>Barrer GCP ahora</button>
@@ -128,7 +128,7 @@ $est = ['RUNNING' => 'success', 'TERMINATED' => 'secondary', 'STOPPING' => 'warn
           <?php else: $er = $v['escaneo_res']; $ei = ['ok' => ['success', 'check-circle', 'Recolectada'], 'auth' => ['warning', 'key', 'Contraseña rechazada'], 'red' => ['danger', 'wifi-off', 'Sin conexión IAP'], 'error' => ['danger', 'x-circle', 'Error']][$er] ?? null;
           if ($ei): ?><span class="text-<?= $ei[0] ?>" title="<?= e($v['escaneo_detalle'] . ' · ' . fecha($v['escaneo_en'], true)) ?>"><i class="bi bi-<?= $ei[1] ?> me-1"></i><?= $ei[2] ?></span><?php if ($er === 'ok' && $v['servidor_id']): ?> <a href="/servidores/ver?id=<?= (int) $v['servidor_id'] ?>" title="Ver en el inventario"><?= e($v['s_hostname']) ?></a><?php endif ?>
           <?php elseif ($v['familia'] === 'linux' && !$v['gke']): ?><span class="text-body-tertiary small">—</span><?php endif ?>
-          <?php if ($v['familia'] === 'linux' && !$v['gke'] && $v['estado'] === 'RUNNING' && $creds && puede('operador')): $prod = in_array($v['ambiente'], Gcp::PROD, true); ?>
+          <?php if ($v['familia'] === 'linux' && !$v['gke'] && $v['estado'] === 'RUNNING' && $creds && puede_en('recoleccion', 2)): $prod = in_array($v['ambiente'], Gcp::PROD, true); ?>
             <button type="button" class="btn btn-sm py-0 px-1 btn-link gEscBtn <?= $prod ? 'text-danger' : '' ?>" title="Escanear esta VM ahora (solo lectura)"
               data-id="<?= (int) $v['id'] ?>" data-nombre="<?= e($v['nombre']) ?>" data-proyecto="<?= e($v['proyecto']) ?>" data-ambiente="<?= e($v['ambiente']) ?>"
               data-ip="<?= e($v['ip_primaria']) ?>" data-prod="<?= $prod ? 1 : 0 ?>" data-cred="<?= (int) $v['conexion_cred'] ?>"
@@ -216,7 +216,7 @@ $est = ['RUNNING' => 'success', 'TERMINATED' => 'secondary', 'STOPPING' => 'warn
 </script>
 <?php $scripts .= ob_get_clean() ?>
 <?php endif ?>
-<?php if ($creds && puede('operador')): ?>
+<?php if ($creds && puede_en('recoleccion', 2)): ?>
 <div class="modal fade" id="mEsc" tabindex="-1" aria-labelledby="mEscT" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
 <form method="post" action="/corridas/lanzar" id="fEsc"><?= csrf_field() ?><input type="hidden" name="tipo" value="gcp"><input type="hidden" name="gcp_vms[]" id="eVm">
   <div class="modal-header"><h5 class="modal-title" id="mEscT"><i class="bi bi-arrow-repeat text-info me-2"></i>Escanear por IAP</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>

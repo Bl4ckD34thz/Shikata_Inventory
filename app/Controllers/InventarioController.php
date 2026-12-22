@@ -440,7 +440,7 @@ class InventarioController extends Controller
         Trabajos::limpiarHuerfanas();
         $out = [];
         foreach (DB::all("SELECT * FROM corridas WHERE cuenta_id = ? AND (estado IN ('en_cola','corriendo') OR fin >= datetime('now','localtime','-15 seconds')) ORDER BY id", [$id]) as $c)
-            $out[] = ['id' => (int) $c['id'], 'tipo' => $c['tipo'], 'estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'prog' => \App\Services\Progreso::leer($c)];
+            if (\App\Core\Permisos::verCorrida($c['tipo'])) $out[] = ['id' => (int) $c['id'], 'tipo' => $c['tipo'], 'estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'prog' => \App\Services\Progreso::leer($c)];
         $this->json($out);
     }
 
@@ -449,7 +449,7 @@ class InventarioController extends Controller
         $id = Cuenta::id();
         Trabajos::limpiarHuerfanas();
         $this->render('corridas/index', ['titulo' => 'Barridos y recolección',
-            'filas' => DB::all('SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? ORDER BY c.id DESC LIMIT 100', [$id]),
+            'filas' => array_filter(DB::all('SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? ORDER BY c.id DESC LIMIT 100', [$id]), fn($c) => \App\Core\Permisos::verCorrida($c['tipo'])),
             'vcenters' => DB::all('SELECT id, nombre FROM vcenters WHERE cuenta_id = ? AND activo = 1 ORDER BY nombre', [$id]),
             'creds' => DB::all('SELECT id, nombre, usuario FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, id', [$id]),
             'alcances' => self::alcancesRecoleccion($id),
@@ -522,7 +522,11 @@ class InventarioController extends Controller
         $id = (int) $this->input('id');
         $volver = (string) $this->input('volver');
         if (!preg_match('~^/[A-Za-z0-9/_\-]*(\?[A-Za-z0-9=&_\-]*)?$~', $volver) || str_starts_with($volver, '//')) $volver = '';
-        try { flash(Trabajos::cancelar(Cuenta::id(), $id)); }
+        $tipo = (string) DB::val('SELECT tipo FROM corridas WHERE id = ? AND cuenta_id = ?', [$id, Cuenta::id()]);
+        try {
+            if ($tipo !== '' && !\App\Core\Permisos::ejecutaTipo($tipo)) throw new \RuntimeException('Tu rol no puede cancelar corridas de este módulo.');
+            flash(Trabajos::cancelar(Cuenta::id(), $id));
+        }
         catch (\RuntimeException $e) { flash($e->getMessage(), 'error'); }
         if ($volver) { header('Location: ' . $volver); exit; }
         $this->redirect('/corridas/ver', ['id' => $id]);
@@ -534,6 +538,7 @@ class InventarioController extends Controller
         Trabajos::limpiarHuerfanas();
         $c = DB::one('SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.id = ? AND c.cuenta_id = ?', [$this->id(), $id]);
         if (!$c) $this->redirect('/corridas');
+        if (!\App\Core\Permisos::verCorrida($c['tipo'])) { flash('Tu rol no puede ver corridas de este módulo.', 'error'); $this->redirect('/'); }
         $f = BASE_PATH . "/storage/corridas/{$c['id']}.log";
         $log = is_file($f) ? log_humano((string) file_get_contents($f)) : '';
         $prog = \App\Services\Progreso::leer($c);

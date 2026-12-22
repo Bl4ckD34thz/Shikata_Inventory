@@ -1,4 +1,4 @@
-<?php use App\Core\Auth; $ico = ['admin' => 'shield-fill-check', 'operador' => 'tools', 'consulta' => 'eye']; ?>
+<?php use App\Core\{Auth, Permisos}; $ico = Permisos::ICONOS; $tab = 'usuarios'; require __DIR__ . '/_tabs.php'; ?>
 <?php if ($temporal): ?>
 <div class="atl-temporal d-flex flex-wrap align-items-center gap-3">
   <i class="bi bi-key-fill fs-2" style="color:var(--accent)"></i>
@@ -14,6 +14,9 @@
 <div class="atl-roles">
   <?php foreach (Auth::ROLES as $k => [$nom, $desc]): ?>
     <div class="r"><i class="bi bi-<?= $ico[$k] ?>"></i><span class="atl-rol <?= $k ?>"><?= e($nom) ?></span><b class="mt-2"><?= (int) ($porRol[$k] ?? 0) ?></b><p><?= e($desc) ?></p></div>
+  <?php endforeach ?>
+  <?php foreach (Permisos::propios() as $id => $r): ?>
+    <a class="r text-decoration-none" href="/admin/roles/editar?id=<?= $id ?>"><i class="bi bi-person-gear"></i><?= rol_badge(['rol' => 'consulta', 'rol_id' => $id]) ?><b class="mt-2 text-body"><?= (int) ($porRol["r$id"] ?? 0) ?></b><p><?= e((string) $r['descripcion']) ?></p></a>
   <?php endforeach ?>
 </div>
 
@@ -34,7 +37,7 @@
       $inact = $ahora - strtotime($s['actividad']); $soyYo = (int) $s['usuario_id'] === (int) $yo['id']; ?>
       <tr>
         <td><div class="d-flex align-items-center gap-2"><?= avatar($s) ?><div class="lh-sm"><b><?= e($s['nombre']) ?></b><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><br><small class="text-body-secondary"><?= e($s['usuario']) ?></small></div></div></td>
-        <td><span class="atl-rol <?= e($s['rol']) ?>"><i class="bi bi-<?= $ico[$s['rol']] ?? 'person' ?>"></i><?= e(Auth::ROLES[$s['rol']][0] ?? $s['rol']) ?></span></td>
+        <td><?= rol_badge($s) ?></td>
         <td class="nowrap"><?= fecha($s['inicio'], true) ?></td>
         <td class="nowrap"><b><?= duracion($ahora - strtotime($s['inicio'])) ?></b></td>
         <td class="nowrap"><?= $inact < 120 ? '<span class="badge text-bg-success">activo ahora</span>' : ($inact < 900 ? '<span class="text-body-secondary">hace ' . duracion($inact) . '</span>' : '<span class="badge text-bg-warning" title="La pestaña sigue abierta pero no ha hecho nada">inactivo · ' . duracion($inact) . '</span>') ?></td>
@@ -55,14 +58,15 @@
   </div>
   <div class="table-responsive">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Último acceso</th><th>Alta</th><th class="text-end">Acciones</th></tr></thead>
+    <thead><tr><th>Usuario</th><th>Rol</th><th>Cuentas</th><th>Estado</th><th>Último acceso</th><th>Alta</th><th class="text-end">Acciones</th></tr></thead>
     <tbody>
     <?php foreach ($filas as $f):
       $bloq = $f['bloqueado_hasta'] && strtotime($f['bloqueado_hasta']) > time(); $soyYo = (int) $f['id'] === (int) $yo['id']; ?>
       <tr class="<?= $f['activo'] ? '' : 'opacity-50' ?>">
         <td><div class="d-flex align-items-center gap-2"><?= avatar($f) ?>
           <div class="lh-sm"><b><?= e($f['nombre']) ?></b><?= isset($enLinea[(int) $f['id']]) ? ' <span class="atl-enlinea" title="Conectado ahora"></span>' : '' ?><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><?= ($f['origen'] ?? 'local') === 'sso' ? ' <span class="badge text-bg-info" title="Entra con inicio de sesión único">SSO</span>' : '' ?><br><small class="text-body-secondary"><?= e($f['usuario']) ?><?= $f['correo'] ? ' · ' . e($f['correo']) : '' ?></small></div></div></td>
-        <td><span class="atl-rol <?= e($f['rol']) ?>"><i class="bi bi-<?= $ico[$f['rol']] ?>"></i><?= e(Auth::ROLES[$f['rol']][0]) ?></span></td>
+        <td><?= rol_badge($f) ?></td>
+        <td class="small"><?= $f['rol'] === 'admin' ? '<span class="text-body-secondary">Todas</span>' : ($f['cuentas'] ? e($f['cuentas']) : '<span class="badge text-bg-warning">Sin cuenta</span>') ?></td>
         <td><?php if (!$f['activo']): ?><span class="badge text-bg-secondary">Inactivo</span>
             <?php elseif ($bloq): ?><span class="badge text-bg-danger" title="hasta <?= fecha($f['bloqueado_hasta'], true) ?>"><i class="bi bi-lock"></i> Bloqueado</span>
             <?php elseif ((int) $f['cambiar_pass']): ?><span class="badge text-bg-warning">Contraseña temporal</span>

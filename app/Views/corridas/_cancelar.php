@@ -1,7 +1,7 @@
 <?php
 /* Botón «Cancelar» de una corrida (cualquier tipo). Va junto al badge #est de cada página de corrida.
    Se esconde solo cuando el estado deja de ser en_cola/corriendo. */
-if (puede('operador') && in_array($c['estado'], ['en_cola', 'corriendo'], true)):
+if (App\Core\Permisos::ejecutaTipo((string) $c['tipo']) && in_array($c['estado'], ['en_cola', 'corriendo'], true)):
   $parC = json_decode((string) ($c['parametros'] ?? ''), true) ?: [];
   $avisoC = $c['tipo'] === 'cis' && ($parC['modo'] ?? '') === 'aplicar'
     ? '¿Cancelar la corrida #' . (int) $c['id'] . '? Está APLICANDO CIS: los servidores que vayan a medias quedan como estén (revisa sus respaldos).'

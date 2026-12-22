@@ -305,7 +305,7 @@ class AccesosController extends Controller
             if (!$pares) $mal('Marca al menos una cuenta, o escribe la cuenta y sus servidores.');
             DB::transaccion(function () use ($pares, $id, $d, $por) {
                 foreach ($pares as [$u, $s]) {
-                    DB::run('DELETE FROM acc_excepciones WHERE cuenta_id = ? AND usuario = ? AND IFNULL(servidor_id, 0) = ?', [$id, $u, (int) $s]);
+                    DB::run('DELETE FROM acc_excepciones WHERE cuenta_id = ? AND usuario = ? AND IFNULL(servidor_id, 0) = CAST(? AS INTEGER)', [$id, $u, (int) $s]);
                     DB::insert('acc_excepciones', $d + ['cuenta_id' => $id, 'usuario' => $u, 'servidor_id' => $s, 'creado_por' => $por]);
                 }
             });

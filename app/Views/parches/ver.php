@@ -55,12 +55,12 @@ $pasos = [['val_estado', ['ok', 'aviso'], 'Validados', 'clipboard-check'], ['sna
 <div class="atl-card mb-3">
   <div class="card-header d-flex flex-wrap align-items-center gap-1">
     <span class="me-auto"><i class="bi bi-hdd-stack me-2"></i>Servidores <small class="text-body-secondary" id="selN"></small></span>
-    <?php $ATO = ['revisar', 'diagnostico', 'detener']; foreach (Parches::ACCIONES as $k => [$t, $ic, $rol]): if ($k === 'reporte' || in_array($k, $ATO, true) || !puede($rol) || (!$ab && $k !== 'borrar_snap')) continue; ?>
+    <?php $ATO = ['revisar', 'diagnostico', 'detener']; foreach (Parches::ACCIONES as $k => [$t, $ic, $rol]): if ($k === 'reporte' || in_array($k, $ATO, true) || !puede_en('parches', $rol === 'admin' ? 3 : 2) || (!$ab && $k !== 'borrar_snap')) continue; ?>
       <button type="button" class="btn btn-sm btn-outline-<?= in_array($k, ['parchar', 'reiniciar', 'borrar_snap'], true) ? 'danger' : 'primary' ?> bAcc" data-acc="<?= $k ?>" disabled><i class="bi bi-<?= $ic ?> me-1"></i><?= $t ?></button>
     <?php endforeach ?>
     <?php if ($ab && puede('operador')): ?><div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-life-preserver me-1"></i>Si algo se atora</button><div class="dropdown-menu dropdown-menu-end">
-      <?php foreach ($ATO as $k): [$t, $ic, $rol] = Parches::ACCIONES[$k]; if (!puede($rol)) continue; ?><button type="button" class="dropdown-item small bAcc" data-acc="<?= $k ?>" disabled><i class="bi bi-<?= $ic ?> me-2"></i><?= $t ?></button><?php endforeach ?></div></div><?php endif ?>
-    <?php if ($ab && puede('admin')): ?><button type="button" class="btn btn-sm btn-outline-secondary bSel" data-bs-toggle="modal" data-bs-target="#mSnap" disabled>Anotar snapshot</button><?php endif ?>
+      <?php foreach ($ATO as $k): [$t, $ic, $rol] = Parches::ACCIONES[$k]; if (!puede_en('parches', $rol === 'admin' ? 3 : 2)) continue; ?><button type="button" class="dropdown-item small bAcc" data-acc="<?= $k ?>" disabled><i class="bi bi-<?= $ic ?> me-2"></i><?= $t ?></button><?php endforeach ?></div></div><?php endif ?>
+    <?php if ($ab && puede_en('parches', 3)): ?><button type="button" class="btn btn-sm btn-outline-secondary bSel" data-bs-toggle="modal" data-bs-target="#mSnap" disabled>Anotar snapshot</button><?php endif ?>
     <?php if ($ab && puede('operador')): ?><button class="btn btn-sm btn-outline-secondary bSel" formaction="/parches/quitar" disabled>Sacar de la ventana</button><?php endif ?>
   </div>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">

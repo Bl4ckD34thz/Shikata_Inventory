@@ -258,7 +258,7 @@ foreach ($pulso as $k => $d) {
         <div class="col-6 col-md-3"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $n ?>"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
       <?php endforeach ?></div>
       <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Cada aplicación respalda /etc y vuelve a medir: el % de después entra a «Cumplimiento por estándar» y a la evolución.
-        <?php if (puede('operador')): ?><a href="/cis">Ir a Aplicar CIS →</a><?php endif ?></p></div></div></div>
+        <?php if (puede_en('cis', 2)): ?><a href="/cis">Ir a Aplicar CIS →</a><?php endif ?></p></div></div></div>
 </div>
 <?php endif ?>
 
@@ -378,7 +378,7 @@ foreach ($pulso as $k => $d) {
           <li class="list-group-item d-flex gap-3 align-items-start">
             <span class="badge rounded-pill text-bg-<?= $ok ? 'success' : 'secondary' ?> mt-1"><?= $ok ? '<i class="bi bi-check-lg"></i>' : $n + 1 ?></span>
             <div class="flex-grow-1"><b><?= e($t) ?></b><div class="small text-body-secondary"><?= e($d) ?></div></div>
-            <?php if (puede('operador')): ?><a class="btn btn-sm btn-outline-primary" href="<?= $u ?>">Ir</a><?php endif ?>
+            <?php if (App\Core\Permisos::menu((string) parse_url((string) $u, PHP_URL_PATH), 'operador')): ?><a class="btn btn-sm btn-outline-primary" href="<?= $u ?>">Ir</a><?php endif ?>
           </li>
         <?php endforeach ?>
       </ul>

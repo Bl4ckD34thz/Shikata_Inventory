@@ -1,4 +1,4 @@
-<form method="post" action="/admin/cuentas/guardar" class="atl-card p-4" style="max-width:820px">
+<form method="post" action="/admin/cuentas/guardar" class="atl-card p-4" style="max-width:960px">
   <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Nombre</label><input class="form-control" name="nombre" value="<?= e($c['nombre']) ?>" required maxlength="60" autofocus></div>
@@ -20,14 +20,25 @@
     <div class="col-12"><label class="form-label"><i class="bi bi-shield-exclamation text-danger me-1"></i>Sitios de producción</label>
       <input class="form-control" name="sitios_prod" value="<?= e($c['sitios_prod'] ?? '') ?>" maxlength="1000" placeholder="Ej. DC-Principal, Sitio-Norte">
       <div class="form-text">Datacenters de VMware (o el «sitio» del servidor) que son producción, separados por coma. Sus servidores salen con la marca <span class="badge text-bg-danger">PROD</span> y medirlos pide autorización. También cuentan como producción los servidores con entorno «Producción» y las VMs de GCP con ambiente de producción.</div></div>
-    <div class="col-12" data-tour="usuarios"><label class="form-label">Usuarios con acceso</label>
-      <div class="row g-2">
-      <?php foreach ($usuarios as $u): ?>
-        <div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="usuarios[]" value="<?= $u['id'] ?>" id="u<?= $u['id'] ?>" <?= $u['asignado'] ? 'checked' : '' ?> <?= $u['activo'] ? '' : 'disabled' ?>>
-          <label class="form-check-label" for="u<?= $u['id'] ?>"><?= e($u['usuario']) ?> <span class="atl-rol <?= $u['rol'] ?>"><?= e($u['rol']) ?></span></label></div></div>
-      <?php endforeach ?>
+    <?php $adm = array_filter($usuarios, fn($u) => $u['rol'] === 'admin' && $u['activo']); $act = array_filter($usuarios, fn($u) => $u['rol'] !== 'admin' && $u['activo']); $ina = array_filter($usuarios, fn($u) => !$u['activo'] && $u['asignado']); ?>
+    <div class="col-12" data-tour="usuarios">
+      <div class="paso-t px-0"><i class="bi bi-people"></i>Quién entra a esta cuenta <span class="badge text-bg-primary ms-1" id="nUsu"></span></div>
+      <?php if ($act): ?>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <input type="search" class="form-control form-control-sm" id="buscaUsu" placeholder="Buscar usuario, nombre o rol" style="max-width:260px" autocomplete="off">
+        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="soloMarc"><label class="form-check-label small" for="soloMarc">Ver solo los marcados</label></div>
+        <span class="ms-auto"><button type="button" class="btn btn-sm btn-outline-secondary" data-todos="1">Marcar los que se ven</button> <button type="button" class="btn btn-sm btn-outline-secondary" data-todos="0">Quitar los que se ven</button></span>
       </div>
-      <div class="form-text">Los administradores ven todas las cuentas aunque no estén marcados.</div>
+      <div class="row g-2" id="listaUsu">
+      <?php foreach ($act as $u): ?>
+        <div class="col-md-6" data-b="<?= e(mb_strtolower($u['usuario'] . ' ' . $u['nombre'] . ' ' . App\Core\Permisos::rolDe($u)['nombre'])) ?>"><label class="marca"><input class="form-check-input" type="checkbox" name="usuarios[]" value="<?= (int) $u['id'] ?>" <?= $u['asignado'] ? 'checked' : '' ?>>
+          <?= avatar($u) ?><span class="marca-t"><b><?= e($u['nombre']) ?></b><small><?= e($u['usuario']) ?></small></span><?= rol_badge($u) ?></label></div>
+      <?php endforeach ?>
+      <div class="col-12 small text-body-secondary d-none" id="usuNada">Nadie coincide.</div>
+      </div>
+      <?php else: ?><div class="small text-body-secondary">Solo hay administradores. <a href="/admin/usuarios/nuevo">Crear un usuario</a></div><?php endif ?>
+      <?php if ($adm): ?><div class="small text-body-secondary mt-3"><i class="bi bi-shield-fill-check me-1"></i><span>Entran siempre, por ser administradores:</span> <b><?= e(implode(', ', array_column($adm, 'usuario'))) ?></b></div><?php endif ?>
+      <?php if ($ina): ?><div class="small text-body-secondary mt-1"><i class="bi bi-person-x me-1"></i><span>Desactivados que conservan la cuenta si regresan:</span> <?= e(implode(', ', array_column($ina, 'usuario'))) ?></div><?php endif ?>
     </div>
   </div>
   <div class="mt-4"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Guardar</button> <a class="btn btn-link" href="/admin/cuentas">Cancelar</a></div>
@@ -71,3 +82,20 @@
   });
 })();
 </script>
+<?php ob_start() ?>
+<script>
+(() => {   // quién entra: buscar, ver solo los marcados y contar
+  const l = document.getElementById('listaUsu'); if (!l) { document.getElementById('nUsu').remove(); return; }
+  const f = [...l.querySelectorAll('[data-b]')], q = document.getElementById('buscaUsu'), solo = document.getElementById('soloMarc');
+  const cb = x => x.querySelector('input');
+  const ver = () => { const t = q.value.trim().toLowerCase(); let n = 0;
+    f.forEach(x => { const s = x.dataset.b.includes(t) && (!solo.checked || cb(x).checked); x.classList.toggle('d-none', !s); n += s; });
+    document.getElementById('usuNada').classList.toggle('d-none', n > 0); };
+  const contar = () => document.getElementById('nUsu').textContent = f.filter(x => cb(x).checked).length + ' / ' + f.length;
+  q.addEventListener('input', ver); q.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+  solo.addEventListener('change', ver); l.addEventListener('change', contar);
+  document.querySelectorAll('[data-todos]').forEach(b => b.addEventListener('click', () => { f.filter(x => !x.classList.contains('d-none')).forEach(x => cb(x).checked = b.dataset.todos === '1'); contar(); ver(); }));
+  contar();
+})();
+</script>
+<?php $scripts = ($scripts ?? '') . ob_get_clean() ?>
