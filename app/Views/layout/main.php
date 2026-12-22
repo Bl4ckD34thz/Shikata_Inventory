@@ -216,11 +216,14 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 
   <aside class="app-sidebar shadow atl-sidebar" data-bs-theme="dark">
     <?php $emb = App\Services\Tema::url(App\Services\Tema::actual(), 'emblema') ?? '/assets/shikata-icon.png'; ?>
+    <?php // la sección abierta sale marcada desde el servidor: si no, en páginas pesadas se ve el menú completo hasta que corre shikata-menu.js
+      $conMenu = array_keys(array_filter($menu, fn($its) => (bool) array_filter($its, fn($i) => App\Core\Permisos::menu($i[0], $i[3]))));
+      $gSel = in_array($grupoActivo, $conMenu, true) ? $grupoActivo : ($conMenu[0] ?? null); ?>
     <nav class="mn-riel" aria-label="Secciones">
       <a href="/" class="mn-riel-m" title="Inicio" aria-label="Inicio"><img src="<?= e($emb) ?>" alt=""></a>
       <?php foreach ($menu as $grupo => $items): $vis = array_filter($items, fn($i) => App\Core\Permisos::menu($i[0], $i[3])); if (!$vis) continue;
         $al = array_filter($vis, fn($i) => ($menuCnt[$i[0]][1] ?? '') === 'crit' && $menuCnt[$i[0]][0] > 0); ?>
-        <button type="button" class="mn-riel-b<?= $grupo === $grupoActivo ? ' act' : '' ?>" data-g="<?= substr(md5($grupo), 0, 8) ?>"><i class="bi bi-<?= ($grupoMeta[$grupo] ?? ['folder'])[0] ?>"></i><span><?= e($grupo) ?></span><?= $al ? '<b class="mn-riel-a"></b>' : '' ?></button>
+        <button type="button" class="mn-riel-b<?= $grupo === $grupoActivo ? ' act' : '' ?><?= $grupo === $gSel ? ' sel' : '' ?>" data-g="<?= substr(md5($grupo), 0, 8) ?>"><i class="bi bi-<?= ($grupoMeta[$grupo] ?? ['folder'])[0] ?>"></i><span><?= e($grupo) ?></span><?= $al ? '<b class="mn-riel-a"></b>' : '' ?></button>
       <?php endforeach ?>
     </nav>
     <div class="sidebar-brand">
@@ -240,11 +243,11 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
             if (!$vis) continue;
             [$gIco, $gCol] = $grupoMeta[$grupo] ?? ['folder', '#94a3b8'];
             $gk = substr(md5($grupo), 0, 8); ?>
-            <li class="nav-header mn-grp<?= $grupo === $grupoActivo ? ' mn-act' : '' ?>" data-g="<?= $gk ?>" style="--g:<?= $gCol ?>">
+            <li class="nav-header mn-grp<?= $grupo === $grupoActivo ? ' mn-act' : '' ?><?= $grupo === $gSel ? '' : ' mn-fuera' ?>" data-g="<?= $gk ?>" style="--g:<?= $gCol ?>">
               <button type="button" class="mn-grp-b" aria-expanded="true"><i class="bi bi-<?= $gIco ?> mn-grp-i"></i><span><?= e($grupo) ?></span><b class="mn-grp-n"><?= count($vis) ?></b><i class="bi bi-chevron-down mn-grp-c"></i></button>
             </li>
             <?php foreach ($vis as [$r, $txt, $ico]): $cn = $menuCnt[$r] ?? null; ?>
-              <li class="nav-item mn-it" data-g="<?= $gk ?>" style="--g:<?= $gCol ?>"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>" title="<?= e($txt) ?>"<?= $r === $mejor ? ' aria-current="page"' : '' ?>><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p><?php if ($cn): ?><span class="mn-cnt mn-<?= $cn[1] ?>"<?= isset($cn[2]) ? ' title="' . e($cn[2]) . '"' : '' ?>><?= $cn[1] === 'vivo' ? '<i></i>' : '' ?><?= number_format($cn[0]) ?></span><?php endif ?></a></li>
+              <li class="nav-item mn-it<?= $grupo === $gSel ? '' : ' mn-fuera' ?>" data-g="<?= $gk ?>" style="--g:<?= $gCol ?>"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>" title="<?= e($txt) ?>"<?= $r === $mejor ? ' aria-current="page"' : '' ?>><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p><?php if ($cn): ?><span class="mn-cnt mn-<?= $cn[1] ?>"<?= isset($cn[2]) ? ' title="' . e($cn[2]) . '"' : '' ?>><?= $cn[1] === 'vivo' ? '<i></i>' : '' ?><?= number_format($cn[0]) ?></span><?php endif ?></a></li>
             <?php endforeach ?>
           <?php endforeach ?>
           <li class="mn-nada" hidden><i class="bi bi-emoji-neutral"></i> Nada coincide</li>
