@@ -38,6 +38,7 @@
 
 <h5 id="comando"><i class="bi bi-command me-2"></i>Centro de comando (Ctrl+K)</h5>
 <ul class="small">
+<li><b>Volver arriba:</b> la barra superior queda siempre a la vista. Al bajar en una página larga sale abajo a la derecha un botón con una flecha que regresa al inicio.</li>
 <li><b>Abrirlo:</b> <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> en Mac), la tecla <kbd>/</kbd> o un clic en el buscador de la barra superior.</li>
 <li><b>Servidores:</b> escribe al menos 2 letras de un hostname, una IP, un FQDN, un UUID o un aplicativo y salen hasta 8 servidores de la cuenta actual (primero los activos), con su IP y sistema. <kbd>Enter</kbd> abre la ficha; <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, en otra pestaña. La última opción, «Ver todos los resultados en Servidores», abre la lista filtrada como el buscador de antes.</li>
 <li><b>Ir a:</b> cualquier pantalla del menú que puedas ver con tu rol.</li>

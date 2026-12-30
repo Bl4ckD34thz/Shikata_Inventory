@@ -3136,4 +3136,8 @@ return [
     'sin ambiente' => 'no environment',
     'su ambiente. La etiqueta se ve en' => 'its environment comes from. The tag is shown in',
     '(columna y filtro «Ambiente», también en el CSV) y en la ficha de cada uno; el candado quiere decir protegido.' => '("Environment" column and filter, also in the CSV) and on each server page; the padlock means protected.',
+    // Barra fija y volver arriba (2026-12-30)
+    'Volver arriba' => 'Back to top',
+    'Volver arriba:' => 'Back to top:',
+    'la barra superior queda siempre a la vista. Al bajar en una página larga sale abajo a la derecha un botón con una flecha que regresa al inicio.' => 'the top bar always stays in view. When you scroll down a long page, an arrow button at the bottom right takes you back to the start.',
 ];

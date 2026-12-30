@@ -75,3 +75,11 @@ document.addEventListener('click', e => {
   if (String(getSelection())) return;                                               // está copiando texto
   if (e.ctrlKey || e.metaKey) open(tr.dataset.href, '_blank', 'noopener'); else location.href = tr.dataset.href;
 });
+
+// Botón «Volver arriba»: aparece al bajar más de media pantalla
+(function () {
+  const b = document.getElementById('atlSubir'); if (!b) return;
+  const ver = () => b.classList.toggle('ver', scrollY > innerHeight / 2);
+  addEventListener('scroll', ver, { passive: true }); addEventListener('resize', ver); ver();
+  b.addEventListener('click', () => { scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); b.blur(); });
+})();

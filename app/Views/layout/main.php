@@ -302,6 +302,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
     </div>
   </main>
 
+  <button type="button" class="atl-subir" id="atlSubir" title="Volver arriba" aria-label="Volver arriba"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
   <template id="cmdTxt">
     <span data-k="ph">Busca un servidor, una IP, un aplicativo o una pantalla…</span>
     <span data-k="srv">Servidores</span><span data-k="ir">Ir a</span><span data-k="acc">Acciones</span><span data-k="rec">Visitados hace poco</span>
