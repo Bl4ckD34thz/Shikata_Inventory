@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@fontsource/exo-2": "^5.3.1",
-    "@fontsource/inter": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "admin-lte": "^4.10.4",
     "bootstrap": "^5.3.9",
