@@ -32,7 +32,8 @@ PROPS_HOST = ['name', 'parent', 'runtime.bootTime', 'runtime.connectionState', '
               'overallStatus', 'summary.hardware.vendor', 'summary.hardware.model', 'config.product.fullName']
 PROPS_VM = ['name', 'runtime.powerState', 'guest.hostName', 'guest.ipAddress', 'guest.net', 'config.uuid',
             'config.instanceUuid', 'config.guestFullName', 'guest.guestFullName', 'guest.toolsRunningStatus',
-            'config.template', 'runtime.host', 'config.hardware.numCPU', 'config.hardware.memoryMB', 'config.version']
+            'config.template', 'runtime.host', 'config.hardware.numCPU', 'config.hardware.memoryMB', 'config.version',
+            'summary.config.numEthernetCards']
 
 
 def salir(ok, **kw):
@@ -203,6 +204,27 @@ class VC:
         return out
 
 
+    def tarjetas(self, mos):
+        """Tarjetas de red de esas VMs: {moref: (cuántas, conectadas, conectan al encender)}. Solo se pide para las dudosas: trae todo el hardware."""
+        out = {}
+        for i in range(0, len(mos), 50):
+            objs = ''.join(f'<objectSet><obj type="VirtualMachine">{mo}</obj></objectSet>' for mo in mos[i:i + 50])
+            r = self.soap(f'<RetrievePropertiesEx><_this type="PropertyCollector">{self.pc}</_this><specSet><propSet><type>VirtualMachine</type>'
+                          f'<pathSet>config.hardware.device</pathSet></propSet>{objs}</specSet><options/></RetrievePropertiesEx>')
+            while True:
+                rv = r.find(f'.//{NS}returnval')
+                if rv is None: break
+                for o in rv.findall(f'{NS}objects'):
+                    dev = o.find(f'{NS}propSet/{NS}val')
+                    if dev is None: continue   # sin permiso o sin configuración: no se sabe
+                    nics = [d for d in dev if d.find(f'{NS}macAddress') is not None]
+                    si = lambda k: sum(1 for d in nics if d.findtext(f'{NS}connectable/{NS}{k}') == 'true')
+                    out[o.findtext(f'{NS}obj')] = (len(nics), si('connected'), si('startConnected'))
+                tok = rv.findtext(f'{NS}token')
+                if not tok: break
+                r = self.soap(f'<ContinueRetrievePropertiesEx><_this type="PropertyCollector">{self.pc}</_this><token>{tok}</token></ContinueRetrievePropertiesEx>')
+        return out
+
     def usuario_sesion(self):
         r = self.soap(f'<RetrievePropertiesEx><_this type="PropertyCollector">{self.pc}</_this><specSet><propSet><type>SessionManager</type>'
                       f'<pathSet>currentSession</pathSet></propSet><objectSet><obj type="SessionManager">{self.sm}</obj></objectSet></specSet><options/></RetrievePropertiesEx>')
@@ -304,6 +326,11 @@ def ips_de(net, extra):
     return out
 
 
+def conectadas(net):
+    """Cuántas tarjetas de guest.net dice VMware Tools que están conectadas"""
+    return sum(1 for g in net if g.findtext(f'{NS}connected') == 'true' and g.findtext(f'{NS}macAddress')) if net is not None else 0
+
+
 def main():
     cfg = json.load(sys.stdin)
     tunel = None
@@ -323,7 +350,7 @@ def main():
         hosts = {mo: (txt(p.get('name')), p.get('parent')) for mo, p in hprops}
         cv = vc.vista(vc.root, 'ComputeResource')
         clusters = {mo: txt(p.get('name')) for mo, p in vc.objetos(cv, 'ComputeResource', ['name'])}
-        vms = []
+        vms, tarjetas_error = [], None
         dv = vc.vista(vc.root, 'Datacenter')
         dcs = vc.objetos(dv, 'Datacenter', ['name'])
         # Permisos de la cuenta (para avisar si no es de solo lectura). Si falla, el barrido sigue.
@@ -349,7 +376,18 @@ def main():
                     'cpu': int(txt(p.get('config.hardware.numCPU')) or 0) or None,
                     'ram_mb': int(txt(p.get('config.hardware.memoryMB')) or 0) or None,
                     'hw_version': txt(p.get('config.version')),
+                    'nics': int(txt(p.get('summary.config.numEthernetCards')) or 0) if p.get('summary.config.numEthernetCards') is not None else None,
+                    'nics_con': conectadas(p.get('guest.net')) or None,
                 })
+        # Apagadas, o encendidas sin ninguna tarjeta conectada según Tools: se revisa su hardware.
+        # nics_con = conectadas ahora; en una apagada, las que se conectarían al encender. None = no se sabe
+        try:
+            dudosas = [m for m in vms if not m['es_template'] and (m['power'] != 'poweredOn' or not m['nics_con'])]
+            tj = vc.tarjetas([m['moref'] for m in dudosas])
+            for m in dudosas:
+                t = tj.get(m['moref'])
+                m['nics'], m['nics_con'] = (t[0], t[1] if m['power'] == 'poweredOn' else t[2]) if t else (m['nics'], None)
+        except Exception as e: tarjetas_error = str(e)[:300]
         # Hosts que arrancaron desde «hosts_desde»: se leen sus eventos y los de HA de su cluster para saber por qué
         hdesde = epoch(cfg.get('hosts_desde'))
         lista_h = []
@@ -377,7 +415,7 @@ def main():
             try: eventos = vc.eventos(cfg['eventos_desde'])
             except Exception as e: eventos_error = str(e)[:300]
         vc.cerrar()
-        salir(True, version=vc.version, vms=vms, hosts=lista_h, eventos=eventos, eventos_error=eventos_error, permisos=permisos, huella=vc.huella_vista)
+        salir(True, version=vc.version, vms=vms, hosts=lista_h, eventos=eventos, eventos_error=eventos_error, tarjetas_error=tarjetas_error, permisos=permisos, huella=vc.huella_vista)
     except SystemExit:
         raise
     except Exception as e:

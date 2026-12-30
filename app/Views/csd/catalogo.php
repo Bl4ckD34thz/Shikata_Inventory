@@ -225,5 +225,4 @@ $conValor = fn(?string $v) => $v !== null && $v !== '' && !in_array(strtolower($
 </script>
 <?php endif ?>
 <script>
-document.querySelectorAll('tr[data-href]').forEach(tr => tr.addEventListener('click', ev => { if (!ev.target.closest('a,button')) location.href = tr.dataset.href; }));
 </script>

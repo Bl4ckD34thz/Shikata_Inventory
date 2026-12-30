@@ -92,6 +92,7 @@ class Barrido
         $eventos = is_array($r['eventos'] ?? null) ? $r['eventos'] : [];
         if (!empty($r['eventos_error'])) $log('⚠ No se pudieron leer los eventos del vCenter: ' . $r['eventos_error']);
         elseif ($eventos) $log(count($eventos) . ' eventos de VMs en el vCenter desde el barrido anterior');
+        if (!empty($r['tarjetas_error'])) $log('⚠ No se pudieron revisar las tarjetas de red: ' . $r['tarjetas_error']);
         $perm = $r['permisos'] ?? null;
         if ($perm && !$perm['error'] && $perm['extra']) $log('⚠ La cuenta del barrido tiene ' . count($perm['extra']) . ' privilegios que NO son de solo lectura (recomendado: rol «Read-only»).');
         $primerBarrido = !DB::val('SELECT 1 FROM vm_vmware WHERE vcenter_id = ? LIMIT 1', [$vc['id']]);
@@ -108,6 +109,7 @@ class Barrido
                       'ips' => json_encode($m['ips']), 'datacenter' => $m['datacenter'], 'cluster' => $m['cluster'], 'host_esx' => $m['host_esx'],
                       'os_vmware' => $m['os_vmware'], 'os_config' => $m['os_config'], 'bios_uuid' => $m['bios_uuid'], 'instance_uuid' => $m['instance_uuid'],
                       'tools' => $m['tools'], 'es_template' => $m['es_template'], 'cpu' => $m['cpu'], 'ram_mb' => $m['ram_mb'], 'hw_version' => $m['hw_version'] ?? null,
+                      'nics' => $m['nics'] ?? null, 'nics_con' => $m['nics_con'] ?? null,
                       'visto_en' => $ahora, 'desaparecida_en' => null];
                 $a = DB::one('SELECT * FROM vm_vmware WHERE vcenter_id = ? AND moref = ?', [$vc['id'], $m['moref']]);
                 // Una VM re-registrada cambia de moref pero conserva su instanceUuid: se trata como la misma

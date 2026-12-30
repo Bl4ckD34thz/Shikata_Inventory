@@ -135,12 +135,18 @@ server {
     ssl_certificate_key /etc/pki/tls/private/shikata.key;
     ssl_protocols TLSv1.3;
     ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;     # primero el híbrido postcuántico
+    # Opcional: segundo certificado ML-DSA-65 para clientes que lo pidan (los navegadores siguen con el ECDSA)
+    # ssl_certificate     /etc/pki/tls/certs/shikata-mldsa.crt;
+    # ssl_certificate_key /etc/pki/tls/private/shikata-mldsa.key;
+    # ssl_conf_command SignatureAlgorithms mldsa65:ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256;
     add_header Strict-Transport-Security "max-age=31536000" always;
     client_max_body_size 64m;
     location / {
         proxy_pass http://127.0.0.1:8090;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Shikata-Proxy "SECRETO";          # = 'proxy_secreto' de config/config.php
         proxy_read_timeout 600s;
     }
 }
@@ -160,8 +166,14 @@ Apache (2.4.x con mod_ssl, mod_proxy y mod_proxy_http):
     ProxyPass        / http://127.0.0.1:8090/ timeout=600
     ProxyPassReverse / http://127.0.0.1:8090/
     RequestHeader set X-Forwarded-Proto https
+    RequestHeader set X-Real-IP "%{REMOTE_ADDR}s"
+    RequestHeader set X-Shikata-Proxy "SECRETO"
 </VirtualHost>
 ```
+
+**Secreto del proxy:** el mismo valor va en `'proxy_secreto' => '…'` de `config/config.php` (genéralo con `openssl rand -hex 32`). Con él Shikata toma la conexión como HTTPS (cookie *Secure* y HSTS) y registra la IP real de cada usuario; sin él todo llegaría como 127.0.0.1 y el freno de intentos fallidos por IP bloquearía a todos a la vez. HSTS aplica a todo el nombre del servidor, en cualquier puerto: si en esa máquina hay otro servicio solo por HTTP con el mismo nombre, el navegador dejará de abrirlo.
+
+**Certificados:** los navegadores todavía no aceptan certificados ML-DSA en la web, así que el que presentan es ECDSA (P-384); lo postcuántico es el intercambio de llaves X25519MLKEM768. El certificado ML-DSA-65 es opcional y solo lo reciben clientes que piden `mldsa65`.
 
 En RHEL y derivadas la política criptográfica del sistema (`update-crypto-policies --show`) también debe permitir el grupo; si no aparece en la negociación, revisa la documentación de tu versión para habilitar los algoritmos postcuánticos y hazlo solo con la aprobación de tu área de seguridad. Para comprobarlo desde otra máquina con OpenSSL 3.5+:
 

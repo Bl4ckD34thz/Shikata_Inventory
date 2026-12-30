@@ -5,7 +5,7 @@ use App\Core\{Auth, Database as DB};
 
 /**
  * Temas de la interfaz y ajustes generales.
- *  - De fábrica: claro, oscuro, Shikata, Empresarial y «como el sistema» (su CSS está en public/assets).
+ *  - De fábrica: claro, oscuro, Shikata, Empresarial, Cristal y «como el sistema» (su CSS está en public/assets).
  *  - Propios: una carpeta en storage/temas/<clave>/ con tema.json e imágenes. Su CSS sale del tema Empresarial con otros colores.
  *    Viven en storage/ (nunca en el código), así que la marca de una empresa no se publica.
  * El tema global lo fija un administrador. Lo que escoge cada quien dura su sesión: al volver a entrar regresa el global.
@@ -16,7 +16,7 @@ class Tema
     /** clave => [nombre, base de Bootstrap (null = la del sistema), ícono] */
     public const FABRICA = [
         'light' => ['Claro', 'light', 'sun'], 'dark' => ['Oscuro', 'dark', 'moon-stars'], 'shikata' => ['Rojo neón', 'dark', 'fire'],
-        'empresa' => ['Empresarial', 'light', 'briefcase'], 'auto' => ['Como el sistema', null, 'circle-half'],
+        'empresa' => ['Empresarial', 'light', 'briefcase'], 'glass' => ['Cristal', 'light', 'droplet-half'], 'auto' => ['Como el sistema', null, 'circle-half'],
     ];
     /** Imágenes de un tema propio: clave => [nombre, para qué sirve] */
     public const IMAGENES = [
@@ -302,7 +302,7 @@ class Tema
 (function(){var C=window.SHK_TEMA;C.actual=function(){return C.t[C.m]?C.m:C.g;};
 C.guardar=function(m){var a=C.actual();document.cookie='shikata_tema='+C.s+'.'+m+';path=/;samesite=lax';C.m=m;return C.t[a].n!==C.t[m].n;};
 C.pintar=function(m){var t=C.t[m]||C.t[C.g],r=document.documentElement,d=t.b||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
-r.setAttribute('data-bs-theme',d);r.setAttribute('data-theme','atalaya-'+(t.p||m==='shikata'||m==='empresa'?m:d));r.setAttribute('data-menu',t.e);
+r.setAttribute('data-bs-theme',d);r.setAttribute('data-theme','atalaya-'+(t.p||m==='shikata'||m==='empresa'||m==='glass'?m:d));r.setAttribute('data-menu',t.e);
 var f=document.getElementById('shkFav');if(f&&f.getAttribute('href')!==t.f){var n=f.cloneNode();n.setAttribute('href',t.f);f.replaceWith(n);}};
 C.pintar(C.actual());})();</script>
 JS;

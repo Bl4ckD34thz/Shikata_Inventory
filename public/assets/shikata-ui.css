@@ -75,8 +75,6 @@ pre code { border: 0 !important; background: none !important; padding: 0 !import
 .btn-primary, .btn-danger, .btn-success { box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 16px -8px rgba(var(--ui-ac-rgb),.75); }
 .btn-success { box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 16px -8px rgba(5,150,105,.7); }
 .btn-primary:hover, .btn-danger:hover, .btn-success:hover { transform: translateY(-1px); }
-[data-theme="atalaya-empresa"] .btn-primary { background: linear-gradient(180deg, #d9163a, #b00d27) !important; border-color: #a50d24 !important; }
-[data-theme="atalaya-empresa"] .btn-primary:hover { background: linear-gradient(180deg, #e11d48, #c8102e) !important; }
 .btn:focus-visible { box-shadow: 0 0 0 .2rem rgba(var(--ui-ac-rgb),.3) !important; }
 
 /* ---------- formularios ---------- */

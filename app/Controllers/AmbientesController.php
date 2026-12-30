@@ -13,11 +13,13 @@ class AmbientesController extends Controller
     {
         $id = Cuenta::id();
         $tab = in_array($this->input('tab'), self::TABS, true) ? $this->input('tab') : 'resumen';
+        $esAdmin = Auth::puede('admin'); $edita = \App\Core\Permisos::puedeEn('ambientes', \App\Core\Permisos::EJECUTAR);
+        if ($tab === 'catalogo' && !$esAdmin) $tab = 'resumen';
         $cat = Ambientes::catalogo($id);
         $srv = Ambientes::servidores($id);
         $reglas = DB::all('SELECT * FROM ambiente_reglas WHERE cuenta_id = ? ORDER BY tipo, orden, id', [$id]);
         $porTipo = []; foreach ($reglas as $g) $porTipo[$g['tipo']][$g['vcenter_id'] . '|' . mb_strtolower($g['valor'])] = $g;
-        $d = ['titulo' => 'Ambientes', 'tab' => $tab, 'cat' => $cat, 'srv' => $srv, 'reglas' => $porTipo, 'pend' => $_SESSION['amb_pendiente'] ?? null];
+        $d = ['titulo' => 'Ambientes', 'tab' => $tab, 'cat' => $cat, 'srv' => $srv, 'edita' => $edita, 'esAdmin' => $esAdmin, 'reglas' => $porTipo, 'pend' => $_SESSION['amb_pendiente'] ?? null];
         unset($_SESSION['amb_pendiente']);
         // VMware: vCenter → datacenter → cluster con cuántas VMs y cuántos servidores del inventario
         $d['vcenters'] = DB::all('SELECT id, nombre, host FROM vcenters WHERE cuenta_id = ? ORDER BY nombre', [$id]);
@@ -45,13 +47,16 @@ class AmbientesController extends Controller
     private function aplicar(string $tab, string $que, callable $cambio): void
     {
         $id = Cuenta::id();
-        $antes = Ambientes::servidores($id, true);
+        // Quien no es administrador puede etiquetar, pero no quitar protección, ni siquiera a un servidor apagado
+        $admin = Auth::puede('admin');
+        $antes = Ambientes::servidores($id, true, !$admin);
         $res = null;
         try {
-            DB::transaccion(function () use ($id, $antes, $cambio, &$res) {
+            DB::transaccion(function () use ($id, $antes, $cambio, $admin, &$res) {
                 $cambio($id);
                 Ambientes::olvidar();
-                $res = Ambientes::diferencia($antes, Ambientes::servidores($id, true));
+                $res = Ambientes::diferencia($antes, Ambientes::servidores($id, true, !$admin));
+                if ($res['pierden'] && !$admin) throw new \InvalidArgumentException('No se guardó: ' . count($res['pierden']) . ' servidor(es) dejarían de estar protegidos (' . implode(', ', array_slice($res['pierden'], 0, 10)) . (count($res['pierden']) > 10 ? '…' : '') . '). Quitar la protección de producción solo lo hace un administrador.');
                 if ($res['pierden'] && !$this->input('confirmo')) throw new \DomainException('confirmar');
             });
         } catch (\DomainException $e) {
@@ -60,6 +65,8 @@ class AmbientesController extends Controller
             $_SESSION['amb_pendiente'] = ['accion' => strtok($_SERVER['REQUEST_URI'], '?'), 'post' => $post, 'que' => $que, 'pierden' => $res['pierden'], 'cambian' => $res['cambian'], 'ganan' => count($res['ganan'])];
             $this->redirect('/admin/ambientes', ['tab' => $tab]);
         } catch (\InvalidArgumentException $e) {
+            Ambientes::olvidar();
+            if ($res && $res['pierden']) Auth::evento('ambientes', "Rechazado, quitaba protección: $que · " . implode(', ', array_slice($res['pierden'], 0, 40)));
             flash($e->getMessage(), 'error'); $this->redirect('/admin/ambientes', ['tab' => $tab]);
         }
         Ambientes::olvidar();
@@ -68,6 +75,13 @@ class AmbientesController extends Controller
         Auth::evento('ambientes', $txt . ($res['pierden'] ? ' Sin protección: ' . implode(', ', array_slice($res['pierden'], 0, 40)) : ''));
         flash($txt, $res['pierden'] ? 'warning' : 'success');
         $this->redirect('/admin/ambientes', ['tab' => $tab]);
+    }
+
+    /** Una regla que hoy apunta a un ambiente protegido solo la cambia o la quita un administrador (también cuida a los servidores que lleguen después) */
+    private function cuidarRegla(int $cuenta, ?string $actual, string $nuevo): void
+    {
+        $prot = fn($k) => (bool) DB::val('SELECT protegido FROM ambientes WHERE cuenta_id = ? AND clave = ?', [$cuenta, (string) $k]);
+        if ($actual && !Auth::puede('admin') && $prot($actual) && !$prot($nuevo)) throw new \InvalidArgumentException('Esa regla protege producción: solo la cambia o la quita un administrador.');
     }
 
     private function claveValida(int $cuenta, string $k, bool $vacia = true): string
@@ -91,6 +105,7 @@ class AmbientesController extends Controller
             $amb = $this->claveValida($id, $amb);
             if ($vc && !DB::val('SELECT 1 FROM vcenters WHERE id = ? AND cuenta_id = ?', [$vc, $id])) throw new \InvalidArgumentException('Ese vCenter no es de esta cuenta.');
             if ($valor === '') throw new \InvalidArgumentException('Falta el valor.');
+            $this->cuidarRegla($id, DB::val('SELECT ambiente FROM ambiente_reglas WHERE cuenta_id = ? AND tipo = ? AND vcenter_id = ? AND valor = ?', [$id, $tipo, $vc, $valor]), $amb);
             DB::run('DELETE FROM ambiente_reglas WHERE cuenta_id = ? AND tipo = ? AND vcenter_id = ? AND valor = ?', [$id, $tipo, $vc, $valor]);
             if ($amb !== '') DB::run('INSERT INTO ambiente_reglas (cuenta_id, tipo, vcenter_id, valor, ambiente, actualizado_por) VALUES (?,?,?,?,?,?)', [$id, $tipo, $vc, $valor, $amb, Auth::usuario()['usuario'] ?? '']);
         });
@@ -101,7 +116,10 @@ class AmbientesController extends Controller
     {
         if ($b = (int) $this->input('borrar')) {
             $p = DB::one('SELECT * FROM ambiente_reglas WHERE id = ? AND cuenta_id = ? AND tipo = ?', [$b, Cuenta::id(), 'patron']);
-            $this->aplicar('nombres', 'Patrón «' . ($p['valor'] ?? '') . '» quitado', fn($id) => DB::run("DELETE FROM ambiente_reglas WHERE id = ? AND cuenta_id = ? AND tipo = 'patron'", [$b, $id]));
+            $this->aplicar('nombres', 'Patrón «' . ($p['valor'] ?? '') . '» quitado', function ($id) use ($b, $p) {
+                $this->cuidarRegla($id, $p['ambiente'] ?? null, '');
+                DB::run("DELETE FROM ambiente_reglas WHERE id = ? AND cuenta_id = ? AND tipo = 'patron'", [$b, $id]);
+            });
         }
         if ($u = (int) $this->input('subir')) {
             $this->aplicar('nombres', 'Prioridad de patrones', function ($id) use ($u) {
@@ -114,6 +132,7 @@ class AmbientesController extends Controller
         $this->aplicar('nombres', "Patrón «{$valor}» → {$amb}", function ($id) use ($valor, $amb) {
             $amb = $this->claveValida($id, $amb, false);
             if ($valor === '' || @preg_match('~' . str_replace('~', '\~', $valor) . '~i', '') === false) throw new \InvalidArgumentException('La expresión regular no es válida (ejemplo: -perf\\d*$ o ^sbx-).');
+            $this->cuidarRegla($id, DB::val('SELECT ambiente FROM ambiente_reglas WHERE cuenta_id = ? AND tipo = ? AND valor = ?', [$id, 'patron', $valor]), $amb);
             DB::run('DELETE FROM ambiente_reglas WHERE cuenta_id = ? AND tipo = ? AND valor = ?', [$id, 'patron', $valor]);
             DB::run('INSERT INTO ambiente_reglas (cuenta_id, tipo, vcenter_id, valor, ambiente, orden, nota, actualizado_por) VALUES (?,?,0,?,?,?,?,?)',
                 [$id, 'patron', $valor, $amb, (int) DB::val("SELECT COALESCE(MAX(orden),0) + 1 FROM ambiente_reglas WHERE cuenta_id = ? AND tipo = 'patron'", [$id]), trim((string) $this->input('nota')), Auth::usuario()['usuario'] ?? '']);

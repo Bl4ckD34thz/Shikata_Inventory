@@ -246,7 +246,7 @@ class CentroReportes
         return [
             'kpis' => [['Servidores', self::n($n), 'primary', count($plat) . ' plataforma(s)'], ['De producción', self::n($prod), $prod ? 'danger' : 'secondary', self::pctDe($prod, $n) . ' del total'],
                 ['vCPU / RAM', self::n($cpu) . ' / ' . self::n($ram) . ' GB', 'info', 'suma de los servidores'], ['RHEL 7 o anterior', self::n($eol), $eol ? 'danger' : 'success', 'fuera de soporte estándar'],
-                ['Sin parches > 180 días', self::n($viejo), $viejo ? 'warning' : 'success', 'por fecha del último paquete'], ['Sin reiniciar > 1 año', self::n($sinRe), $sinRe ? 'warning' : 'success', 'por uptime']],
+                ['Sin parches > 180 días', self::n($viejo), $viejo ? 'warning' : 'success', 'por fecha de la última tanda de parches'], ['Sin reiniciar > 1 año', self::n($sinRe), $sinRe ? 'warning' : 'success', 'por uptime']],
             'graficas' => [
                 ['tipo' => 'dona', 'titulo' => 'Por plataforma', 'items' => array_map(fn($k, $v) => [$k, $v], array_keys($plat), $plat), 'centro' => [self::n($n), 'servidores']],
                 ['tipo' => 'barras', 'titulo' => 'Sistema operativo', 'items' => array_map(fn($k, $v) => [$k, $v, str_starts_with($k, 'RHEL ') && (int) substr($k, 5) <= 7 ? 'danger' : 'primary'], array_keys(array_slice($so, 0, 9)), array_slice($so, 0, 9)), 'un_color' => false],

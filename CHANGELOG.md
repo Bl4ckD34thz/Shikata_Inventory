@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Patch status** (`/servidores/parches`): who is already patched since a date and who is missing, with Excel export. The patch date now comes from the last real batch of OS packages, not from any single package.
+- **Environment label in Servers**: column, filter, exports and server page. Custom roles can be allowed to label environments, but only an administrator can remove production protection.
+- **Powered off and no network card**: new tab in Servers for machines that exist but give no service.
+- **Glass theme**, and a more sober Corporate theme with the product name as text (Exo 2 font, bundled) in the menu.
+- **`Defaults requiretty`**: servers that need a terminal for sudo are retried on their own without pipelining, in every module.
+- Fixed: duplicate server records.
 - **ESXi host reboots**: every VMware sweep reads each host's boot time; a new boot is recorded with its cause (PSOD/crash, orderly reboot with who requested it, or lost without warning), downtime and the VMs vSphere HA restarted elsewhere. Hosts that stop responding are reported too. New page *Changes → ESXi hosts and reboots*, alerts and bell notifications.
 - **Dashboard, ESXi hosts**: connected hosts, reboots and HA restarts in 30 days, days without an unplanned crash, a host rack by cluster colored by last boot, and reboots per week by cause.
 - **Relationship map**: new *Color: last reboot* mode for servers and ESX hosts.

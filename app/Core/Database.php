@@ -24,7 +24,7 @@ class Database
         $pdo = self::pdo();
         $pdo->exec(file_get_contents(BASE_PATH . '/database/schema.sql'));
         // Columnas agregadas después de crear la base
-        foreach (['vm_vmware' => ['hw_version' => 'TEXT', 'marca' => 'TEXT', 'marca_tipo' => 'TEXT', 'marca_nota' => 'TEXT', 'marca_por' => 'TEXT', 'marca_en' => 'TEXT'], 'cuentas' => ['sitios_prod' => 'TEXT', 'logo' => 'TEXT'], 'servidores' => ['estado_auto' => 'INTEGER DEFAULT 0', 'estado_desde' => 'TEXT', 'estado_motivo' => 'TEXT', 'estado_por' => 'TEXT', 'estado_crq' => 'TEXT', 'vm_previa' => 'INTEGER', 'remedir' => 'TEXT', 'cluster_info' => 'TEXT', 'sitio' => 'TEXT', 'ambiente' => 'TEXT', 'ambiente_por' => 'TEXT', 'ambiente_en' => 'TEXT', 'oscap_estado' => 'TEXT', 'oscap_detalle' => 'TEXT', 'oscap_revisado_en' => 'TEXT'], 'csd_mediciones' => ['excluidos' => 'INTEGER DEFAULT 0', 'revisar' => 'INTEGER DEFAULT 0'], 'intentos' => ['equipo_id' => 'INTEGER'], 'equipos_ip' => ['sitio' => 'TEXT', 'sistema' => "TEXT DEFAULT 'linux'"], 'credenciales' => ['sistema' => "TEXT DEFAULT 'linux'"],
+        foreach (['vm_vmware' => ['nics' => 'INTEGER', 'nics_con' => 'INTEGER', 'hw_version' => 'TEXT', 'marca' => 'TEXT', 'marca_tipo' => 'TEXT', 'marca_nota' => 'TEXT', 'marca_por' => 'TEXT', 'marca_en' => 'TEXT'], 'cuentas' => ['sitios_prod' => 'TEXT', 'logo' => 'TEXT'], 'servidores' => ['parche_n' => 'INTEGER', 'estado_auto' => 'INTEGER DEFAULT 0', 'estado_desde' => 'TEXT', 'estado_motivo' => 'TEXT', 'estado_por' => 'TEXT', 'estado_crq' => 'TEXT', 'vm_previa' => 'INTEGER', 'remedir' => 'TEXT', 'cluster_info' => 'TEXT', 'sitio' => 'TEXT', 'ambiente' => 'TEXT', 'ambiente_por' => 'TEXT', 'ambiente_en' => 'TEXT', 'oscap_estado' => 'TEXT', 'oscap_detalle' => 'TEXT', 'oscap_revisado_en' => 'TEXT'], 'csd_mediciones' => ['excluidos' => 'INTEGER DEFAULT 0', 'revisar' => 'INTEGER DEFAULT 0'], 'intentos' => ['equipo_id' => 'INTEGER'], 'equipos_ip' => ['sitio' => 'TEXT', 'sistema' => "TEXT DEFAULT 'linux'"], 'credenciales' => ['sistema' => "TEXT DEFAULT 'linux'"],
                  'vm_gcp' => ['nics' => 'TEXT', 'hostname' => 'TEXT', 'cpu' => 'INTEGER', 'ram_mb' => 'INTEGER', 'hostname_os' => 'TEXT', 'os_largo' => 'TEXT', 'kernel' => 'TEXT', 'os_inv_en' => 'TEXT',
                      'servidor_id' => 'INTEGER', 'escaneo_res' => 'TEXT', 'escaneo_detalle' => 'TEXT', 'escaneo_en' => 'TEXT',
                      'marca' => 'TEXT', 'marca_tipo' => 'TEXT', 'marca_nota' => 'TEXT', 'marca_por' => 'TEXT', 'marca_en' => 'TEXT'],
@@ -33,7 +33,10 @@ class Database
                  'parches_ventanas' => ['pred_en' => 'TEXT', 'pred_estado' => 'TEXT', 'pred_nota' => 'TEXT', 'pred_prod' => 'INTEGER DEFAULT 0', 'pred_cred' => 'INTEGER', 'pred_por' => 'TEXT']] as $t => $cols) {
             $hay = array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name');
             foreach ($cols as $c => $tipo) if (!in_array($c, $hay, true)) $pdo->exec("ALTER TABLE $t ADD COLUMN $c $tipo");
+            if ($t === 'servidores' && !in_array('parche_n', $hay, true)) $parchado = true;
         }
+        // Una sola vez: lo que ya se parchó desde Shikata y el inventario no sabía
+        if (!empty($parchado)) \App\Services\Parchado::sincronizar();
         $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_app_usuarios_sso ON app_usuarios(sso_sub) WHERE sso_sub IS NOT NULL');
         self::migrarEstandares($pdo);
         // Última medición de cada servidor (Csd::medibles): sin este índice se recorría toda la tabla por cada servidor

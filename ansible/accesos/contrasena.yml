@@ -23,7 +23,7 @@
       set_fact:
         ansible_pipelining: false
         ansible_ssh_pipelining: false
-        ansible_remote_tmp: /dev/shm/.ansible-shikata
+        ansible_remote_tmp: /dev/shm
 
     - name: Contraseña ({{ modo }})
       shell: "{{ lookup('file', 'files/cuentas_cambio.sh') }}"

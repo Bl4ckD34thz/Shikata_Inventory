@@ -3,7 +3,7 @@ use App\Core\{Auth, Permisos};
 $tab = 'roles'; require __DIR__ . '/_tabs.php';
 // Columnas de la comparación: los 3 incluidos y luego los propios
 $cols = [];
-foreach (['consulta', 'operador', 'admin'] as $k) $cols[$k] = ['r' => ['rol' => $k], 'id' => null, 'niv' => Permisos::plantilla(['*' => Auth::nivel($k)])];
+foreach (['consulta', 'operador', 'admin'] as $k) $cols[$k] = ['r' => ['rol' => $k], 'id' => null, 'niv' => Permisos::normalizar(Permisos::nivelesBase($k))];
 foreach ($propios as $id => $r) $cols["r$id"] = ['r' => ['rol' => 'consulta', 'rol_id' => $id], 'id' => $id, 'niv' => $r['niveles'], 'd' => $r];
 $grupo = '';
 ?>
@@ -42,8 +42,7 @@ $grupo = '';
       <tr><td><i class="bi bi-<?= $m[1] ?> me-2 text-body-secondary"></i><?= e($m[0]) ?></td>
       <?php foreach ($cols as $c): $x = $c['niv'][$mk]; ?><td class="text-center"><span class="atl-niv n<?= $x ?>" title="<?= e(Permisos::NIVELES[$x][0]) ?>"><i class="bi bi-<?= Permisos::NIVELES[$x][1] ?>"></i><?= e(Permisos::NIVELES[$x][0]) ?></span></td><?php endforeach ?></tr>
     <?php endforeach ?>
-    <tr class="rol-grupo"><td colspan="<?= count($cols) + 1 ?>">Administración</td></tr>
-    <tr><td><i class="bi bi-gear me-2 text-body-secondary"></i>Usuarios, cuentas, ambientes, playbook CSD, políticas y bitácora</td>
+    <tr><td><i class="bi bi-gear me-2 text-body-secondary"></i>Usuarios, cuentas, catálogo de ambientes, playbook CSD, políticas y bitácora</td>
       <?php foreach ($cols as $k => $c): ?><td class="text-center"><?= $k === 'admin' ? '<i class="bi bi-check-circle-fill text-success" title="Sí"></i>' : '<i class="bi bi-dash text-body-secondary" title="No"></i>' ?></td><?php endforeach ?></tr>
   </tbody></table></div>
 </div>

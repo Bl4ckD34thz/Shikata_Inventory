@@ -202,7 +202,7 @@ class Tablero
         $r = ['d30' => 0, 'd90' => 0, 'd180' => 0, 'viejo' => 0, 'sin' => 0, 'total' => 0];
         // Linux y Windows por separado: «último parche» no significa lo mismo (paquete RPM/DEB vs. hotfix de Windows)
         $in = self::ids($c, $sistema);
-        foreach (DB::all("SELECT CAST(julianday('now','localtime') - julianday($col) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND id IN ($in)", [$c]) as $x) {
+        foreach (DB::all("SELECT CAST(julianday(date('now','localtime')) - julianday(date($col)) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo' AND id IN ($in)", [$c]) as $x) {
             $d = $x['d']; $r['total']++;
             $r[$d === null || $d < 0 ? 'sin' : ($d <= 30 ? 'd30' : ($d <= 90 ? 'd90' : ($d <= 180 ? 'd180' : 'viejo')))]++;
         }

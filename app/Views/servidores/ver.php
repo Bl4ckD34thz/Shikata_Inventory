@@ -6,6 +6,7 @@ $fila = function ($t, $v, $campo = null) use ($manual) { return '<tr><th class="
 <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
   <span data-tour="uuid" class="badge text-bg-dark font-monospace fs-6" title="Llave única: UUID de la máquina"><i class="bi bi-fingerprint me-1"></i><?= e($s['uuid']) ?></span>
   <span class="badge text-bg-<?= $s['uuid_fuente'] === 'so' ? 'success' : 'warning' ?>">UUID leído <?= $s['uuid_fuente'] === 'so' ? 'del SO' : 'de VMware (sin sudo)' ?></span>
+  <?= App\Services\Ambientes::etiqueta($amb, $catAmb) ?>
   <?php if (puede('operador')): ?><a data-tour="editar" class="btn btn-primary btn-sm ms-auto" href="/servidores/editar?id=<?= $s['id'] ?>"><i class="bi bi-pencil me-1"></i>Editar</a><?php endif ?>
 </div>
 <?php if ($gemelas): ?>
@@ -33,13 +34,13 @@ $fila = function ($t, $v, $campo = null) use ($manual) { return '<tr><th class="
       <?= $fila('IP por la que se entró', '<code>' . e($s['ip_acceso']) . '</code>' . ($cred ? ' con <b>' . e($cred['nombre']) . '</b> (' . e($cred['usuario']) . ')' : '')) ?>
       <?= $fila('SO', e($s['so']), 'so') ?><?= $fila('Kernel', e($s['kernel']), 'kernel') ?><?= $fila('Arquitectura', e($s['arquitectura'])) ?>
       <?= $fila('CPU / RAM / swap', e(($s['cpu'] ?? '—') . ' / ' . ($s['ram_mb'] ? round($s['ram_mb'] / 1024, 1) . ' GB' : '—') . ' / ' . ($s['swap_mb'] !== null ? round($s['swap_mb'] / 1024, 1) . ' GB' : '—'))) ?>
-      <?= $fila('Último reinicio', fecha($s['ultimo_reinicio'], true)) ?><?= $fila('Último parche (rpm)', fecha($s['ultimo_parche'], true)) ?>
+      <?= $fila('Último reinicio', fecha($s['ultimo_reinicio'], true)) ?><?= $fila('Último parche', fecha($s['ultimo_parche'], true) . (!empty($s['parche_n']) ? ' · ' . (int) $s['parche_n'] . ' paquetes' : '')) ?>
       <?= $fila('Python', e($s['python']), 'python') ?><?= $fila('SELinux', e($s['selinux']), 'selinux') ?><?= $fila('Zona horaria', e($s['zona_horaria']), 'zona_horaria') ?>
       <?= $fila('Fabricante / modelo', e(trim($s['fabricante'] . ' ' . $s['modelo'])), 'modelo') ?><?= $fila('Serie', e($s['serie']), 'serie') ?>
       <?= $fila('Última recolección', fecha($s['ultima_recoleccion'], true)) ?>
     </table></div></div>
   <div class="col-lg-6"><div class="atl-card"><div class="card-header"><i class="bi bi-tags me-2"></i>Datos de la cuenta</div>
-    <table class="table table-sm mb-0"><?= $fila('Entorno', e($s['entorno'])) ?><?= $fila('Aplicativo', e($s['aplicativo'])) ?><?= $fila('Responsable', e($s['responsable'])) ?><?= $fila('Estado', e($s['estado'])) ?>
+    <table class="table table-sm mb-0"><?= $fila('Ambiente', App\Services\Ambientes::etiqueta($amb, $catAmb) . ($amb && $amb['origen'] !== 'ninguno' ? ' <span class="small text-body-secondary"><span>' . e(App\Services\Ambientes::ORIGENES[$amb['origen']]) . '</span>' . ($amb['detalle'] !== '' ? ' · ' . e($amb['detalle']) : '') . '</span>' : '') . (App\Core\Permisos::puedeEn('ambientes', App\Core\Permisos::EJECUTAR) ? ' <a class="small ms-1" href="/admin/ambientes?tab=servidores&buscar=' . e(rawurlencode((string) $s['hostname'])) . '">Cambiar</a>' : '')) ?><?= $fila('Entorno', e($s['entorno'])) ?><?= $fila('Aplicativo', e($s['aplicativo'])) ?><?= $fila('Responsable', e($s['responsable'])) ?><?= $fila('Estado', e($s['estado'])) ?>
       <?= $fila('Notas', nl2br(e($s['notas']))) ?></table></div></div>
   <?php if ($historial): ?><div class="col-lg-6"><div class="atl-card"><div class="card-header"><i class="bi bi-activity me-2"></i>Historial en VMware</div>
     <table class="table table-sm mb-0 small"><?php foreach ($historial as $k): ?><tr><td class="text-nowrap"><?= fecha($k['fecha'], true) ?></td><td><?= cambio_badge($k['tipo']) ?></td>

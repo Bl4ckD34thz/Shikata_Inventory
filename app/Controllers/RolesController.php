@@ -20,7 +20,7 @@ class RolesController extends Controller
         $id = $this->id(); $copia = (string) $this->input('copia', '');
         $d = ['id' => 0, 'nombre' => '', 'descripcion' => '', 'color' => Permisos::COLORES[count(Permisos::propios()) % count(Permisos::COLORES)], 'niveles' => Permisos::plantilla(['*' => 1])];
         if ($id) { $d = Permisos::propios()[$id] ?? null; if (!$d) { flash('Ese rol ya no existe.', 'error'); $this->redirect('/admin/roles'); } }
-        elseif (isset(Auth::ROLES[$copia]) && $copia !== 'admin') $d = ['nombre' => Auth::ROLES[$copia][0] . ' (copia)', 'niveles' => Permisos::plantilla(['*' => Auth::nivel($copia)])] + $d;
+        elseif (isset(Auth::ROLES[$copia]) && $copia !== 'admin') $d = ['nombre' => Auth::ROLES[$copia][0] . ' (copia)', 'niveles' => Permisos::normalizar(Permisos::nivelesBase($copia))] + $d;
         elseif ($o = Permisos::propios()[(int) $copia] ?? null) $d = ['nombre' => $o['nombre'] . ' (copia)', 'descripcion' => $o['descripcion'], 'niveles' => $o['niveles']] + $d;
         $this->render('admin/rol_form', ['titulo' => $id ? 'Rol ' . $d['nombre'] : 'Nuevo rol', 'd' => $d,
             'usuarios' => $id ? DB::all("SELECT id, usuario, nombre, foto, activo FROM app_usuarios WHERE rol = 'consulta' AND rol_id = ? ORDER BY usuario", [$id]) : []]);

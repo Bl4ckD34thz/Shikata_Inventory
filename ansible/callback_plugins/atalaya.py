@@ -49,6 +49,12 @@ class CallbackModule(CallbackBase):
             if len(det) > 1 and len({(x[0].split(' (')[1] if ' (' in x[0] else '', x[1]) for x in det}) == 1:
                 det = [(f"los {len(det)} pedazos" + (' (' + det[0][0].split(' (')[1] if ' (' in det[0][0] else ''), det[0][1])]
             m = (m + ' · ' if m else '') + ' | '.join(a + (f": {t}" if t else '') for a, t in det)
+        # Facts fallidos («The following modules failed to execute: …setup»): el error real viene en failed_modules
+        for nom, fm in (d.get('failed_modules') or {}).items():
+            if isinstance(fm, dict):
+                t = self._corto(' '.join(str(fm.get('module_stderr') or fm.get('msg') or '').split()))[:240]
+                if t and t not in m:
+                    m = (m + ' · ' if m else '') + f"{nom.split('.')[-1]}: {t}"
         lineas = [l for l in m.splitlines() if l.strip() and not any(c in l for c in '═║╔╚╗╝│─')]
         return '\n'.join(lineas)[-600:]
 

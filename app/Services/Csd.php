@@ -535,17 +535,40 @@ class Csd
                 umask($old);
                 $log("Credencial «{$c['nombre']}» ({$c['usuario']}): " . count($hosts) . ' servidor(es)…');
                 $escribir('Revisando controles…');
-                $p = proc_open([self::ansiblePlaybook(), '-i', $inv, '-e', "@$dir/extra.yml", $playbook],
-                    [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$dir/ansible.out", 'a'], 2 => ['file', "$dir/ansible.err", 'a']], $pipes, $cwd, $env);
-                $rc = proc_close($p);
-                @unlink($inv);
-                $res = json_decode((string) @file_get_contents("$dir/res_$credId.json"), true) ?: [];
-                if (!is_file("$dir/res_$credId.json") && $rc !== 0) {
-                    $err = mb_substr(trim(preg_replace('/\s+/', ' ', (string) @file_get_contents("$dir/ansible.err"))), 0, 400);
-                    foreach ($hosts as $h => $_) $fallos[(int) substr($h, 1)] = "Ansible no pudo ejecutarse (rc $rc): $err";
-                    continue;
+                // «Defaults requiretty»: con pipelining sudo no tiene terminal y falla todo (empezando por los facts). Esos servidores
+                // se repiten solos, sin pipelining (Ansible pide -tt) y con los módulos temporales en /dev/shm (Ansible los borra).
+                // Los demás siguen con pipelining: no se copia nada y fapolicyd no estorba.
+                for ($vuelta = 1; $hosts && $vuelta <= 2; $vuelta++) {
+                    $resF = $vuelta === 1 ? "$dir/res_$credId.json" : "$dir/res_{$credId}_tty.json";
+                    $env['ATALAYA_RESULTADO'] = $resF;
+                    if ($vuelta === 2) {
+                        $old = umask(0077);
+                        file_put_contents($inv, Conexion::inventario(['all' => ['hosts' => $hosts, 'vars' => $vars]]));
+                        umask($old);
+                        $log('  ↻ ' . count($hosts) . ' servidor(es) con «Defaults requiretty»: se repiten sin pipelining…');
+                    }
+                    $p = proc_open([self::ansiblePlaybook(), '-i', $inv, '-e', "@$dir/extra.yml", $playbook],
+                        [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$dir/ansible.out", 'a'], 2 => ['file', "$dir/ansible.err", 'a']], $pipes, $cwd, $env);
+                    $rc = proc_close($p);
+                    @unlink($inv);
+                    $res = json_decode((string) @file_get_contents($resF), true) ?: [];
+                    if (!is_file($resF) && $rc !== 0) {
+                        $err = mb_substr(trim(preg_replace('/\s+/', ' ', (string) @file_get_contents("$dir/ansible.err"))), 0, 400);
+                        foreach ($hosts as $h => $_) $fallos[(int) substr($h, 1)] = "Ansible no pudo ejecutarse (rc $rc): $err";
+                        break;
+                    }
+                    $tty = [];
+                    foreach ($hosts as $h => $hv) {
+                        unset($fallos[(int) substr($h, 1)]);
+                        if (!isset($res[$h])) continue;
+                        if ($vuelta === 1 && $res[$h]['tipo'] === 'failed' && preg_match('/must have a tty|requiere una terminal/i', $res[$h]['msg'])) {
+                            $tty[$h] = $hv + ['ansible_pipelining' => false, 'ansible_ssh_pipelining' => false, 'ansible_remote_tmp' => '/dev/shm'];
+                            continue;
+                        }
+                        $fallos[(int) substr($h, 1)] = ($res[$h]['tipo'] === 'unreachable' ? 'Sin conexión o credencial rechazada: ' : 'Falló: ') . $res[$h]['msg'];
+                    }
+                    $hosts = $tty;
                 }
-                foreach ($hosts as $h => $_) if (isset($res[$h])) $fallos[(int) substr($h, 1)] = ($res[$h]['tipo'] === 'unreachable' ? 'Sin conexión o credencial rechazada: ' : 'Falló: ') . $res[$h]['msg'];
             }
         } finally { foreach ($sesiones as [, $limpiar]) $limpiar(); }
         return $fallos;

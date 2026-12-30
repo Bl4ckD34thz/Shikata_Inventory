@@ -45,9 +45,10 @@ ARCHIVOS=(
   "datatables.net/License.txt                            datatables/LICENSE"
   "@fontsource/inter/LICENSE                             fuentes/LICENSE-Inter"
   "@fontsource/jetbrains-mono/LICENSE                    fuentes/LICENSE-JetBrainsMono"
+  "@fontsource/exo-2/LICENSE                             fuentes/LICENSE-Exo2"
 )
 # Fuentes: familia, paquete, pesos (solo alfabetos latino y latino extendido: español, portugués, inglés…)
-FUENTES=("Inter @fontsource/inter 400,500,600,700,800,900" "JetBrains Mono @fontsource/jetbrains-mono 400,500,600,700")
+FUENTES=("Inter @fontsource/inter 400,500,600,700,800,900" "JetBrains Mono @fontsource/jetbrains-mono 400,500,600,700" "Exo 2 @fontsource/exo-2 600")
 
 py() { python3 - "$@"; }
 

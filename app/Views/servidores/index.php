@@ -16,8 +16,12 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
   <li class="nav-item"><button class="nav-link <?= $vista === $clase . 's' ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-<?= $clase ?>" type="button" data-vista="<?= $clase ?>s">
     <i class="bi bi-<?= $ico ?> me-1"></i><?= e($plur) ?> <span class="badge rounded-pill text-bg-secondary"><?= count($marcadas[$clase]) ?></span></button></li>
   <?php endforeach ?>
+  <li class="nav-item"><button class="nav-link <?= $vista === 'apagados' ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tabApagados" type="button" data-vista="apagados">
+    <i class="bi bi-plug me-1"></i><span>Apagados y sin tarjeta</span> <span class="badge rounded-pill text-bg-secondary"><?= count($apagados) ?></span></button></li>
 </ul>
 <div class="tab-content">
+
+<div class="tab-pane fade <?= $vista === 'apagados' ? 'show active' : '' ?>" id="tabApagados"><?php require __DIR__ . '/_apagados.php'; ?></div>
 
 <div class="tab-pane fade <?= $vista === 'fuera' ? 'show active' : '' ?>" id="tabFuera"><?php require __DIR__ . '/_fuera.php'; ?></div>
 
@@ -26,15 +30,15 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
   <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <div class="btn-group btn-group-sm srv-sis" role="group" aria-label="Inventario">
       <?php foreach (App\Services\Sistema::NOMBRES as $k => [$t, $ic]): ?>
-      <a href="/servidores?<?= e(http_build_query(array_filter(['q' => $q, 'sistema' => $k, 'estado' => $fEst], 'strlen'))) ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
+      <a href="/servidores?<?= e(http_build_query(array_filter(['q' => $q, 'sistema' => $k, 'estado' => $fEst, 'ambiente' => $fAmb], 'strlen'))) ?>" class="btn <?= $fSis === $k ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $fSis === $k ? ' aria-current="page"' : '' ?>>
         <i class="bi bi-<?= $ic ?> me-1"></i><?= $t ?> <span class="badge rounded-pill <?= $fSis === $k ? 'text-bg-light' : 'text-bg-secondary' ?>"><?= (int) $porSistema[$k] ?></span></a>
       <?php endforeach ?>
     </div>
     <span><i class="bi bi-server me-2"></i><?= ['windows' => 'Inventario de Windows', 'todos' => 'Inventario de Linux y Windows'][$fSis] ?? 'Inventario de Linux' ?><?= $q !== '' ? ' que coinciden con «' . e($q) . '» <a class="small ms-1" href="/servidores">quitar filtro</a>' : '' ?></span>
-    <a data-tour="csv" class="btn btn-sm btn-outline-success ms-auto" href="/servidores?<?= e(http_build_query(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'estado' => $fEst, 'sistema' => $fSis, 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+    <a data-tour="csv" class="btn btn-sm btn-outline-success ms-auto" href="/servidores?<?= e(http_build_query(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'ambiente' => $fAmb, 'estado' => $fEst, 'sistema' => $fSis, 'exportar' => 1])) ?>"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
     <?php $repPlat = $fSis === 'windows' ? 'windows' : ($fPlat === 'GCP' ? 'gcp' : ($fPlat === 'VMware' ? 'vmware' : ['vmware', 'gcp'])); require __DIR__ . '/../layout/_reportes.php'; ?>
   </div>
-  <?php $lnk = fn(array $cambia) => '/servidores' . (($qs = http_build_query(array_filter(array_merge(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'estado' => $fEst, 'sistema' => $fSis], $cambia), 'strlen'))) !== '' ? '?' . e($qs) : '');
+  <?php $lnk = fn(array $cambia) => '/servidores' . (($qs = http_build_query(array_filter(array_merge(['q' => $q, 'sitio' => $fSitio, 'plataforma' => $fPlat, 'ambiente' => $fAmb, 'estado' => $fEst, 'sistema' => $fSis], $cambia), 'strlen'))) !== '' ? '?' . e($qs) : '');
         $chip = fn(string $txt, ?int $n, bool $act, string $href, string $extra = '') => '<a href="' . $href . '" class="btn btn-sm py-0 ' . ($act ? 'btn-primary' : 'btn-outline-secondary') . '">' . $extra . e($txt) . ($n !== null ? ' <span class="badge rounded-pill ' . ($act ? 'text-bg-light' : 'text-bg-secondary') . '">' . $n . '</span>' : '') . '</a>'; ?>
   <div class="d-flex flex-wrap gap-3 px-3 py-2 border-bottom small align-items-center">
     <div class="d-flex flex-wrap gap-1 align-items-center"><span class="text-body-secondary me-1"><i class="bi bi-geo-alt me-1"></i>Sitio</span>
@@ -44,14 +48,19 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
     <div class="d-flex flex-wrap gap-1 align-items-center"><span class="text-body-secondary me-1"><i class="bi bi-cpu me-1"></i>Plataforma</span>
       <?= $chip('Todas', array_sum($porPlat), $fPlat === '', $lnk(['plataforma' => ''])) ?>
       <?php foreach (App\Services\Plataforma::TIPOS as $pl => [$ico]): if (empty($porPlat[$pl]) && $fPlat !== $pl) continue; ?><?= $chip($pl, $porPlat[$pl] ?? 0, $fPlat === $pl, $lnk(['plataforma' => $pl]), '<i class="bi bi-' . $ico . ' me-1"></i>') ?><?php endforeach ?></div>
+    <div class="d-flex flex-wrap gap-1 align-items-center"><span class="text-body-secondary me-1"><i class="bi bi-layers me-1"></i>Ambiente</span>
+      <?= $chip('Todos', array_sum($porAmb), $fAmb === '', $lnk(['ambiente' => ''])) ?>
+      <?php foreach ($catAmb as $ak => $a): if (empty($porAmb[$ak]) && $fAmb !== (string) $ak) continue; ?><?= $chip($a['nombre'], $porAmb[$ak] ?? 0, $fAmb === (string) $ak, $lnk(['ambiente' => $ak]), $a['protegido'] ? '<i class="bi bi-shield-lock-fill me-1"></i>' : '') ?><?php endforeach ?>
+      <?php if (!empty($porAmb['-']) || $fAmb === '-'): ?><?= $chip('Sin ambiente', $porAmb['-'] ?? 0, $fAmb === '-', $lnk(['ambiente' => '-'])) ?><?php endif ?></div>
   </div>
   <?php if ($fSis === 'windows'): $gb = fn($mb) => $mb ? rtrim(rtrim(number_format($mb / 1024, 1, '.', ''), '0'), '.') . ' GB' : '—'; ?>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small atl-dt text-nowrap" data-pagina="50">
-    <thead class="table-light"><tr><th>Servidor</th><th>Plataforma</th><th>Power</th><th>Sitio</th><th>IP de acceso</th><th>Sistema operativo</th><th>Compilación</th>
+    <thead class="table-light"><tr><th>Servidor</th><th>Ambiente</th><th>Plataforma</th><th>Power</th><th>Sitio</th><th>IP de acceso</th><th>Sistema operativo</th><th>Compilación</th>
       <th>CPU / RAM</th><th>Paginación</th><th>Último reinicio</th><th>Último parche</th><th>Aplicativo</th><th>Recolectado</th></tr></thead><tbody>
     <?php foreach ($filas as $s): $diasP = $s['ultimo_parche'] ? (int) floor((time() - strtotime((string) $s['ultimo_parche'])) / 86400) : null; ?>
       <tr data-href="/servidores/ver?id=<?= $s['id'] ?>">
         <td data-search="<?= e($s['fqdn']) ?>"><i class="bi bi-windows me-1 srv-win"></i><b><?= e($s['hostname'] ?: $s['vm']) ?></b><?php $dom = $s['fqdn'] && str_contains((string) $s['fqdn'], '.') ? substr((string) $s['fqdn'], strpos((string) $s['fqdn'], '.') + 1) : ''; ?><?= $dom !== '' ? '<div class="text-body-secondary" style="font-size:.72rem">' . e($dom) . '</div>' : '' ?></td>
+        <td><?= App\Services\Ambientes::etiqueta($s['amb'], $catAmb) ?></td>
         <td data-search="<?= e($s['plataforma']) ?>"><?= App\Services\Plataforma::badge($s['plataforma']) ?></td>
         <td><?= $s['vm'] ? $pw($s['power']) : '' ?></td>
         <td><?= e((string) $s['sitio_ef']) ?></td>
@@ -68,11 +77,12 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
     Los Windows que aún no responden están en <a href="/sin-acceso">Sin acceso</a>.</p>
   <?php elseif ($fPlat === 'GCP'): $gb = fn($mb) => $mb ? rtrim(rtrim(number_format($mb / 1024, 1, '.', ''), '0'), '.') . ' GB' : ''; $estG = ['RUNNING' => 'success', 'TERMINATED' => 'secondary', 'STOPPING' => 'warning', 'SUSPENDED' => 'warning']; ?>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small atl-dt text-nowrap" data-pagina="50">
-    <thead class="table-light"><tr><th>Servidor</th><th>Estado GCP</th><th>Último parche</th><th>Nombre de proyecto</th><th>Nombre de maquina</th><th>Nombre de maquina interna</th>
+    <thead class="table-light"><tr><th>Servidor</th><th>Ambiente</th><th>Estado GCP</th><th>Último parche</th><th>Nombre de proyecto</th><th>Nombre de maquina</th><th>Nombre de maquina interna</th>
       <th>Sistema operativo</th><th>Entorno</th><th>IPs <small class="fw-normal text-body-secondary">(interfaces y alias)</small></th><th>Version De Kernel</th><th>Memoria RAM</th><th>Memoria Swap</th><th>uuid</th><th>Escaneado</th></tr></thead><tbody>
     <?php foreach ($filas as $s): $g = $s['gcp']; ?>
       <tr data-href="/servidores/ver?id=<?= $s['id'] ?>">
         <td><b><?= e($s['hostname']) ?></b></td>
+        <td><?= App\Services\Ambientes::etiqueta($s['amb'], $catAmb) ?></td>
         <td><?= $g ? '<span class="badge text-bg-' . ($estG[$g['estado']] ?? 'light') . '">' . e(ucfirst(strtolower($g['estado']))) . '</span>' . (!empty($s['apagada_desde']) ? ' <small class="text-body-secondary" title="Apagada desde">' . fecha($s['apagada_desde'], true) . '</small>' : '') . ($g['desaparecida_en'] ? ' <span class="badge text-bg-danger" title="Ya no aparece en GCP">ya no existe</span>' : '') : '<span class="text-body-tertiary">—</span>' ?></td>
         <td data-order="<?= e($s['ultimo_parche']) ?>"><?= e(substr((string) $s['ultimo_parche'], 0, 10)) ?></td>
         <td><?= e($g['proyecto'] ?? '') ?></td><td><?= e($g['nombre'] ?? '') ?></td><td><?= e($s['fqdn']) ?></td>
@@ -97,12 +107,13 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
   <?php endif ?>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small atl-dt text-nowrap" data-estado="1">
     <thead class="table-light" data-tour="cabecera">
-      <tr><?= $selec ? '<th class="no-orden"></th>' : '' ?><th>Servidor</th><th>Plataforma</th><th>Power</th><th>VM</th><th>DNS Name</th><th>Primary IP</th><th>Sitio</th><th class="border-end">OS según VMware</th>
+      <tr><?= $selec ? '<th class="no-orden"></th>' : '' ?><th>Servidor</th><th>Ambiente</th><th>Plataforma</th><th>Power</th><th>VM</th><th>DNS Name</th><th>Primary IP</th><th>Sitio</th><th class="border-end">OS según VMware</th>
       <th>Hostname</th><th>IP de acceso</th><th>SO</th><th>Kernel</th><th>CPU / RAM</th><th>Cluster HA</th><th>Aplicativo</th><th>Recolectado</th></tr></thead><tbody>
     <?php foreach ($filas as $s): ?>
       <tr data-href="/servidores/ver?id=<?= $s['id'] ?>">
         <?php if ($selec): ?><td><?php if ($s['vm_id'] && $s['vm'] && !$s['desaparecida_en']): ?><input type="checkbox" class="form-check-input srvSel" value="<?= (int) $s['vm_id'] ?>" data-nombre="<?= e($s['hostname'] ?: $s['vm']) ?>" aria-label="Seleccionar"><?php endif ?></td><?php endif ?>
         <td><?= $fSis === 'todos' ? ($s['sistema'] === 'windows' ? '<i class="bi bi-windows me-1 srv-win" title="Windows"></i>' : '<i class="bi bi-tux me-1" title="Linux"></i>') : '' ?><b><?= e($s['hostname'] ?: $s['vm']) ?></b><?= $s['equipo_ip'] !== null && !$s['vm'] ? ' <span class="badge text-bg-light border fw-normal" title="No viene de VMware: dado de alta en Equipos por IP">por IP</span>' : '' ?></td>
+        <td><?= App\Services\Ambientes::etiqueta($s['amb'], $catAmb) ?></td>
         <td data-search="<?= e($s['plataforma']) ?>"><?= App\Services\Plataforma::badge($s['plataforma']) ?></td><td><?= $s['vm'] ? $pw($s['power']) : '' ?><?= !empty($s['apagada_desde']) ? '<div class="text-body-secondary" style="font-size:.7rem" title="Apagada desde">' . fecha($s['apagada_desde'], true) . '</div>' : '' ?></td><td><?= e($s['vm'] ?? ($s['gcp']['nombre'] ?? '—')) ?></td><td><?= e($s['dns_name']) ?></td><td><code><?= e($s['ip_primaria'] ?? ($s['gcp']['ip_primaria'] ?? '')) ?></code></td>
         <td><?= $s['sitio_ef'] !== null ? e($s['sitio_ef']) : '<a href="/servidores/editar?id=' . (int) $s['id'] . '" class="text-warning small" title="No viene de VMware: captura su sitio" onclick="event.stopPropagation()"><i class="bi bi-pencil"></i> sin sitio</a>' ?></td><td class="border-end"><?= e($s['os_vmware']) ?></td>
         <td><?= e($s['hostname']) ?></td><td><code><?= e($s['ip_acceso']) ?></code></td><td><?= e($s['so']) ?></td><td class="text-nowrap"><?= e($s['kernel']) ?></td>
@@ -219,7 +230,6 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
 <?php endif ?>
 <?php ob_start() ?>
 <script>
-document.querySelectorAll('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a, input, label')) location = tr.dataset.href; }));
 // Enviar a appliances / templates: la selección se guarda aunque la tabla cambie de página
 (() => {
   const SEL = new Map(), CLASES = <?= json_encode(array_map(fn($c) => ['plur' => $c[1], 'ico' => $c[2], 'color' => $c[3], 'tipos' => $c[4]], App\Services\Marcas::CLASES)) ?>;

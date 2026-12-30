@@ -21,7 +21,17 @@ echo "ATL_cpu=$(grep -c ^processor /proc/cpuinfo)"
 echo "ATL_ram_mb=$(awk '/^MemTotal/{print int($2/1024)}' /proc/meminfo)"
 echo "ATL_swap_mb=$(awk '/^SwapTotal/{print int($2/1024)}' /proc/meminfo)"
 echo "ATL_arranque=$(uptime -s 2>/dev/null || who -b 2>/dev/null | awk '{print $3" "$4}')"
-command -v rpm >/dev/null 2>&1 && echo "ATL_ultimo_parche=$(rpm -qa --qf '%{INSTALLTIME}\n' 2>/dev/null | sort -n | tail -1)"
+if command -v rpm >/dev/null 2>&1; then
+  # Fecha real de parche: la última tanda (sin huecos de más de 1 h) que trajo kernel, o 20 o más paquetes de la distribución
+  # con alguna librería base. Un agente, una herramienta o un paquete suelto no cuentan como parche.
+  V=$(rpm -q --qf '%{VENDOR}\n' rpm 2>/dev/null | head -1)
+  rpm -qa --qf '%{INSTALLTIME}\t%{NAME}\t%{VENDOR}\n' 2>/dev/null | sort -n | awk -F'\t' -v v="$V" '
+    function cierra() { if (n && (k || (n >= 20 && b))) { f = u; c = n } n = 0; k = 0; b = 0 }
+    $3 != v { next }
+    n && $1 - u > 3600 { cierra() }
+    { n++; u = $1; if ($2 ~ /^kernel(-core|-default|-uek|-uek-core|-rt|-rt-core)?$/) k = 1; if ($2 ~ /^(glibc|openssl|openssl-libs|systemd|systemd-libs)$/) b = 1 }
+    END { cierra(); if (f) { print "ATL_ultimo_parche=" f; print "ATL_parche_n=" c } }'
+fi
 # --- Clusters (solo lectura) ---
 T() { timeout 20 "$@" 2>/dev/null; }
 for s in corosync pacemaker; do echo "ATL_svc_$s=$(systemctl is-active $s 2>/dev/null)"; done

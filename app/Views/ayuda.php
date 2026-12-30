@@ -189,6 +189,14 @@
   <li><b>Reiniciar</b>: antes revisa que el kernel nuevo esté completo, el fstab y el cluster. Al volver compara la configuración contra la foto de antes de parchar: montajes, fstab, LVM, swap, red, rutas, DNS, puertos, servicios, usuarios, parámetros del kernel y archivos de /etc. No cuentan como diferencia los puertos que cambian en cada arranque (los de RPC de NFS, lockd, avahi, los procesos ora_* de Oracle y el reenvío X11 de ssh) ni pasar en el fstab una fuente CIFS de \\SRV\recurso a //SRV/recurso, que es la corrección que pide cifs-utils 7.</li>
   <li><b>Verificar</b> (solo lectura): repite esa comparación cuando quieras, por ejemplo cuando ya subieron las aplicaciones.</li>
 </ol>
+<h6 id="parches-estado" class="mt-3"><i class="bi bi-list-check me-1"></i>Parchados y faltantes</h6>
+<ul>
+  <li>En <a href="/servidores/parches">Parchados y faltantes</a> <span>(o con clic en «Parchados» del tablero) sale cada servidor con su último parche. Escoge los últimos 30, 60, 90 o 180 días, o la fecha en que empezó tu campaña, y separa los que ya se parcharon de los que faltan. Se baja a Excel.</span></li>
+  <li><b>Qué cuenta como parche en Linux:</b> <span>la última instalación que trajo kernel, o 20 o más paquetes de la distribución con alguna librería base (glibc, openssl, systemd). Instalar un agente o una herramienta no cuenta. En Windows es el hotfix más reciente.</span></li>
+  <li><b>De dónde sale:</b> <span>de la recolección del SO, así que un parche hecho por fuera aparece cuando se vuelve a recolectar. Lo que se instala desde Parches aparece al terminar, con su ventana y su CRQ o WO.</span></li>
+  <li><b>Aproximada:</b> <span>el servidor no se ha recolectado desde que existe esta detección; la fecha es la del último paquete instalado, el que sea. Se corrige al recolectarlo.</span></li>
+  <li><b>Falta reiniciar:</b> <span>el último arranque conocido es anterior al parche; el kernel nuevo todavía no corre.</span></li>
+</ul>
 <h6 id="parches-reportes" class="mt-3"><i class="bi bi-file-earmark-pdf me-1"></i>Reportes PDF con evidencias</h6>
 <ul>
   <li>Se generan solos <b>al cerrar la ventana</b>, o con «Generar reporte PDF» cuando quieras. Llevan resumen, línea de tiempo y, por servidor, la configuración antes y después, la validación posterior al parche (kernel, reinicio, parches pendientes, montajes, red, servicios, hora), las vulnerabilidades corregidas, las evidencias, el final de la instalación y los paquetes que cambiaron. Genéralo <b>después de reiniciar y verificar</b>: si faltan pasos sale marcado como preliminar.</li>
@@ -220,6 +228,8 @@
   <li><b>Candado:</b> si un barrido falla o queda incompleto no se cambia ningún estado. Y si de un jalón saldrían demasiados servidores (más de 20 y más de 10 % de ese vCenter o conexión), no se cambia ninguno: un administrador lo revisa y lo aplica si es correcto.</li>
   <li>Los servidores físicos no dependen del vCenter. Y si alguien pone un estado a mano en «Editar», el barrido lo respeta.</li>
 </ul>
+<h6 id="apagados" class="mt-3"><i class="bi bi-plug me-1"></i>Apagados y sin tarjeta</h6>
+<p>En <a href="/servidores?vista=apagados">Servidores → Apagados y sin tarjeta</a> salen todas las máquinas que existen pero no dan servicio, aunque nunca se hayan inventariado: las apagadas o suspendidas de VMware y GCP, y las encendidas de VMware sin tarjeta de red o con todas sus tarjetas desconectadas. Es solo consulta: no cambia su estado ni las saca de operación. El dato de la tarjeta lo llena cada barrido de VMware.</p>
 <h6 id="campanita" class="mt-3"><i class="bi bi-bell me-1"></i>Campanita de notificaciones</h6>
 <ul>
   <li>Arriba a la derecha. Muestra lo de los <b>últimos 7 días</b>: cambios importantes de VMware y GCP (nueva, borrada, renombrada, movida de vCenter, creada y borrada entre barridos, convertida en plantilla; «se apagó» solo si es de producción), agrupados por barrido; <b>servidores del inventario que salieron de operación o volvieron</b>, de cualquier ambiente; <b>corridas que fallaron</b>; y, para administradores, <b>registros alterados o borrados</b>.</li>
@@ -337,7 +347,7 @@
 </ul>
 <p>Más abajo, <b>Operación de la flota</b> junta lo de otros menús:</p>
 <ul>
-<li><b>Parches:</b> servidores por días desde el último paquete instalado (≤ 30, 31–90, 91–180, más de 180 días). Al centro, el % parchado en los últimos 90 días.</li>
+<li><b>Parches:</b> servidores por días desde su último parche (≤ 30, 31–90, 91–180, más de 180 días). Al centro, el % parchado en los últimos 90 días. Clic en una rebanada, o en <b>Parchados</b> arriba, para ver <a href="#parches-estado">quiénes ya están y quiénes faltan</a>.</li>
 <li><b>Reinicios:</b> los mismos tramos, por días desde el último arranque, más cuántos llevan más de 180 días y cuántos tienen un kernel nuevo instalado que aún no corre (dato de Vulnerabilidades).</li>
 <li><b>Ambientes:</b> servidores por ambiente (los define cada cuenta en <a href="#ambientes">Ambientes</a>); los que no tienen, en gris.</li>
 <li><b>Software descubierto:</b> servidores por tipo de software (bases de datos, SAP, servidores web…) y los productos en más servidores, del último escaneo de <a href="#descubrimiento">Software descubierto</a>. No cuenta los agentes que están en casi todos (monitoreo, seguridad, gestión) ni lo no clasificado.</li>
@@ -586,11 +596,11 @@ Solo hay una corrida a la vez por cuenta: si a la hora programada hay otra, la p
 Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el siguiente horario.</div>
 
 <h5 id="ambientes"><i class="bi bi-layers me-2"></i>Ambientes (Producción, Calidad, Performance, Desarrollo, Sandbox)</h5>
-<p>Un administrador decide qué es producción y qué no, en <b>Administración → Ambientes</b>. Los ambientes <b>protegidos</b> (Producción) piden autorización antes de entrar en CVE, Cuentas y sudo, Cumplimiento y Aplicar CIS.</p>
+<p>Un administrador, o un rol propio con «Ejecutar» en Ambientes, decide qué es producción y qué no, en <b>Administración → Ambientes</b>. Los ambientes <b>protegidos</b> (Producción) piden autorización antes de entrar en CVE, Cuentas y sudo, Cumplimiento y Aplicar CIS.</p>
 <?= $paso(1, 'Por vCenter, datacenter o cluster', 'Pestaña <b>VMware</b>: escoge el ambiente de todo el vCenter y, si hace falta, el de un datacenter o cluster. Cada fila muestra cuántos servidores quedan en cada ambiente.') ?>
 <?= $paso(2, 'Google Cloud', 'Pestaña <b>Google Cloud</b>: el ambiente se deduce del nombre del proyecto (prd, qas, dev, sbx…). Puedes decir a qué equivale cada uno o fijar un proyecto en particular.') ?>
 <?= $paso(3, 'Por nombre', 'Pestaña <b>Por nombre</b>: patrones como <code>-perf</code> → Performance o <code>^sbx-</code> → Sandbox, para cuando el nombre dice el ambiente y el cluster está mezclado. Se prueban en orden y al escribir ves con cuántos servidores coincide.') ?>
-<?= $paso(4, 'Servidores sueltos', 'Pestaña <b>Servidores</b>: marca servidores y fíjales un ambiente a mano (clones con nombre de producción, casos raros). «Quitar ajuste» los regresa a sus reglas. Cada servidor dice <b>de dónde sale</b> su ambiente.') ?>
+<?= $paso(4, 'Servidores sueltos', 'Pestaña <b>Servidores</b>: marca servidores y fíjales un ambiente a mano (clones con nombre de producción, casos raros). «Quitar ajuste» los regresa a sus reglas. El datacenter no cambia: un servidor de producción puede vivir en un sitio de desarrollo y quedar protegido. Cada servidor dice <b>de dónde sale</b> su ambiente. La etiqueta se ve en <b>Servidores</b> (columna y filtro «Ambiente», también en el CSV) y en la ficha de cada uno; el candado quiere decir protegido.') ?>
 <?= $paso(5, 'Orden', 'Gana lo más específico: ajuste manual → patrón de nombre → cluster → datacenter → vCenter → proyecto GCP → ambiente GCP → campo «entorno» → sitios de producción de la cuenta. Sin reglas, todo funciona como antes.') ?>
 <div class="alert alert-warning small"><i class="bi bi-shield-lock-fill me-1"></i>Si un cambio deja servidores <b>sin protección</b> (dejan de ser producción), Shikata no guarda nada hasta que confirmes con la lista a la vista; el cambio queda en la bitácora. En el <b>Catálogo</b> se cambian nombres, colores y qué ambientes son protegidos (al menos uno debe serlo).</div>
 
@@ -626,7 +636,7 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
 <ul><li>Para no empezar de cero hay modelos (Solo consulta, Operador, Monitoreo, Auditor de seguridad, Ventanas de parches) y se puede duplicar un rol. La tabla <b>Comparar roles</b> muestra todos juntos.</li>
 <li>Al guardar un rol, el cambio les aplica de inmediato a quienes lo tienen, sin volver a entrar. La bitácora guarda qué módulo cambió, de qué nivel a cuál y quién lo hizo.</li>
 <li>El permiso se revisa en el servidor, no solo en los botones: en <b>Programaciones</b> solo se programan los módulos que el rol puede ejecutar, y el <b>Centro de reportes</b> solo incluye los que puede ver. Quitarle un permiso a alguien no detiene las programaciones que ya había creado: revísalas aparte.</li>
-<li>La administración (usuarios, cuentas, ambientes, playbook CSD, políticas, ajustes) nunca se delega: es solo del administrador.</li>
+<li>La administración (usuarios, cuentas, playbook CSD, políticas, ajustes) nunca se delega: es solo del administrador. La excepción es <b>Ambientes</b>: con «Ver» se consulta y con «Ejecutar» se etiquetan servidores y se ponen reglas. Quitarle la protección a un servidor de producción y cambiar el catálogo siguen siendo del administrador, también si se intenta desde la ficha del servidor (entorno, sitio o hostname).</li>
 <li>Un rol no se puede borrar mientras alguien lo tenga, aunque esté desactivado.</li>
 <li>Con SSO, si los grupos del proveedor dan Operador o Administrador, mandan los grupos; un rol propio solo aplica a quien entra como Consulta.</li></ul>
 <p><b>Marcar servidores</b>: en las tablas basta con hacer clic en la celda de la casilla. Los marcados se pintan completos y llevan una línea de color a la izquierda.</p>
@@ -655,6 +665,7 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
 <ul>
   <li><b>Tema global:</b> se usa en la pantalla de acceso, en la aplicación y en los reportes. Cada usuario puede escoger otro desde la barra superior, pero solo dura su sesión: al volver a entrar regresa el global. El ícono de la pestaña cambia junto con el tema.</li>
   <li><b>Se puede escoger:</b> desmarca los temas que no quieras ofrecer. El global siempre se puede escoger.</li>
+  <li><b>Cristal:</b> paneles translúcidos sobre un fondo de color. Si tu equipo tiene desactivadas las transparencias, se ve con fondos sólidos.</li>
   <li><b>Temas propios:</b> nombre, dos colores, textos del acceso e imágenes (ícono de la pestaña, emblema, logos y fondos). Cada imagen: PNG, JPG o WebP de hasta 2 MB; el ícono también puede ser ICO. No se acepta SVG porque puede traer código.</li>
   <li><b>Nombre del producto:</b> un tema propio puede cambiar cómo se llama la aplicación. Sale en el acceso, en las pantallas de ese tema y, si es el global, en los reportes.</li>
   <li><b>Menú lateral:</b> «Clásico» es una sola lista. «Consola» pone las secciones en un riel a la izquierda y al lado las opciones de la que elijas; al plegarlo queda solo el riel y las opciones salen al pasar el mouse.</li>
@@ -727,7 +738,11 @@ que ya negocian Chrome, Edge y Firefox; los navegadores viejos siguen entrando c
 <pre class="small bg-body-tertiary border rounded p-2"># nginx
 ssl_protocols TLSv1.3;
 ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
-location / { proxy_pass http://127.0.0.1:8090; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 600s; }
+ssl_certificate shikata-ecdsa.crt; ssl_certificate_key shikata-ecdsa.key;     # el que usan los navegadores
+ssl_certificate shikata-mldsa.crt; ssl_certificate_key shikata-mldsa.key;     # opcional: ML-DSA para clientes que lo pidan
+ssl_conf_command SignatureAlgorithms mldsa65:ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256;
+location / { proxy_pass http://127.0.0.1:8090; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https;
+             proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Shikata-Proxy "SECRETO"; proxy_read_timeout 600s; }
 
 # Apache (mod_ssl + mod_proxy_http)
 SSLProtocol -all +TLSv1.3
@@ -736,5 +751,7 @@ ProxyPass / http://127.0.0.1:8090/ timeout=600
 
 # comprobar desde otra máquina con OpenSSL 3.5+
 openssl s_client -connect shikata.ejemplo.local:443 -groups X25519MLKEM768 &lt;/dev/null 2&gt;/dev/null | grep -i "negotiated group"</pre>
+<p class="small"><b>Certificados:</b> los navegadores todavía no aceptan certificados ML-DSA; por eso el que ven es ECDSA y lo postcuántico es el intercambio de llaves (lo que protege contra «guardar hoy, descifrar mañana»). El certificado ML-DSA es un segundo certificado que solo reciben los clientes que piden <code>mldsa65</code>. En RHEL con política <code>LEGACY</code> hace falta la línea <code>ssl_conf_command SignatureAlgorithms</code>.<br>
+<b>Secreto del proxy:</b> pon el mismo valor en <code>'proxy_secreto'</code> de <code>config/config.php</code> y en <code>X-Shikata-Proxy</code>. Solo así Shikata sabe que la conexión es HTTPS (cookie <i>Secure</i> y HSTS) y registra la IP real de cada usuario en lugar de 127.0.0.1 (si no, el freno de 20 intentos fallidos por IP bloquearía a todos a la vez). Ojo: HSTS aplica a todo el nombre del servidor, en cualquier puerto.</p>
 <p class="small">La configuración completa (certificados, HSTS, encabezados y la política criptográfica del sistema) está en <code>INSTALAR.md</code>, sección 5.</p>
 </div></div></div>

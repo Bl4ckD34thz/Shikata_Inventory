@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/vendor/adminlte/css/adminlte.min.css?v=<?= @filemtime(BASE_PATH . '/public/vendor/adminlte/css/adminlte.min.css') ?>">
 <link rel="stylesheet" href="/assets/atalaya.css?v=<?= @filemtime(BASE_PATH . '/public/assets/atalaya.css') ?>">
 <link rel="stylesheet" href="/assets/atalaya-login.css?v=<?= @filemtime(BASE_PATH . '/public/assets/atalaya-login.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-glass.css?v=<?= @filemtime(BASE_PATH . '/public/assets/shikata-glass.css') ?>">
 <?= $T::hojas(true) ?>
 </head>
 <body class="atl-login">

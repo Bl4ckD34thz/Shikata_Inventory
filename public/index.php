@@ -84,6 +84,7 @@ $r->post('/dependencias/puerto', 'DependenciasController@puerto');
 $r->post('/dependencias/aceptar', 'DependenciasController@aceptar');
 $r->get('/servidores', 'InventarioController@servidores');
 $r->get('/servidores/ver', 'InventarioController@ver');
+$r->get('/servidores/parches', 'InventarioController@parches');
 $r->get('/servidores/sugerir', 'InventarioController@sugerir');
 // Grupos de aplicación
 $r->get('/grupos', 'GruposController@index');

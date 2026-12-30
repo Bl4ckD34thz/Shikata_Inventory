@@ -65,3 +65,13 @@ document.addEventListener('click', e => {
   const c = e.target.querySelector(':scope > input[type=checkbox].form-check-input:not(:disabled)');
   if (c) { e.stopPropagation(); c.click(); }
 });
+
+// Filas que abren una ficha (tr[data-href]). Va en el documento y no fila por fila: DataTables saca de la página las filas
+// de las demás hojas, y las que no estaban a la vista al cargar se quedaban sin responder al clic
+document.addEventListener('click', e => {
+  const tr = e.target.closest?.('tr[data-href]');
+  if (!tr || e.target.closest('a, button, input, select, label')) return;
+  if (e.target.closest('td, th')?.querySelector('input[type=checkbox]')) return;   // la celda de la casilla marca, no abre
+  if (String(getSelection())) return;                                               // está copiando texto
+  if (e.ctrlKey || e.metaKey) open(tr.dataset.href, '_blank', 'noopener'); else location.href = tr.dataset.href;
+});

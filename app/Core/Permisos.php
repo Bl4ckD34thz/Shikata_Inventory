@@ -42,7 +42,10 @@ class Permisos
         'accesos'        => ['Cuentas y sudo', 'person-lock', 'Seguridad', 'Auditar cuentas, vencimientos, sudo y SFIT', 'Extender vigencias y poner contraseñas nuevas', 0],
         'postcuantico'   => ['Preparación postcuántica', 'shield-lock', 'Seguridad', 'Revisar SSH postcuántico', null, 0],
         'reportes'       => ['Centro de reportes', 'file-earmark-bar-graph', 'Reportes', 'Lo mismo que «Ver»: solo incluye los módulos que el rol puede ver', null, 0],
+        'ambientes'      => ['Ambientes', 'layers', 'Administración', 'Etiquetar servidores (Producción, Desarrollo…) y poner reglas; no puede quitar la protección de producción ni tocar el catálogo', null, 0],
     ];
+    /** Módulos de Administración que solo se abren con un rol propio: los roles incluidos Operador y Consulta no los tienen */
+    private const SOLO_PROPIOS = ['ambientes'];
 
     /** Prefijo de ruta => módulo (gana el más largo). Lista = basta con uno. '*' = cualquiera con sesión. */
     private const RUTAS = [
@@ -59,6 +62,9 @@ class Permisos
     /** Rutas de /admin que también puede usar un rol propio con «Cambiar servidores» en el módulo. Todo lo demás de /admin es solo del administrador. */
     private const ADMIN_DELEGADAS = ['/admin/accesos/cambio/lanzar' => 'accesos'];
 
+    /** Pantallas de /admin que se dan con Ver / Ejecutar en su módulo. /admin/ambientes/catalogo y /quitar no están: siguen siendo del administrador */
+    private const ADMIN_MODULO = ['/admin/ambientes' => 'ambientes', '/admin/ambientes/regla' => 'ambientes', '/admin/ambientes/patron' => 'ambientes', '/admin/ambientes/servidores' => 'ambientes'];
+
     /** Tipo de corrida => módulo */
     private const CORRIDAS = ['vmware' => 'recoleccion', 'recoleccion' => 'recoleccion', 'completo' => 'recoleccion', 'barrido' => 'recoleccion', 'equipos' => 'recoleccion', 'gcp' => 'recoleccion',
         'sal' => 'salud', 'dsc' => 'descubrimiento', 'sw' => 'software', 'dep' => 'dependencias', 'csd' => 'csd', 'cis' => 'cis', 'cve' => 'cve', 'acc' => 'accesos', 'cta' => 'accesos',
@@ -74,10 +80,10 @@ class Permisos
     /** Puntos de partida del formulario: nombre => [descripción, módulo => nivel ('*' = los que no se mencionan)] */
     public const PLANTILLAS = [
         'Solo consulta' => ['Ve todos los módulos, no lanza nada', ['*' => 1]],
-        'Operador' => ['Ejecuta en todos los módulos sin cambiar servidores', ['*' => 2]],
+        'Operador' => ['Ejecuta en todos los módulos sin cambiar servidores', ['*' => 2, 'ambientes' => 0]],
         'Monitoreo' => ['Healthcheck y nada más', ['*' => 0, 'inventario' => 1, 'salud' => 2, 'reportes' => 1]],
         'Auditor de seguridad' => ['Mide cumplimiento, CVE y cuentas; no cambia servidores', ['*' => 0, 'inventario' => 1, 'csd' => 2, 'cve' => 2, 'accesos' => 2, 'postcuantico' => 2, 'software' => 1, 'reportes' => 1]],
-        'Ventanas de parches' => ['Parcha y reinicia; lo demás solo lo ve', ['*' => 1, 'conexiones' => 0, 'salud' => 2, 'parches' => 3]],
+        'Ventanas de parches' => ['Parcha y reinicia; lo demás solo lo ve', ['*' => 1, 'ambientes' => 0, 'conexiones' => 0, 'salud' => 2, 'parches' => 3]],
     ];
 
     private static ?array $propios = null;
@@ -113,6 +119,14 @@ class Permisos
     /** ¿Tiene un rol propio? Solo cuenta si su rol base es «consulta» (así lo guarda el formulario): si el SSO lo sube a operador, manda el SSO. */
     public static function esPropio(?array $u): bool { return $u && ($u['rol'] ?? '') === 'consulta' && !empty($u['rol_id']); }
 
+    /** Nivel de cada módulo en un rol incluido (admin, operador, consulta) */
+    public static function nivelesBase(string $rol): array
+    {
+        $n = array_fill_keys(array_keys(self::MODULOS), min(self::CAMBIAR, Auth::nivel($rol)));
+        if ($rol !== 'admin') foreach (self::SOLO_PROPIOS as $m) $n[$m] = self::OCULTO;
+        return $n;
+    }
+
     /** Cómo se muestra el rol de un usuario: ['nombre','desc','color' (null = incluido),'icono','clave'] */
     public static function rolDe(?array $u): array
     {
@@ -129,7 +143,7 @@ class Permisos
     {
         $u ??= Auth::usuario();
         if (!$u) return 0;
-        if (!self::esPropio($u)) return min(self::CAMBIAR, Auth::nivel($u['rol'] ?? null));
+        if (!self::esPropio($u)) return self::nivelesBase((string) ($u['rol'] ?? ''))[$modulo] ?? min(self::CAMBIAR, Auth::nivel($u['rol'] ?? null));
         return self::propios()[(int) $u['rol_id']]['niveles'][$modulo] ?? 0;   // rol borrado o módulo desconocido: nada
     }
 
@@ -151,6 +165,7 @@ class Permisos
     public static function pide(string $metodo, string $ruta, bool $paraTodos = false): array
     {
         if (isset(self::ADMIN_DELEGADAS[$ruta])) return [self::ADMIN_DELEGADAS[$ruta], self::CAMBIAR];
+        if (isset(self::ADMIN_MODULO[$ruta])) return [self::ADMIN_MODULO[$ruta], $metodo === 'POST' ? self::EJECUTAR : self::VER];
         if ($ruta === '/admin' || str_starts_with($ruta, '/admin/')) return [null, self::CAMBIAR];
         $m = self::modulo($ruta);
         // Conexiones no tiene nada que «ver» sin poder editar: sus pantallas piden Ejecutar

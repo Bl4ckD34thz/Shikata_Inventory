@@ -120,6 +120,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <link rel="stylesheet" href="/assets/shikata-menu.css<?= $v('/assets/shikata-menu.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-menu-consola.css<?= $v('/assets/shikata-menu-consola.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-ui.css<?= $v('/assets/shikata-ui.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-glass.css<?= $v('/assets/shikata-glass.css') ?>">
 <?= App\Services\Tema::hojas() ?>
 </head>
 <body class="layout-fixed sidebar-expand-lg sidebar-open bg-body-tertiary atl">

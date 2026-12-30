@@ -51,7 +51,7 @@
       set_fact:
         ansible_pipelining: false
         ansible_ssh_pipelining: false
-        ansible_remote_tmp: /dev/shm/.ansible-shikata
+        ansible_remote_tmp: /dev/shm
 
     - name: sudo-auditor (solo lectura, por stdin)
       when: auditor | bool
@@ -184,7 +184,7 @@
             state: absent
           when: tmp.stdout is defined and tmp.stdout is match('/dev/shm/shikata_sfit\.')
 
-    - name: Borrar la carpeta temporal de Ansible en /dev/shm
+    - name: Borrar la carpeta temporal vieja de Ansible (versiones anteriores usaban /dev/shm/.ansible-shikata)
       when: "'EXIGE_TTY' in (rtty.stdout | default(''))"
       raw: rmdir /dev/shm/.ansible-shikata 2>/dev/null || true
       changed_when: false

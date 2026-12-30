@@ -49,6 +49,15 @@ class Ambientes
         return self::$cache[$cuenta] = $r;
     }
 
+    /** Etiqueta de color del ambiente (la misma en Servidores, la ficha y donde haga falta). El candado = protegido, pide autorización */
+    public static function etiqueta(?array $amb, array $cat): string
+    {
+        $k = $amb['clave'] ?? null; $prot = !empty($amb['protegido']);
+        if (!$k || !isset($cat[$k])) return $prot ? '<span class="badge text-bg-danger"><i class="bi bi-shield-lock-fill me-1"></i><span>Protegido</span></span>' : '<span class="badge text-bg-light border fw-normal">sin ambiente</span>';
+        $de = \App\Core\I18n::t(self::ORIGENES[$amb['origen']] ?? '') . ($amb['detalle'] !== '' ? ' · ' . $amb['detalle'] : '');
+        return '<span class="badge text-bg-' . e($cat[$k]['color']) . '" title="' . e($de) . '">' . ($prot ? '<i class="bi bi-shield-lock-fill me-1"></i>' : '') . e($cat[$k]['nombre']) . '</span>';
+    }
+
     public static function olvidar(): void { self::$cache = []; }
 
     /** Clave de ambiente a partir de un texto libre («Produccion DRP», «Calidad», «dev»…) */
@@ -100,8 +109,8 @@ class Ambientes
         return ['clave' => null, 'origen' => 'ninguno', 'detalle' => '', 'protegido' => false];
     }
 
-    /** Todos los servidores de la cuenta con su ambiente resuelto (para la pantalla y para comparar antes/después) */
-    public static function servidores(int $cuenta, bool $fresco = false): array
+    /** Servidores activos de la cuenta con su ambiente resuelto (para la pantalla y para comparar antes/después); $todos incluye apagados y bajas */
+    public static function servidores(int $cuenta, bool $fresco = false, bool $todos = false): array
     {
         $ctx = self::contexto($cuenta, $fresco);
         $r = [];
@@ -109,7 +118,7 @@ class Ambientes
                     v.vcenter_id, v.datacenter, v.cluster, vc.nombre vcenter_nombre, g.id g_id, g.proyecto g_proyecto, g.ambiente g_ambiente
                     FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id LEFT JOIN vcenters vc ON vc.id = v.vcenter_id
                     LEFT JOIN vm_gcp g ON g.servidor_id = s.id AND g.desaparecida_en IS NULL
-                    WHERE s.cuenta_id = ? AND COALESCE(s.estado, 'activo') = 'activo' ORDER BY s.hostname COLLATE NOCASE", [$cuenta]) as $s) {
+                    WHERE s.cuenta_id = ?" . ($todos ? '' : " AND COALESCE(s.estado, 'activo') = 'activo'") . " ORDER BY s.hostname COLLATE NOCASE", [$cuenta]) as $s) {
             $s['sitio_ef'] = Plataforma::sitio($s['datacenter'], $s['sitio'], $s['g_id'] ? 'GCP' : 'VMware');
             $r[$s['id']] = $s + ['amb' => self::resolver($s, $ctx)];
         }

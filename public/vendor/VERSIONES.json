@@ -1,5 +1,9 @@
 {
  "paquetes": {
+  "@fontsource/exo-2": {
+   "version": "5.3.1",
+   "licencia": "OFL-1.1"
+  },
   "@fontsource/inter": {
    "version": "5.3.1",
    "licencia": "OFL-1.1"
@@ -55,9 +59,12 @@
   "datatables/dataTables.bootstrap5.min.css": "38a56c35899a27ed8f29096321472522cee35e25a91989116fe08f1de33401ec",
   "datatables/dataTables.bootstrap5.min.js": "5adfe8c7957aaec56ef0403aa9e1fcdf7165785f092c34bb55c9075ea660ddbc",
   "datatables/dataTables.min.js": "14003b703de0e0019277baff32ce03a0b8a1aba6a97c86bb4b67d430336085de",
+  "fuentes/LICENSE-Exo2": "7644b74e07215f62af4ebbfcf2b0f06a428d70d32c41e751fba93763a683c3f5",
   "fuentes/LICENSE-Inter": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
   "fuentes/LICENSE-JetBrainsMono": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
-  "fuentes/fuentes.css": "cb3a81dd12009145f3745333feee63e483a1e4d08603193d09d9a958257f24ed",
+  "fuentes/exo-2-latin-600-normal.woff2": "fd2112e53440975a4885179f3d09058787b97b711e7e141c55fcaecaf48fbcb6",
+  "fuentes/exo-2-latin-ext-600-normal.woff2": "0400839c0abf86c44889cf26087d1f64e1514e1fb607a36bc11e76fbceb03688",
+  "fuentes/fuentes.css": "b4afacc21656c57ef8a30589d7c5b89322d16481e45afcd72ee844b66fa9f262",
   "fuentes/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "fuentes/inter-latin-500-normal.woff2": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f",
   "fuentes/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",

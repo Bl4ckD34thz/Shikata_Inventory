@@ -190,6 +190,35 @@ final class Operacion
         return $r;
     }
 
+    /**
+     * Pestaña «Apagados y sin tarjeta»: máquinas que existen pero no dan servicio, estén o no en el inventario.
+     * Apagadas o suspendidas (VMware y GCP) y encendidas de VMware sin tarjeta de red o con todas desconectadas.
+     * Las clasificadas (appliance, template) no salen: ya tienen su pestaña.
+     * red: 'sin' (no tiene tarjeta) | 'desc' (todas desconectadas) | 'ok' | null (el barrido aún no lo revisa)
+     */
+    public static function apagadosSinTarjeta(int $cuenta): array
+    {
+        $r = DB::all("SELECT 'VMware' plataforma, v.id mid, v.nombre, v.power, v.dns_name, v.ip_primaria ip, v.os_vmware, v.datacenter, c.nombre origen, v.nics, v.nics_con, s.id sid, s.hostname, s.so, s.estado
+                FROM vm_vmware v JOIN vcenters c ON c.id = v.vcenter_id LEFT JOIN servidores s ON s.id = (SELECT MIN(x.id) FROM servidores x WHERE x.vm_id = v.id)
+                WHERE v.cuenta_id = ? AND v.desaparecida_en IS NULL AND v.marca IS NULL AND COALESCE(v.es_template, 0) = 0 AND (v.power <> 'poweredOn' OR v.nics = 0 OR v.nics_con = 0)
+            UNION ALL
+            SELECT 'GCP', g.id, g.nombre, g.estado, g.hostname, g.ip_primaria, g.os_largo, g.zona, g.proyecto, NULL, NULL, s.id, s.hostname, s.so, s.estado
+                FROM vm_gcp g LEFT JOIN servidores s ON s.id = g.servidor_id
+                WHERE g.cuenta_id = ? AND g.desaparecida_en IS NULL AND g.marca IS NULL AND g.estado IN ('TERMINATED', 'STOPPED', 'SUSPENDED')
+            ORDER BY 3 COLLATE NOCASE", [$cuenta, $cuenta]);
+        $ult = [];
+        foreach (['VMware' => ['cambios_vmware', 'usuario_vc'], 'GCP' => ['cambios_gcp', 'NULL']] as $p => [$t, $u])
+            foreach (DB::all("SELECT vm_id, fecha, $u u FROM $t WHERE cuenta_id = ? AND tipo IN ('apagada', 'suspendida') ORDER BY id", [$cuenta]) as $k) $ult[$p][(int) $k['vm_id']] = $k;
+        foreach ($r as &$x) {
+            $x['encendida'] = $x['power'] === 'poweredOn';
+            $k = $x['encendida'] ? null : ($ult[$x['plataforma']][(int) $x['mid']] ?? null);
+            $x['desde'] = $k['fecha'] ?? null; $x['quien'] = $k['u'] ?? null;
+            $x['red'] = match (true) { $x['nics'] === null => null, (int) $x['nics'] === 0 => 'sin', $x['nics_con'] === null => null, (int) $x['nics_con'] === 0 => 'desc', default => 'ok' };
+            $x['suspendida'] = in_array($x['power'], ['suspended', 'SUSPENDED'], true);
+        }
+        return $r;
+    }
+
     /** Producción apagada o desaparecida sin baja confirmada: se enseña en rojo en el tablero y en Servidores */
     public static function produccion(int $cuenta): array
     {

@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Gcp, Marcas, Operacion, Plataforma, Recoleccion, Trabajos};
+use App\Services\{Ambientes, Gcp, Marcas, Operacion, Parchado, Plataforma, Recoleccion, Sistema, Trabajos};
 
 class InventarioController extends Controller
 {
@@ -71,6 +71,30 @@ class InventarioController extends Controller
         $this->redirect('/servidores', ['vista' => 'fuera']);
     }
 
+    /** Quién ya se parchó desde una fecha y quién falta (del mosaico «Parchados» del tablero) */
+    public function parches(): void
+    {
+        $id = Cuenta::id(); $sis = Sistema::actual(); $hoy = date('Y-m-d');
+        $d = (string) $this->input('desde', ''); $dias = (int) $this->input('dias', 90);
+        $desde = preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $d, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) && $d <= $hoy ? $d : date('Y-m-d', strtotime('-' . min(3650, max(1, $dias)) . ' days'));
+        $todas = Parchado::lista($id, 'todos'); $n = ['linux' => 0, 'windows' => 0]; foreach ($todas as $x) $n[$x['win'] ? 'windows' : 'linux']++;
+        $filas = array_values(array_filter($todas, fn($x) => $sis === 'todos' || $x['win'] === ($sis === 'windows')));
+        foreach ($filas as &$x) $x['g'] = Parchado::grupo($x, $desde);
+        unset($x);
+        // Primero lo que más urge: los más viejos
+        usort($filas, fn($a, $b) => [$a['fecha'] ?? '', $a['host']] <=> [$b['fecha'] ?? '', $b['host']]);
+        $g = (string) $this->input('ver', ''); $g = in_array($g, ['si', 'no', 'sin', 'reinicio'], true) ? $g : '';
+        if ($this->input('exportar')) {
+            $f = array_filter($filas, fn($x) => $g === '' || ($g === 'reinicio' ? $x['reinicio'] : $x['g'] === $g));
+            $x = new \App\Services\Xlsx('Estado de parches');
+            $x->hoja('Servidores', ['Servidor', 'IP', 'Sistema operativo', 'Producción', 'Sitio', 'Aplicativo', 'Estado', 'Último parche', 'Días', 'Paquetes', 'Ventana', 'CRQ o WO', 'Falta reiniciar', 'Último arranque', 'Nota', 'Recolectado'],
+                array_map(fn($s) => [$s['host'], $s['ip'], $s['so'], $s['prod'] ? 'Sí' : 'No', $s['sitio'], $s['app'], ['si' => 'Parchado', 'no' => 'Falta', 'sin' => 'Sin dato'][$s['g']], $s['fecha'] ? substr($s['fecha'], 0, 16) : '', $s['dias'], $s['paquetes'],
+                    $s['ventana']['nombre'] ?? '', $s['ventana']['folio'] ?? '', $s['reinicio'] ? 'Sí' : '', (string) $s['arranque'], ($s['aprox'] ? 'Fecha aproximada: del último paquete instalado' : ''), (string) $s['recolectado']], array_values($f)));
+            $x->descargar('shikata_estado_parches_desde_' . $desde . '_' . date('Ymd_Hi') . '.xlsx');
+        }
+        $this->render('servidores/parches', ['titulo' => 'Estado de parches', 'filas' => $filas, 'desde' => $desde, 'ver' => $g, 'sis' => $sis, 'sisN' => $n + ['todos' => array_sum($n)]]);
+    }
+
     public function servidores(): void
     {
         $id = Cuenta::id();
@@ -80,6 +104,11 @@ class InventarioController extends Controller
             $this->csv('shikata_fuera_de_operacion_' . date('Ymd_His') . '.csv', ['Servidor', 'Máquina', 'IP', 'Sistema', 'Sitio', 'Producción', 'Estado', 'Motivo', 'Desde', 'Quién', 'Número de cambio', 'Último cumplimiento %', 'Fecha de la medición', 'Último SFIT', 'Fecha de SFIT'],
                 array_map(fn($s) => [$s['hostname'], $s['maquina'], $s['ip_acceso'], $s['windows'] ? 'Windows' : 'Linux', $s['sitio_ef'], $s['prod'] ? 'Sí' : 'No', Operacion::ESTADOS[$s['estado']][0], $s['estado_motivo'], $s['estado_desde'],
                     $s['estado_por'], $s['estado_crq'], $s['csd']['pct'] ?? '', $s['csd']['fecha'] ?? '', $s['acc']['sfit_estado'] ?? '', $s['acc']['fecha'] ?? ''], $fuera));
+        $apagados = Operacion::apagadosSinTarjeta($id);
+        if ($this->input('exportar') === 'apagados')
+            $this->csv('shikata_apagados_sin_tarjeta_' . date('Ymd_His') . '.csv', ['Máquina', 'Plataforma', 'Encendida', 'Estado', 'Tarjeta de red', 'Tarjetas', 'Apagada desde', 'Quién', 'DNS Name', 'IP', 'Sistema operativo', 'Datacenter o zona', 'vCenter o proyecto', 'Servidor del inventario', 'Estado en el inventario'],
+                array_map(fn($x) => [$x['nombre'], $x['plataforma'], $x['encendida'] ? 'Sí' : 'No', $x['power'], ['sin' => 'Sin tarjeta', 'desc' => 'Desconectada', 'ok' => 'Se conecta al encender'][$x['red']] ?? '', $x['nics'], $x['desde'], $x['quien'],
+                    $x['dns_name'], $x['ip'], $x['so'] ?: $x['os_vmware'], $x['datacenter'], $x['origen'], $x['hostname'], $x['sid'] ? ($x['estado'] ?: 'activo') : 'No inventariada'], $apagados));
         $q = trim((string) $this->input('q', ''));
         $sql = self::SQL . ' AND ' . Operacion::sqlEnOperacion('s.estado'); $p = [$id];
         if ($q !== '') {
@@ -115,34 +144,41 @@ class InventarioController extends Controller
         $porSistema = array_count_values(array_column($filas, 'sistema')) + ['linux' => 0, 'windows' => 0];
         $porSistema['todos'] = $porSistema['linux'] + $porSistema['windows'];
         $filas = array_values(array_filter($filas, fn($f) => $fSis === 'todos' || $f['sistema'] === $fSis));
-        $fSitio = (string) $this->input('sitio', ''); $fPlat = (string) $this->input('plataforma', '');
-        $porSitio = array_count_values(array_map(fn($f) => $f['sitio_ef'] ?? 'Sin sitio', array_filter($filas, fn($f) => $fPlat === '' || $f['plataforma'] === $fPlat)));
-        $porPlat = array_count_values(array_column(array_filter($filas, fn($f) => $fSitio === '' || ($f['sitio_ef'] ?? 'Sin sitio') === $fSitio), 'plataforma'));
+        // Ambiente ya resuelto (ajuste manual o regla); '-' = sin ambiente
+        $catAmb = Ambientes::catalogo($id); $resueltos = Ambientes::servidores($id, false, true);
+        foreach ($filas as &$f) { $f['amb'] = $resueltos[$f['id']]['amb'] ?? null; $f['amb_k'] = $f['amb']['clave'] ?? '-'; $f['amb_n'] = $catAmb[$f['amb_k']]['nombre'] ?? ''; }
+        unset($f);
+        $fSitio = (string) $this->input('sitio', ''); $fPlat = (string) $this->input('plataforma', ''); $fAmb = (string) $this->input('ambiente', '');
+        // Cada filtro cuenta con los otros dos aplicados
+        $pasa = fn($f, $no) => ($no === 'sitio' || $fSitio === '' || ($f['sitio_ef'] ?? 'Sin sitio') === $fSitio) && ($no === 'plat' || $fPlat === '' || $f['plataforma'] === $fPlat) && ($no === 'amb' || $fAmb === '' || $f['amb_k'] === $fAmb);
+        $porSitio = array_count_values(array_map(fn($f) => $f['sitio_ef'] ?? 'Sin sitio', array_filter($filas, fn($f) => $pasa($f, 'sitio'))));
+        $porAmb = array_count_values(array_column(array_filter($filas, fn($f) => $pasa($f, 'amb')), 'amb_k'));
+        $porPlat = array_count_values(array_column(array_filter($filas, fn($f) => $pasa($f, 'plat')), 'plataforma'));
         ksort($porSitio);
-        $filas = array_values(array_filter($filas, fn($f) => ($fSitio === '' || ($f['sitio_ef'] ?? 'Sin sitio') === $fSitio) && ($fPlat === '' || $f['plataforma'] === $fPlat)));
+        $filas = array_values(array_filter($filas, fn($f) => $pasa($f, '')));
         if ($this->input('exportar') && $this->input('exportar') !== 'clusters' && $fPlat === 'GCP') {
             $gb = fn($mb) => $mb ? round($mb / 1024, 1) . ' GB' : '';
             $this->csv('shikata_servidores_gcp_' . date('Ymd_His') . '.csv', ['Servidor', 'Estado GCP', 'Último parche', 'Nombre de proyecto', 'Nombre de maquina', 'Nombre de maquina interna',
-                'Sistema operativo', 'Entorno', 'IPs (interfaces y alias)', 'Version De Kernel', 'Memoria RAM', 'Memoria Swap', 'uuid', 'Zona', 'Tipo de máquina', 'Último escaneo'],
+                'Sistema operativo', 'Entorno', 'IPs (interfaces y alias)', 'Version De Kernel', 'Memoria RAM', 'Memoria Swap', 'uuid', 'Zona', 'Tipo de máquina', 'Último escaneo', 'Ambiente'],
                 array_map(fn($s) => [$s['hostname'], $s['gcp']['estado'] ?? '', substr((string) $s['ultimo_parche'], 0, 10), $s['gcp']['proyecto'] ?? '', $s['gcp']['nombre'] ?? '', $s['fqdn'],
                     $s['so'], $s['entorno'] ?: ($s['gcp']['ambiente'] ?? ''), $s['gcp'] ? Gcp::ipsTexto($s['gcp']['nics'], $s['gcp']['ip_primaria']) : $s['ip_acceso'], $s['kernel'],
-                    $gb($s['ram_mb']), $s['swap_mb'] !== null ? $gb((int) $s['swap_mb']) ?: '0 GB' : '', $s['uuid'], $s['gcp']['zona'] ?? '', $s['gcp']['tipo_maquina'] ?? '', $s['ultima_recoleccion']], $filas));
+                    $gb($s['ram_mb']), $s['swap_mb'] !== null ? $gb((int) $s['swap_mb']) ?: '0 GB' : '', $s['uuid'], $s['gcp']['zona'] ?? '', $s['gcp']['tipo_maquina'] ?? '', $s['ultima_recoleccion'], $s['amb_n']], $filas));
         }
         if ($this->input('exportar') && $this->input('exportar') !== 'clusters' && $fSis === 'windows') {
             $this->csv('shikata_servidores_windows_' . date('Ymd_His') . '.csv',
                 ['UUID', 'Plataforma', 'Sitio', 'Servidor (VMware)', 'Power', 'Hostname', 'FQDN', 'IPs SO', 'Sistema operativo', 'Versión', 'Compilación', 'Arquitectura', 'CPU', 'RAM MB', 'Archivo de paginación MB',
-                 'Último reinicio', 'Último parche', 'Zona horaria', 'Fabricante', 'Modelo', 'Serie', 'Entorno', 'Aplicativo', 'Responsable', 'Estado', 'Última recolección', 'Notas'],
+                 'Último reinicio', 'Último parche', 'Zona horaria', 'Fabricante', 'Modelo', 'Serie', 'Entorno', 'Aplicativo', 'Responsable', 'Estado', 'Última recolección', 'Notas', 'Ambiente'],
                 array_map(fn($s) => [$s['uuid'], $s['plataforma'], $s['sitio_ef'], $s['vm'], $s['power'], $s['hostname'], $s['fqdn'], implode(' ', json_decode((string) $s['ips'], true) ?: []), $s['so'], $s['so_version'],
                     $s['kernel'], $s['arquitectura'], $s['cpu'], $s['ram_mb'], $s['swap_mb'], $s['ultimo_reinicio'], $s['ultimo_parche'], $s['zona_horaria'], $s['fabricante'], $s['modelo'], $s['serie'],
-                    $s['entorno'], $s['aplicativo'], $s['responsable'], $s['estado'], $s['ultima_recoleccion'], $s['notas']], $filas));
+                    $s['entorno'], $s['aplicativo'], $s['responsable'], $s['estado'], $s['ultima_recoleccion'], $s['notas'], $s['amb_n']], $filas));
         }
         if ($this->input('exportar') && $this->input('exportar') !== 'clusters') {
             $this->csv('shikata_servidores_' . date('Ymd_His') . '.csv',
                 ['UUID', 'Plataforma', 'Sitio', 'Fabricante', 'Modelo', 'Serie', 'Cluster HA', 'Servidor (VMware)', 'Power', 'DNS Name', 'Primary IP', 'Datacenter', 'Cluster', 'OS según VMware', 'Hostname', 'FQDN', 'IPs SO', 'SO', 'Kernel', 'CPU', 'RAM MB', 'Swap MB',
-                 'Último reinicio', 'Último parche', 'Python', 'SELinux', 'Zona horaria', 'Entorno', 'Aplicativo', 'Responsable', 'Estado', 'Última recolección', 'Notas'],
+                 'Último reinicio', 'Último parche', 'Python', 'SELinux', 'Zona horaria', 'Entorno', 'Aplicativo', 'Responsable', 'Estado', 'Última recolección', 'Notas', 'Ambiente'],
                 array_map(fn($s) => [$s['uuid'], $s['plataforma'], $s['sitio_ef'], $s['fabricante'], $s['modelo'], $s['serie'], $s['cluster_ha'], $s['vm'], $s['power'], $s['dns_name'], $s['ip_primaria'], $s['datacenter'], $s['cluster'], $s['os_vmware'], $s['hostname'], $s['fqdn'],
                     implode(' ', json_decode((string) $s['ips'], true) ?: []), $s['so'], $s['kernel'], $s['cpu'], $s['ram_mb'], $s['swap_mb'], $s['ultimo_reinicio'], $s['ultimo_parche'],
-                    $s['python'], $s['selinux'], $s['zona_horaria'], $s['entorno'], $s['aplicativo'], $s['responsable'], $s['estado'], $s['ultima_recoleccion'], $s['notas']], $filas));
+                    $s['python'], $s['selinux'], $s['zona_horaria'], $s['entorno'], $s['aplicativo'], $s['responsable'], $s['estado'], $s['ultima_recoleccion'], $s['notas'], $s['amb_n']], $filas));
         }
         $clusters = DB::all("SELECT * FROM clusters WHERE cuenta_id = ? ORDER BY nombre COLLATE NOCASE, estado = 'aislado', tipo", [$id]);
         $nodos = [];
@@ -159,8 +195,8 @@ class InventarioController extends Controller
             $this->csv('shikata_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
                 'VIPs en este nodo', 'VIPs del cluster', 'Servicios', 'Estado del cluster', 'Alertas del cluster'], $filasCsv);
         }
-        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'fuera' => $fuera, 'oper' => self::avisosOperacion($id), 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
-            'vista' => in_array($this->input('vista'), ['clusters', 'appliances', 'templates', 'fuera'], true) ? $this->input('vista') : 'servidores',
+        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fAmb' => $fAmb, 'porAmb' => $porAmb, 'catAmb' => $catAmb, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'fuera' => $fuera, 'apagados' => $apagados, 'oper' => self::avisosOperacion($id), 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
+            'vista' => in_array($this->input('vista'), ['clusters', 'appliances', 'templates', 'fuera', 'apagados'], true) ? $this->input('vista') : 'servidores',
             'marcadas' => array_map(fn($c) => Marcas::listar($id, $c), array_combine(array_keys(Marcas::CLASES), array_keys(Marcas::CLASES))),
             'sinDatoCluster' => (int) DB::val('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND cluster_info IS NULL AND ultima_recoleccion IS NOT NULL', [$id])]);
     }
@@ -187,7 +223,7 @@ class InventarioController extends Controller
         // Clones y restauradas: VMs vivas con el mismo BIOS UUID que esta
         $gemelas = $vm && $vm['bios_uuid'] ? DB::all('SELECT v.id, v.nombre, v.power, v.datacenter, s.id sid FROM vm_vmware v LEFT JOIN servidores s ON s.vm_id = v.id AND s.cuenta_id = v.cuenta_id
             WHERE v.cuenta_id = ? AND v.id <> ? AND v.desaparecida_en IS NULL AND LOWER(v.bios_uuid) = LOWER(?) ORDER BY v.nombre', [$id, $vm['id'], $vm['bios_uuid']]) : [];
-        $this->render('servidores/ver', ['gemelas' => $gemelas, 'titulo' => $s['hostname'] ?: $s['vm'] ?: $s['uuid'], 's' => $s, 'vm' => $vm,
+        $this->render('servidores/ver', ['amb' => Ambientes::servidores($id, false, true)[$s['id']]['amb'] ?? null, 'catAmb' => Ambientes::catalogo($id), 'gemelas' => $gemelas, 'titulo' => $s['hostname'] ?: $s['vm'] ?: $s['uuid'], 's' => $s, 'vm' => $vm,
             'historial' => $s['vm_id'] ? DB::all('SELECT * FROM cambios_vmware WHERE vm_id = ? ORDER BY fecha DESC LIMIT 50', [$s['vm_id']]) : [],
             'cred' => $s['credencial_id'] ? DB::one('SELECT nombre, usuario FROM credenciales WHERE id = ?', [$s['credencial_id']]) : null,
             'intentos' => $s['vm_id'] ? DB::all('SELECT i.*, c.nombre cred FROM intentos i LEFT JOIN credenciales c ON c.id = i.credencial_id WHERE i.vm_id = ? ORDER BY i.id DESC LIMIT 20', [$s['vm_id']]) : []]);
@@ -233,7 +269,19 @@ class InventarioController extends Controller
         }
         $d['manual'] = json_encode(array_values(array_unique($manual)));
         $d['actualizado_en'] = date('Y-m-d H:i:s');
-        DB::update('servidores', (int) $s['id'], $d);
+        // Entorno, sitio y hostname también definen el ambiente: por aquí tampoco se le quita la protección a producción sin ser administrador
+        $guarda = fn() => DB::update('servidores', (int) $s['id'], $d);
+        if (Auth::puede('admin') || !array_intersect(['entorno', 'sitio', 'hostname'], array_keys($d))) $guarda();
+        else {
+            $prot = fn() => (bool) (Ambientes::servidores($id, true, true)[$s['id']]['amb']['protegido'] ?? false);
+            $era = $prot();
+            try { DB::transaccion(function () use ($guarda, $prot, $era) { $guarda(); if ($era && !$prot()) throw new \DomainException('proteccion'); }); }
+            catch (\DomainException) {
+                Auth::evento('editar_servidor', 'Rechazado, quitaba la protección de producción: ' . ($s['hostname'] ?: $s['uuid']));
+                flash('No se guardó: con ese entorno, sitio o hostname el servidor dejaría de estar protegido como producción. Eso solo lo hace un administrador.', 'error');
+                $this->redirect('/servidores/editar', ['id' => $s['id']]);
+            }
+        }
         Auth::evento('editar_servidor', ($s['hostname'] ?: $s['uuid']) . ': ' . implode(', ', $cambios));
         flash($cambios ? 'Guardado (' . implode(', ', $cambios) . ').' : 'Sin cambios.');
         $this->redirect('/servidores/ver', ['id' => $s['id']]);

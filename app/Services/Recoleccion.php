@@ -573,6 +573,21 @@ class Recoleccion
         return [null, $fichas ? "$uuid+vm$vmId" : $uuid];
     }
 
+    /**
+     * Un equipo sin VM se guarda con su machine-id cuando sudo falla y con su UUID real cuando funciona: es el mismo servidor, no dos.
+     *  - Ya se leyó el UUID real: la ficha que se había guardado con el machine-id de ese equipo.
+     *  - Hoy solo hay machine-id: la ficha con UUID real que entra por la misma IP.
+     * Siempre con el mismo hostname (los clones comparten machine-id) y solo si hay una candidata: en la duda no se mezclan servidores.
+     */
+    private static function mismaConOtroUuid(int $cuenta, string $fuente, ?string $mid, string $host, string $ip, bool $esVm): ?array
+    {
+        if ($host === '' || ($fuente === 'machine-id' && $esVm)) return null;
+        $sel = 'SELECT id, uuid, vm_id, ip_acceso, manual, entorno, sitio FROM servidores WHERE cuenta_id = ? AND hostname = ? COLLATE NOCASE AND ';
+        $r = $fuente === 'machine-id' ? DB::all($sel . "uuid_fuente = 'so' AND vm_id IS NULL AND ip_acceso = ?", [$cuenta, $host, $ip])
+            : ($mid ? DB::all($sel . "uuid_fuente = 'machine-id' AND uuid = ?", [$cuenta, $host, $mid]) : []);
+        return count($r) === 1 ? $r[0] : null;
+    }
+
     /** Alta o actualización del servidor por UUID; respeta los campos editados a mano */
     private static function guardar(int $cuenta, array $vm, array $d, int $cred, string $ip, ?array $eq = null): int
     {
@@ -584,11 +599,11 @@ class Recoleccion
         if (empty($h['fin'])) throw new \RuntimeException('Salida incompleta de ' . $vm['nombre']);
         $sudoFallo = !empty($d['become_error']);
         $uuid = Uuid::normal($h['uuid'] ?? null); $fuente = 'so';
+        $mid = strtolower(trim($h['machine_id'] ?? ''));
+        $mid = preg_match('/^[0-9a-f]{32}$/', $mid) ? implode('-', [substr($mid, 0, 8), substr($mid, 8, 4), substr($mid, 12, 4), substr($mid, 16, 4), substr($mid, 20)]) : null;
         if (!$uuid && !empty($vm['bios_uuid'])) { $uuid = Uuid::invertido($vm['bios_uuid']); $fuente = 'vmware'; }
         // Equipo por IP sin sudo: no hay product_uuid ni VMware; se usa /etc/machine-id (estable y legible por cualquiera)
-        if (!$uuid && preg_match('/^[0-9a-f]{32}$/', $mid = strtolower(trim($h['machine_id'] ?? '')))) {
-            $uuid = substr($mid, 0, 8) . '-' . substr($mid, 8, 4) . '-' . substr($mid, 12, 4) . '-' . substr($mid, 16, 4) . '-' . substr($mid, 20); $fuente = 'machine-id';
-        }
+        if (!$uuid && $mid) { $uuid = $mid; $fuente = 'machine-id'; }
         if (!$uuid) throw new \RuntimeException("Sin UUID para {$vm['nombre']} (sin sudo no se lee product_uuid y no hay /etc/machine-id)");
         // Candado: el equipo que contestó en esa IP debe ser ESA VM. Si su UUID no es el de VMware, la IP es de otro (DNS, clon, VIP): no se guarda nada
         if ($fuente === 'so' && !empty($vm['bios_uuid']) && !in_array(strtolower($uuid), [strtolower($vm['bios_uuid']), strtolower((string) Uuid::invertido($vm['bios_uuid']))], true))
@@ -604,17 +619,25 @@ class Recoleccion
                   'python' => $n('python'), 'selinux' => $n('selinux'), 'zona_horaria' => $n('zona_horaria'),
                   'fabricante' => $n('fabricante'), 'modelo' => $n('modelo'), 'serie' => $n('serie'),
                   'cluster_info' => ($ci = array_filter($h, fn($v, $k) => preg_match('/^(svc|pcs|ora|vcs|ip_sec)/', $k) && $v !== '', ARRAY_FILTER_USE_BOTH)) ? json_encode($ci) : null];
+        $datos['parche_n'] = (int) $n('parche_n') ?: null;
         $comun = ['vm_id' => $vm['id'] ?? null, 'ip_acceso' => $ip, 'credencial_id' => $cred, 'conexion' => 'ok',
                   'ultimo_error' => $sudoFallo ? self::motivoSudo($d) : null,
                   'ultima_recoleccion' => date('Y-m-d H:i:s'), 'uuid_fuente' => $fuente, 'actualizado_en' => date('Y-m-d H:i:s')];
         [$ex, $llave] = self::ficha($cuenta, $uuid, $vm, $ip);
+        if (!$ex && ($ex = self::mismaConOtroUuid($cuenta, $fuente, $mid, (string) $datos['hostname'], $ip, !empty($vm['id'])))) {
+            if ($fuente === 'machine-id') {   // hoy falló sudo: se queda con su UUID real y con lo que solo se lee con privilegio
+                unset($comun['uuid_fuente']); $datos = array_filter($datos, fn($v) => $v !== null);
+            } else $comun['uuid'] = $llave;
+        }
         if ($ex) {
             $manual = json_decode((string) $ex['manual'], true) ?: [];
             foreach ($manual as $campo) unset($datos[$campo]);
             if ($fuente === 'so') $comun['uuid'] = $llave;
             if ($comun['vm_id'] === null) unset($comun['vm_id']);
             foreach (['entorno', 'sitio'] as $k) if (empty($ex[$k]) && !empty($eq[$k])) $comun[$k] = $eq[$k];
+            if (in_array('ultimo_parche', $manual, true)) unset($datos['parche_n']);
             DB::update('servidores', (int) $ex['id'], $datos + $comun);
+            Parchado::sincronizar((int) $ex['id']);   // lo que instaló Shikata cuenta aunque haya sido una tanda chica
             return (int) $ex['id'];
         }
         if ($comun['vm_id'] === null) unset($comun['vm_id']);   // equipo por IP: Barrido::ligar lo liga si resulta ser VM

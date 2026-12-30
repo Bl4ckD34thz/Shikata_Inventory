@@ -18,11 +18,14 @@ $mezcla = function (array $lista) use ($badge) {
 $porAmb = []; $porOrigen = []; foreach ($srv as $s) { $porAmb[$s['amb']['clave'] ?? ''][] = $s; $porOrigen[$s['amb']['origen']] = ($porOrigen[$s['amb']['origen']] ?? 0) + 1; }
 $protegidos = count(array_filter($srv, fn($s) => $s['amb']['protegido']));
 $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-network'], 'gcp' => ['Google Cloud', 'cloud'], 'nombres' => ['Por nombre', 'type'], 'servidores' => ['Servidores', 'hdd-stack'], 'catalogo' => ['Catálogo', 'tags']];
+if (!$esAdmin) unset($tabs['catalogo']);
 ?>
 <ul class="nav nav-pills gap-1 mb-3">
   <?php foreach ($tabs as $k => [$t, $i]): ?><li class="nav-item"><a class="nav-link py-1 <?= $tab === $k ? 'active' : '' ?>" href="/admin/ambientes?tab=<?= $k ?>"><i class="bi bi-<?= $i ?> me-1"></i><?= $t ?></a></li><?php endforeach ?>
 </ul>
 
+<?php if (!$edita): ?><div class="alert alert-info small py-2"><i class="bi bi-eye me-1"></i>Solo consulta: tu rol puede ver los ambientes, pero no cambiarlos.</div>
+<?php elseif (!$esAdmin): ?><div class="alert alert-info small py-2"><i class="bi bi-shield-lock me-1"></i>Puedes etiquetar servidores y poner reglas. Quitarle la protección a uno de producción solo lo hace un administrador.</div><?php endif ?>
 <?php if ($tab === 'resumen'): ?>
 <div class="row g-3 mb-3">
   <?php foreach ($cat as $k => $a): $n = count($porAmb[$k] ?? []); ?>
@@ -60,7 +63,7 @@ $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-netw
     <span class="small text-body-secondary"><?= count($deVc) ?> servidores del inventario</span>
     <form method="post" action="/admin/ambientes/regla" class="ms-auto d-flex align-items-center gap-2"><?= csrf_field() ?><input type="hidden" name="tipo" value="vcenter"><input type="hidden" name="vcenter_id" value="<?= $vid ?>">
       <label class="small text-body-secondary text-nowrap" for="vc<?= $vid ?>">Todo el vCenter es</label>
-      <select class="form-select form-select-sm" id="vc<?= $vid ?>" name="ambiente" onchange="this.form.submit()" style="min-width:190px"><?= $opciones($rv['ambiente'] ?? null, 'Sin definir') ?></select></form>
+      <select class="form-select form-select-sm" id="vc<?= $vid ?>" name="ambiente"<?= $edita ? ' onchange="this.form.submit()"' : ' disabled' ?> style="min-width:190px"><?= $opciones($rv['ambiente'] ?? null, 'Sin definir') ?></select></form>
   </div>
   <div class="px-3 py-2 small border-bottom">Resultado hoy: <?= $mezcla($deVc) ?: '<span class="text-body-secondary">sin servidores</span>' ?></div>
   <table class="table table-sm mb-0 small align-middle">
@@ -69,11 +72,11 @@ $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-netw
     <?php foreach (array_unique(array_column($ramas, 'datacenter')) as $dc): $rd = $reglas['datacenter']["$vid|" . mb_strtolower($dc)] ?? null; $deDc = array_filter($deVc, fn($s) => (string) $s['datacenter'] === $dc); $cl = array_filter($ramas, fn($x) => $x['datacenter'] === $dc); ?>
       <tr class="table-light"><td><i class="bi bi-building me-1"></i><b><?= e($dc ?: '(sin datacenter)') ?></b></td><td><?= array_sum(array_column($cl, 'vms')) ?></td><td><?= count($deDc) ?></td><td><?= $mezcla($deDc) ?></td>
         <td><?php if ($dc !== ''): ?><form method="post" action="/admin/ambientes/regla"><?= csrf_field() ?><input type="hidden" name="tipo" value="datacenter"><input type="hidden" name="vcenter_id" value="<?= $vid ?>"><input type="hidden" name="valor" value="<?= e($dc) ?>">
-          <select class="form-select form-select-sm" name="ambiente" onchange="this.form.submit()" aria-label="Ambiente del datacenter <?= e($dc) ?>"><?= $opciones($rd['ambiente'] ?? null, 'Hereda del vCenter') ?></select></form><?php endif ?></td></tr>
+          <select class="form-select form-select-sm" name="ambiente"<?= $edita ? ' onchange="this.form.submit()"' : ' disabled' ?> aria-label="Ambiente del datacenter <?= e($dc) ?>"><?= $opciones($rd['ambiente'] ?? null, 'Hereda del vCenter') ?></select></form><?php endif ?></td></tr>
       <?php foreach ($cl as $c): $rc = $reglas['cluster']["$vid|" . mb_strtolower($c['cluster'])] ?? null; $deCl = array_filter($deDc, fn($s) => (string) $s['cluster'] === $c['cluster']); ?>
       <tr><td class="ps-4"><i class="bi bi-boxes me-1 text-body-secondary"></i><?= e($c['cluster'] ?: '(sin cluster)') ?></td><td><?= (int) $c['vms'] ?></td><td><?= count($deCl) ?></td><td><?= $mezcla($deCl) ?></td>
         <td><?php if ($c['cluster'] !== ''): ?><form method="post" action="/admin/ambientes/regla"><?= csrf_field() ?><input type="hidden" name="tipo" value="cluster"><input type="hidden" name="vcenter_id" value="<?= $vid ?>"><input type="hidden" name="valor" value="<?= e($c['cluster']) ?>">
-          <select class="form-select form-select-sm" name="ambiente" onchange="this.form.submit()" aria-label="Ambiente del cluster <?= e($c['cluster']) ?>"><?= $opciones($rc['ambiente'] ?? null, 'Hereda del datacenter') ?></select></form><?php endif ?></td></tr>
+          <select class="form-select form-select-sm" name="ambiente"<?= $edita ? ' onchange="this.form.submit()"' : ' disabled' ?> aria-label="Ambiente del cluster <?= e($c['cluster']) ?>"><?= $opciones($rc['ambiente'] ?? null, 'Hereda del datacenter') ?></select></form><?php endif ?></td></tr>
       <?php endforeach ?>
     <?php endforeach ?>
     </tbody>
@@ -91,14 +94,14 @@ $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-netw
     <?php foreach ($gcpAmb as $g): $r = $reglas['gcp_ambiente']['0|' . mb_strtolower((string) $g['ambiente'])] ?? null; $def = Ambientes::GCP_DEFECTO[$g['ambiente']] ?? null; ?>
       <tr><td><span class="badge text-bg-light border"><?= e((string) $g['ambiente']) ?></span></td><td><?= (int) $g['proyectos'] ?></td><td><?= (int) $g['vms'] ?> <span class="text-body-secondary">(<?= (int) $g['srv'] ?> en inv.)</span></td>
         <td><form method="post" action="/admin/ambientes/regla"><?= csrf_field() ?><input type="hidden" name="tipo" value="gcp_ambiente"><input type="hidden" name="valor" value="<?= e((string) $g['ambiente']) ?>">
-          <select class="form-select form-select-sm" name="ambiente" onchange="this.form.submit()" aria-label="Ambiente para <?= e((string) $g['ambiente']) ?>"><?= $opciones($r['ambiente'] ?? null, 'Por omisión: ' . ($def && isset($cat[$def]) ? $cat[$def]['nombre'] : 'sin ambiente')) ?></select></form></td></tr>
+          <select class="form-select form-select-sm" name="ambiente"<?= $edita ? ' onchange="this.form.submit()"' : ' disabled' ?> aria-label="Ambiente para <?= e((string) $g['ambiente']) ?>"><?= $opciones($r['ambiente'] ?? null, 'Por omisión: ' . ($def && isset($cat[$def]) ? $cat[$def]['nombre'] : 'sin ambiente')) ?></select></form></td></tr>
     <?php endforeach ?></tbody></table></div></div>
   <div class="col-lg-7"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-folder2 me-2"></i>Por proyecto <small class="text-body-secondary">(gana sobre el ambiente detectado)</small></div>
     <table class="table table-sm mb-0 small align-middle atl-dt" data-pagina="25"><thead class="table-light"><tr><th>Proyecto</th><th>Detectado</th><th>VMs</th><th style="width:210px">Ambiente</th></tr></thead><tbody>
     <?php foreach ($proyectos as $p): $r = $reglas['gcp_proyecto']['0|' . mb_strtolower($p['proyecto'])] ?? null; ?>
       <tr><td><code><?= e($p['proyecto']) ?></code></td><td><span class="badge text-bg-light border"><?= e((string) $p['ambiente']) ?></span></td><td><?= (int) $p['vms'] ?></td>
         <td data-order="<?= e($r['ambiente'] ?? '') ?>"><form method="post" action="/admin/ambientes/regla"><?= csrf_field() ?><input type="hidden" name="tipo" value="gcp_proyecto"><input type="hidden" name="valor" value="<?= e($p['proyecto']) ?>">
-          <select class="form-select form-select-sm" name="ambiente" onchange="this.form.submit()" aria-label="Ambiente del proyecto <?= e($p['proyecto']) ?>"><?= $opciones($r['ambiente'] ?? null, 'Según lo detectado') ?></select></form></td></tr>
+          <select class="form-select form-select-sm" name="ambiente"<?= $edita ? ' onchange="this.form.submit()"' : ' disabled' ?> aria-label="Ambiente del proyecto <?= e($p['proyecto']) ?>"><?= $opciones($r['ambiente'] ?? null, 'Según lo detectado') ?></select></form></td></tr>
     <?php endforeach ?></tbody></table></div></div>
 </div>
 
@@ -109,25 +112,25 @@ $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-netw
     <?php foreach ($pats as $i => $p): $n = count(array_filter($srv, fn($s) => @preg_match('~' . str_replace('~', '\~', $p['valor']) . '~i', (string) $s['hostname']))); $ganan = count(array_filter($srv, fn($s) => $s['amb']['origen'] === 'patron' && $s['amb']['detalle'] === $p['valor'])); ?>
       <tr><td><?= $i + 1 ?></td><td><code><?= e($p['valor']) ?></code><?= $p['nota'] ? '<div class="text-body-secondary">' . e($p['nota']) . '</div>' : '' ?></td><td><?= $badge($p['ambiente']) ?></td>
         <td><?= $ganan ?><?= $n !== $ganan ? ' <span class="text-body-secondary" title="Coinciden pero los decide antes un ajuste manual u otro patrón">(de ' . $n . ')</span>' : '' ?></td>
-        <td class="text-end text-nowrap"><form method="post" action="/admin/ambientes/patron" class="d-inline"><?= csrf_field() ?>
+        <td class="text-end text-nowrap"><?php if ($edita): ?><form method="post" action="/admin/ambientes/patron" class="d-inline"><?= csrf_field() ?>
           <?php if ($i): ?><button class="btn btn-sm btn-link p-0 me-2" name="subir" value="<?= (int) $p['id'] ?>" title="Subir prioridad"><i class="bi bi-arrow-up"></i></button><?php endif ?>
-          <button class="btn btn-sm btn-link p-0 text-danger" name="borrar" value="<?= (int) $p['id'] ?>" title="Quitar"><i class="bi bi-trash"></i></button></form></td></tr>
+          <button class="btn btn-sm btn-link p-0 text-danger" name="borrar" value="<?= (int) $p['id'] ?>" title="Quitar"><i class="bi bi-trash"></i></button></form><?php endif ?></td></tr>
     <?php endforeach ?>
     <?php if (!$pats): ?><tr><td colspan="5" class="text-body-secondary">Sin patrones. Úsalos cuando el nombre dice el ambiente (p. ej. <code>-perf</code> = Performance).</td></tr><?php endif ?>
     </tbody></table>
-    <form method="post" action="/admin/ambientes/patron" class="p-3 border-top row g-2 align-items-end"><?= csrf_field() ?>
+    <?php if ($edita): ?><form method="post" action="/admin/ambientes/patron" class="p-3 border-top row g-2 align-items-end"><?= csrf_field() ?>
       <div class="col-md-4"><label class="form-label small" for="pVal">Expresión regular</label><input class="form-control form-control-sm" id="pVal" name="valor" placeholder="-perf\d*$" required></div>
       <div class="col-md-3"><label class="form-label small" for="pAmb">Ambiente</label><select class="form-select form-select-sm" id="pAmb" name="ambiente" required><?= $opciones(null, '—') ?></select></div>
       <div class="col-md-3"><label class="form-label small" for="pNota">Nota</label><input class="form-control form-control-sm" id="pNota" name="nota" placeholder="opcional"></div>
       <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Agregar</button></div>
       <div class="col-12 small text-body-secondary" id="pPrueba"></div>
-    </form></div></div>
+    </form><?php endif ?></div></div>
   <div class="col-lg-5"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-lightbulb me-2"></i>Prefijos más comunes</div>
     <div class="px-3 py-2 small text-body-secondary border-bottom">Las primeras 5 letras del nombre y lo que resulta hoy. Clic en <b>usar</b> para llenar el patrón.</div>
     <table class="table table-sm mb-0 small align-middle"><tbody>
     <?php foreach ($prefijos as $k => $x): ?>
       <tr><td><code><?= e($k) ?></code></td><td><?= $x['n'] ?></td><td><?php foreach ($x['amb'] as $a => $n): ?><?= $badge($a === '—' ? null : $a, true) ?><span class="text-body-secondary ms-1 me-2"><?= $n ?></span><?php endforeach ?></td>
-        <td class="text-end"><button type="button" class="btn btn-sm btn-link p-0" data-usar="^<?= e($k) ?>">usar</button></td></tr>
+        <td class="text-end"><?php if ($edita): ?><button type="button" class="btn btn-sm btn-link p-0" data-usar="^<?= e($k) ?>">usar</button><?php endif ?></td></tr>
     <?php endforeach ?></tbody></table></div></div>
 </div>
 
@@ -140,15 +143,15 @@ $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-netw
       <?php foreach ($cat as $k => $a): if (empty($porAmb[$k])) continue; ?><button type="button" class="btn <?= $f === $k ? 'btn-primary' : 'btn-outline-secondary' ?>" data-f="<?= e($k) ?>"><?= e($a['nombre']) ?> (<?= count($porAmb[$k]) ?>)</button><?php endforeach ?>
       <?php if (!empty($porAmb[''])): ?><button type="button" class="btn <?= $f === '-' ? 'btn-primary' : 'btn-outline-secondary' ?>" data-f="-">Sin ambiente (<?= count($porAmb['']) ?>)</button><?php endif ?>
     </div>
-    <form method="post" action="/admin/ambientes/servidores" id="fSrv" class="ms-auto d-flex gap-1 align-items-center"><?= csrf_field() ?><div id="selHid"></div>
+    <form method="post" action="/admin/ambientes/servidores" id="fSrv" class="ms-auto <?= $edita ? 'd-flex' : 'd-none' ?> gap-1 align-items-center"><?= csrf_field() ?><div id="selHid"></div>
       <select class="form-select form-select-sm" name="ambiente" id="srvAmb" style="min-width:200px" aria-label="Ambiente para los marcados"><?= $opciones(null, 'Quitar ajuste (según reglas)') ?></select>
       <button class="btn btn-sm btn-primary text-nowrap" id="btnSrv" disabled><i class="bi bi-check2-square me-1"></i>Aplicar a marcados</button></form>
   </div>
-  <table class="table table-sm table-hover mb-0 small align-middle atl-dt atl-izq" data-pagina="50" id="tSrv">
-    <thead class="table-light"><tr><th class="no-orden"><input type="checkbox" class="form-check-input" id="selTodas" aria-label="Marcar todos"></th><th>Servidor</th><th>Dónde está</th><th>Ambiente</th><th>De dónde sale</th><th>Entorno capturado</th></tr></thead>
+  <table class="table table-sm table-hover mb-0 small align-middle atl-dt atl-izq" data-pagina="50"<?= $edita ? '' : ' data-sin-alcance="1"' ?> data-buscar="<?= e((string) ($_GET['buscar'] ?? '')) ?>" id="tSrv">
+    <thead class="table-light"><tr><th class="no-orden"><input type="checkbox" class="form-check-input" id="selTodas"<?= $edita ? '' : ' disabled' ?> aria-label="Marcar todos"></th><th>Servidor</th><th>Dónde está</th><th>Ambiente</th><th>De dónde sale</th><th>Entorno capturado</th></tr></thead>
     <tbody><?php foreach ($srv as $s): $a = $s['amb']; ?>
       <tr data-sid="<?= (int) $s['id'] ?>" data-amb="<?= e($a['clave'] ?? '-') ?>">
-        <td><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" aria-label="Marcar <?= e((string) $s['hostname']) ?>"></td>
+        <td><input type="checkbox" class="form-check-input selS"<?= $edita ? '' : ' disabled' ?> value="<?= (int) $s['id'] ?>" aria-label="Marcar <?= e((string) $s['hostname']) ?>"></td>
         <td><b><?= e((string) $s['hostname']) ?></b><div class="text-body-secondary"><code class="small"><?= e((string) $s['ip_acceso']) ?></code></div></td>
         <td><?= $s['g_id'] ? '<i class="bi bi-cloud me-1"></i>' . e((string) $s['g_proyecto']) . ' <span class="badge text-bg-light border">' . e((string) $s['g_ambiente']) . '</span>' : ($s['vcenter_id'] ? '<i class="bi bi-hdd-network me-1"></i>' . e((string) $s['vcenter_nombre']) . ' <span class="text-body-secondary">· ' . e((string) $s['cluster']) . '</span>' : '<span class="text-body-secondary">' . e((string) ($s['sitio_ef'] ?: 'sin VMware/GCP')) . '</span>') ?></td>
         <td data-order="<?= e($a['clave'] ?? 'zz') ?>"><?= $badge($a['clave']) ?></td>

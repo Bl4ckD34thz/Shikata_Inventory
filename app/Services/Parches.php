@@ -257,7 +257,7 @@ class Parches
             self::poner($s, [$c . '_estado' => $e, $c => $j(['firma' => self::firma($v), 'd' => $d, 'cambios' => $c === 'par' ? $cam : null, 'log' => $logz, 'corrida' => $corrida]), $c . '_en' => $ah, 'auto_n' => 0, 'auto_en' => null]);
             $t = !$ok ? 'yum/dnf terminó con código ' . ($d['rc'] !== '' ? $d['rc'] : '(se interrumpió)') . ': ' . ($d['error'] ?: 'revisa el log')
                 : ($nada ? 'no había nada que actualizar' : ($c === 'des' ? 'parches descargados, sin instalar' : count($cam) . ' paquete(s) cambiaron' . ($d['historial'] ? " · historial #{$d['historial']}" : '') . (!empty($d['reinicio']) ? ' · falta reiniciar' : '')));
-            $reg($s, $e, $t, $c === 'par' ? $cam : null); $log(($ok ? '  ✔ ' : '  ✖ ') . "$h: $t");
+            $reg($s, $e, $t, $c === 'par' ? $cam : null); if ($c === 'par' && $e === 'ok') Parchado::sincronizar((int) $s['servidor_id']); $log(($ok ? '  ✔ ' : '  ✖ ') . "$h: $t");
             return $ok;
         }
         // reiniciar / verificar
