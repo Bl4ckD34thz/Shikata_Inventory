@@ -2,7 +2,7 @@
 /** Panorama del grupo: comunicación (como Dependencias), qué atender, dónde corre y qué cambió. @var array $pan @var array $mi @var array $g */
 use App\Core\I18n;
 use App\Services\{Barrido, Dependencias};
-$com = $pan['com']; $at = $pan['atender']; $t = fn($s) => I18n::t($s); $nMi = count($mi);
+$vis = $com; $com = $pan['com']; $at = $pan['atender']; $t = fn($s) => I18n::t($s); $nMi = count($mi);
 $crit = count(array_filter($at, fn($x) => $x['tono'] === 'crit')); $juntos = array_filter($pan['corre'], fn($h) => $h['host'] !== '' && count($h['srv']) > 1);
 $ch = [];
 if ($com) {
@@ -26,13 +26,14 @@ if ($com) {
 ?>
 <div class="sg-tablero">
 <?php if ($com): ?>
-<div class="row g-3 mb-3"><?php foreach (array_keys($mos) as $k): ?><div class="col-6 col-md-4 col-xl"><div id="<?= $k ?>" class="h-100"></div></div><?php endforeach ?></div>
+<?php if ($vis !== 'mando'): ?><div class="row g-3 mb-3"><?php foreach (array_keys($mos) as $k): ?><div class="col-6 col-md-4 col-xl"><div id="<?= $k ?>" class="h-100"></div></div><?php endforeach ?></div><?php endif ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="com"><h6 class="mb-0"><i class="bi bi-diagram-2 me-2"></i><span>Con quién se comunica el grupo</span></h6>
   <small class="text-body-secondary">sin SSH, monitoreo ni agentes</small>
   <?php if (puede('operador') && $nf < $nMi): ?><a class="btn btn-sm btn-outline-primary" href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=servidores&amp;medir=dep"><i class="bi bi-camera me-1"></i>Medir dependencias</a><?php endif ?>
-  <div class="btn-group btn-group-sm ms-auto" role="group"><?php foreach (['puntitos' => ['share', 'Puntitos'], 'diagrama' => ['bezier2', 'Diagrama']] as $k => [$ic, $tx]): $on = ($k === 'puntitos') === ($puntitos !== null); ?>
+  <div class="btn-group btn-group-sm ms-auto" role="group"><?php foreach (['mando' => ['bullseye', 'Centro de mando'], 'puntitos' => ['share', 'Puntitos'], 'diagrama' => ['bezier2', 'Diagrama']] as $k => [$ic, $tx]): $on = $k === $vis; ?>
     <a class="btn btn-<?= $on ? '' : 'outline-' ?>primary" <?= $on ? 'aria-current="true" ' : '' ?>href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=panorama&amp;com=<?= $k ?>#com"><i class="bi bi-<?= $ic ?> me-1"></i><span><?= $tx ?></span></a><?php endforeach ?></div></div>
-<?php if ($puntitos !== null):
+<?php if ($mando): require __DIR__ . '/../dependencias/_mando.php'; ?>
+<?php elseif ($puntitos !== null):
   // El mismo mapa de Dependencias. En función aparte porque usa $g para el grafo y aquí $g es el grupo
   $scripts = (function (array $g, string $scripts, string $vacioGrafo) {
     $tituloGrafo = I18n::t('Comunicación'); $alto = '560px';
@@ -47,7 +48,7 @@ if ($com) {
 <?php endif ?>
 
 <div class="row g-3 mb-3">
-  <div class="col-xl-6"><div class="atl-card h-100"><div class="card-header d-flex"><span><i class="bi bi-exclamation-octagon me-2"></i><span>Qué atender primero</span> <span class="badge text-bg-<?= $crit ? 'danger' : 'light border fw-normal' ?>"><?= count($at) ?></span></span><small class="ms-auto text-body-secondary">según la última revisión de cada servidor</small></div>
+  <div class="col-xl-6" id="atender"><div class="atl-card h-100"><div class="card-header d-flex"><span><i class="bi bi-exclamation-octagon me-2"></i><span>Qué atender primero</span> <span class="badge text-bg-<?= $crit ? 'danger' : 'light border fw-normal' ?>"><?= count($at) ?></span></span><small class="ms-auto text-body-secondary">según la última revisión de cada servidor</small></div>
     <?php if (!$at): ?><div class="p-3 small text-body-secondary">Nada pendiente en lo que ya se midió. Lo que no se ha escaneado no sale aquí.</div><?php else: ?>
     <div class="table-responsive" style="max-height:340px"><table class="table table-sm table-hover align-middle mb-0 small"><tbody>
     <?php foreach (array_slice($at, 0, 60) as $x): ?><tr data-href="<?= e($x['url']) ?>"><td class="ps-3" style="width:1.5rem"><i class="bi bi-<?= $x['tono'] === 'crit' ? 'x-octagon-fill' : 'exclamation-triangle-fill' ?>" style="color:var(--sg-<?= $x['tono'] ?>)" title="<?= $x['tono'] === 'crit' ? 'Crítico' : 'Advertencia' ?>"></i></td>

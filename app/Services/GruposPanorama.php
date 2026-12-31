@@ -1,7 +1,7 @@
 <?php
 namespace App\Services;
 
-use App\Core\{Database as DB, Permisos};
+use App\Core\{Database as DB, I18n, Permisos};
 
 /**
  * Panorama de un grupo de aplicación: con quién se comunica (flujos de Dependencias), qué atender primero,
@@ -35,15 +35,17 @@ class GruposPanorama
             'clave' => $k ? ['id' => (int) substr($k, 1), 'l' => $yo[$k], 'n' => count($porMi[$k])] : null];
     }
 
-    /** Con más puntos que esto el mapa pesa varios MB: abre en Diagrama y los puntitos salen solo si se piden */
-    public const PUNTOS_MAX = 400;
-
-    /** Mapa de puntitos, o null si toca el diagrama. $pide: puntitos | diagrama | '' (el que convenga) */
-    public static function vista(int $cuenta, array $mi, array $com, string $pide): ?array
+    /** Centro de mando del grupo ($atender = lista de «Qué atender primero») */
+    public static function mando(int $cuenta, array $mi, array $com, array $atender): array
     {
-        if ($pide === 'diagrama') return null;
-        $g = self::puntitos($cuenta, $mi, $com);
-        return $pide === 'puntitos' || count($g['nodos']) <= self::PUNTOS_MAX ? $g : null;
+        $t = fn(string $s) => I18n::t($s); $fl = [...$com['ent'], ...$com['sal'], ...$com['int']]; $nv = Mando::nuevos($fl); $n = count($mi); $nf = count($com['fotos']);
+        $crit = count(array_filter($atender, fn($x) => $x['tono'] === 'crit')); $apps = array_filter($com['apps'], fn($a) => $a['nombre'] !== null); $k = $com['clave'];
+        return Mando::datos($cuenta, $com['ent'], $com['sal'], array_map(fn($s) => (int) $s['id'], $mi), ['Lo consumen', 'Depende de'], [
+            ['t' => $t('Conexiones del grupo'), 'v' => count($fl), 'serie' => $nv, 'sub' => array_sum(array_slice($nv, -7)) . ' ' . $t('nuevas en 7 días')],
+            ['t' => $t('Por atender'), 'v' => count($atender), 'tono' => $crit ? 'crit' : null, 'h' => $atender ? '#atender' : null, 'b' => $t('Ver'), 'sub' => $crit . ' ' . $t('críticos')],
+            ['t' => $t('Servidor clave'), 'v' => $k['n'] ?? 0, 'h' => $k ? '/dependencias/servidor?id=' . $k['id'] : null, 'b' => $t('Impacto'), 'sub' => $k ? $k['l'] . ' · ' . $t('orígenes lo consumen') : $t('No se vio a nadie consumiéndolo')],
+            ['t' => $t('Aplicativos relacionados'), 'v' => count($apps), 'sub' => implode(', ', array_column(array_slice($apps, 0, 3), 'nombre')) ?: '—'],
+            ['t' => $t('Con dependencias medidas'), 'v' => $nf, 'suf' => '/ ' . $n, 'tono' => $nf < $n ? 'warn' : null, 'sub' => $t($nf < $n ? 'Falta medir servidores del grupo' : 'Todo el grupo')]]);
     }
 
     /** Los mismos flujos como mapa de puntitos (el de Dependencias; lo de fuera del inventario va junto por red). Los del grupo llevan «yo». */

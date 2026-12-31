@@ -2,7 +2,10 @@
 /** @var array $f @var array $g @var array $kpi @var array $sitios @var ?array $srvF @var array $pan @var int $activos */
 // Mismo acomodo que el Mapa de relaciones: pestañas a la izquierda y filtros a la derecha en una línea; mapa grande; a la derecha «Qué estás viendo» y «Detalle»
 ob_start(); ?>
-<form class="d-flex flex-wrap align-items-center gap-2 ms-auto" method="get" action="/dependencias">
+<form class="d-flex flex-wrap align-items-center gap-2 ms-auto" method="get" action="/dependencias"><input type="hidden" name="ver" value="<?= e($ver) ?>">
+  <div class="btn-group btn-group-sm" role="group"><?php foreach (['mando' => ['bullseye', 'Centro de mando'], 'puntitos' => ['share', 'Puntitos']] as $k => [$ic, $tx]): $on = $k === $ver;
+    $q = array_filter(['ver' => $k, 'srv' => $f['srv'], 'saltos' => $f['srv'] ? $f['saltos'] : null, 'gestion' => $f['gestion'] ? 1 : null, 'min' => $f['min'] > 1 ? $f['min'] : null, 'sitio' => $f['sitio']]); ?>
+    <a class="btn btn-<?= $on ? '' : 'outline-' ?>primary" <?= $on ? 'aria-current="true" ' : '' ?>href="/dependencias?<?= e(http_build_query($q)) ?>"><i class="bi bi-<?= $ic ?> me-1"></i><span><?= $tx ?></span></a><?php endforeach ?></div>
   <?php if ($srvF): ?><input type="hidden" name="srv" value="<?= (int) $srvF['id'] ?>">
     <span class="badge text-bg-primary fw-normal py-2">Alrededor de <b><?= e($srvF['hostname']) ?></b> <a class="text-white ms-1" href="/dependencias" title="Quitar" aria-label="Quitar filtro de servidor"><i class="bi bi-x-circle"></i></a></span>
     <select name="saltos" class="form-select form-select-sm w-auto" onchange="this.form.submit()" aria-label="Saltos">
@@ -52,13 +55,13 @@ foreach ($pulsoDep as $k => $d) $chDep[$k] = ['mosaico', $d];
 $cardD = fn($id, $ico, $tit, $sub = '') => '<div class="card-header d-flex align-items-center"><span><i class="bi bi-' . $ico . ' me-2"></i>' . $tit
   . ($sub ? ' <small class="text-body-secondary fw-normal ms-1">' . $sub . '</small>' : '') . '</span>'
   . '<button type="button" class="sg-btn-tabla ms-auto" data-sg-tabla="' . $id . '" title="Ver como tabla" aria-label="Ver como tabla"><i class="bi bi-table"></i></button></div>';
-?>
+if (!$mando): ?>
 <div class="sg-tablero">
 <div class="row g-3 mb-3">
   <?php foreach (array_keys($pulsoDep) as $k): ?><div class="col-6 col-md-4 col-xl-2"><div id="<?= $k ?>" class="h-100"></div></div><?php endforeach ?>
 </div>
 </div>
-<?php
+<?php endif;
 ob_start(); ?>
 <div class="row g-2 mb-3 text-center">
   <?php foreach ([[$kpi['escaneados'], 'servidores con fotos'], [$kpi['fotos'], 'fotos tomadas'], [$kpi['flujos'], 'flujos registrados'], [$kpi['desde'] ? fecha($kpi['desde']) : '—', 'observando desde']] as [$n, $t]): ?>
@@ -66,7 +69,7 @@ ob_start(); ?>
   <?php endforeach ?>
 </div>
 <?php $infoGrafo = ob_get_clean();
-require __DIR__ . '/_grafo.php';
+require __DIR__ . ($mando ? '/_mando.php' : '/_grafo.php');
 ?>
 <div class="sg-tablero mt-3">
 <div class="row g-3">

@@ -21,12 +21,29 @@ class DependenciasController extends Controller
         $cuenta = Cuenta::id(); $f = $this->filtros();
         $g = Dependencias::grafo($cuenta, $f);
         $ult = $f['sis'] ? Sistema::filtrarLlaves(Dependencias::ultimos($cuenta), $cuenta) : Dependencias::ultimos($cuenta);
-        $this->render('dependencias/index', ['titulo' => 'Dependencias de aplicaciones', 'f' => $f, 'g' => $g, 'pan' => Dependencias::panorama($cuenta, $g['fl']),
-            'activos' => (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]),
+        // Alrededor de un servidor manda el mapa; en general se abre en el centro de mando
+        $ver = in_array($this->input('ver'), ['mando', 'puntitos'], true) ? $this->input('ver') : ($f['srv'] ? 'puntitos' : 'mando');
+        $pan = Dependencias::panorama($cuenta, $g['fl']); $med = count(array_filter($ult, fn($e) => $e['estado'] === 'ok')); $act = (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]);
+        $this->render('dependencias/index', ['titulo' => 'Dependencias de aplicaciones', 'f' => $f, 'g' => $g, 'pan' => $pan, 'ver' => $ver, 'mando' => $ver === 'mando' ? $this->mando($cuenta, $g['fl'], $pan, $med, $act) : null,
+            'activos' => $act,
             'srvF' => $f['srv'] ? DB::one('SELECT id, hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$f['srv'], $cuenta]) : null,
             'sitios' => array_values(array_unique(array_column(Mapa::servidoresBase($cuenta), 'sitio'))),
-            'kpi' => ['escaneados' => count(array_filter($ult, fn($e) => $e['estado'] === 'ok')), 'flujos' => (int) DB::val('SELECT COUNT(*) FROM dep_flujos WHERE cuenta_id = ?', [$cuenta]),
+            'kpi' => ['escaneados' => $med, 'flujos' => (int) DB::val('SELECT COUNT(*) FROM dep_flujos WHERE cuenta_id = ?', [$cuenta]),
                       'fotos' => array_sum(Dependencias::fotos($cuenta)), 'desde' => DB::val('SELECT MIN(primera) FROM dep_flujos WHERE cuenta_id = ?', [$cuenta])]]);
+    }
+
+    /** Centro de mando de toda la cuenta: en el núcleo, los servidores que participan en algún flujo */
+    private function mando(int $cuenta, array $fl, array $pan, int $med, int $act): array
+    {
+        $t = fn(string $s) => \App\Core\I18n::t($s); $ids = [];
+        foreach ($fl as $x) foreach (['o', 'd'] as $k) if ($x[$k][0] === 's') $ids[(int) substr($x[$k], 1)] = 1;
+        $m = $pan['masDep']; $sv = $pan['servTop'][0] ?? null; $n7 = array_sum(array_slice($pan['nuevas'], -7)); $nc = count($pan['cruces']); $cob = $act ? (int) round($med / $act * 100) : 0;
+        return \App\Services\Mando::datos($cuenta, $fl, $fl, array_keys($ids), ['Quién consume', 'Quién lo atiende'], [
+            ['t' => $t('Cobertura'), 'v' => $cob, 'suf' => '%', 'tono' => $cob < 50 ? 'crit' : ($cob < 90 ? 'warn' : null), 'h' => '/dependencias/servidores', 'b' => $t('Ver'), 'sub' => number_format($med) . ' / ' . number_format($act) . ' ' . $t('servidores con fotos')],
+            ['t' => $t('Dependencias'), 'v' => count($fl), 'serie' => $pan['nuevas'], 'h' => '/dependencias/flujos', 'b' => $t('Ver'), 'sub' => $n7 . ' ' . $t('nuevas en 7 días')],
+            ['t' => $t('Servicios más consumidos'), 'v' => $sv['value'] ?? 0, 'sub' => $sv ? $sv['label'] . ' · ' . $t('clientes') : '—'],
+            ['t' => $t('De quién más se depende'), 'v' => $m['n'] ?? 0, 'h' => $m && $m['id'][0] === 's' ? '/dependencias/servidor?id=' . (int) substr($m['id'], 1) : null, 'b' => $t('Impacto'), 'sub' => $m ? $m['l'] . ' · ' . $t('clientes distintos') : '—'],
+            ['t' => 'PROD ↔ no PROD', 'v' => $nc, 'tono' => $nc ? 'crit' : null, 'h' => $nc ? '/dependencias/hallazgos#cruces' : null, 'b' => $t('Ver'), 'sub' => $t($nc ? 'conexiones que cruzan producción y no producción' : 'nada cruza entre producción y no producción')]]);
     }
 
     /** Tabla de flujos (y CSV) */
