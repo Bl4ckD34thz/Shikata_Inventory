@@ -5,6 +5,7 @@
 - **Server health check**: filter by site (vCenter), fleet status per day, area × site map, most affected servers, fullest disks, and new / fixed criticals.
 - **Cluster health check**: clusters split by site (vCenter), cluster × check map, open alerts per day, how long each alert has been open, and a follow-up note per alert that closes on its own once a check confirms the fix on every affected node.
 - **Application group overview**: who the group talks to (same bow tie as Dependencies), related applications, what to look at first, where it runs and recent changes. Dependencies can now be measured from the group.
+- **New sign-in screen**, the same for every built-in theme: light corporate background, new wordmark and the form on a card. Custom themes keep their own.
 - **Dark glass theme**; the neon red and “like the system” themes were removed.
 - **New Shikata wordmark** in the sidebar, the same in every theme.
 - **Cards in the relationship map**: site, vSphere cluster, ESX host and servers in columns, with drill-down, search and a warning when two cluster nodes share a host.

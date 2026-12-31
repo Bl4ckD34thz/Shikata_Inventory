@@ -128,38 +128,44 @@ body.atl-login { margin: 0; min-height: 100vh; font-family: 'Inter', system-ui, 
 /* leyenda del tema global bajo el logo (Administración → Ajustes) */
 .atl-leyenda { color: rgba(255,255,255,.72); font-size: .82rem; font-weight: 600; letter-spacing: .06em; margin-top: -.6rem; }
 
-/* ---------- Login Empresarial: composición centrada (2026-12-24) ----------
+/* ---------- Login Empresarial: corporativo claro (2026-12-31) ----------
    Va con data-theme=atalaya-empresa SIN comillas a propósito: App\Services\Tema::css() solo copia a los temas propios las reglas que traen
    el nombre entre comillas, y esos temas tienen su propio acomodo (dibujo de fondo a la derecha, logo arriba). */
-@media (min-width: 961px) {
-  [data-theme=atalaya-empresa] .atl-login-wrap { grid-template-columns: minmax(0, 1.1fr) minmax(420px, .9fr); }
-  [data-theme=atalaya-empresa] .atl-hero { align-items: center; justify-content: flex-start; gap: 0; min-height: 100vh; padding: clamp(28px, 5vh, 56px) clamp(28px, 4vw, 72px) clamp(24px, 4vh, 44px); text-align: center;
-    background: radial-gradient(ellipse 60% 46% at 50% 36%, #1a1d23 0%, rgba(26,29,35,0) 100%), #0a0b0e; }
-  [data-theme=atalaya-empresa] .atl-hero-main { display: contents; }
-  [data-theme=atalaya-empresa] .atl-hero-top { flex: none; width: min(100%, 460px); height: clamp(210px, 42vh, 400px); margin: auto 0 clamp(18px, 3.6vh, 38px); background-position: center; }
-  [data-theme=atalaya-empresa] .atl-hero-main h1 { font-size: clamp(1.55rem, 2.1vw, 2.15rem); margin: 0 0 12px; }
-  [data-theme=atalaya-empresa] .atl-hero-main h1 br { display: none; }
-  [data-theme=atalaya-empresa] .atl-hero-main h1 br + * { margin-left: .28em; white-space: nowrap; }
-  [data-theme=atalaya-empresa] .atl-hero-main p { max-width: 54ch; margin: 0; font-size: .98rem; text-wrap: balance; }
-  [data-theme=atalaya-empresa] .atl-feats { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; max-width: 760px; margin-top: auto; gap: 0; padding-top: clamp(16px, 2.6vh, 26px); border-top: 1px solid rgba(229,231,235,.14); }
-  [data-theme=atalaya-empresa] .atl-feats li { flex-direction: column; justify-content: flex-start; gap: 8px; padding: 0 16px; border: 0; }
-  [data-theme=atalaya-empresa] .atl-feats li + li { border-left: 1px solid rgba(229,231,235,.14); }
-  [data-theme=atalaya-empresa] .atl-feats i { font-size: 1.3rem; color: #e5e7eb; }
-  [data-theme=atalaya-empresa] .atl-feats b { margin-bottom: 2px; }
-  [data-theme=atalaya-empresa] .atl-feats span { font-size: .8rem; line-height: 1.4; text-wrap: balance; }
+[data-theme=atalaya-empresa] body.atl-login { background: #f4f6f9 url('/assets/shikata-login-fondo.jpg') center / cover no-repeat fixed; }
+[data-theme=atalaya-empresa] .atl-login-wrap { grid-template-columns: minmax(0, 1.15fr) minmax(440px, .85fr); align-items: center; max-width: 1500px; margin: 0 auto; }
+[data-theme=atalaya-empresa] .atl-hero { align-self: stretch; justify-content: center; gap: clamp(22px, 4vh, 40px); padding: clamp(28px, 5vh, 56px) clamp(24px, 3vw, 48px) clamp(28px, 5vh, 56px) clamp(56px, 11vw, 190px); color: #1b1f26; overflow: visible; background: none; }
+/* velo claro detrás del texto, para que el edificio no estorbe la lectura */
+[data-theme=atalaya-empresa] .atl-hero::before { content: ''; display: block; position: absolute; z-index: 0; inset: 0; opacity: 1; background: radial-gradient(ellipse 62% 62% at 56% 54%, rgba(247,249,251,.97) 0%, rgba(247,249,251,.93) 58%, rgba(247,249,251,0) 100%); }
+[data-theme=atalaya-empresa] .atl-hero-top { flex: none; width: min(100%, 400px); height: auto; display: flow-root; margin: 0; padding: 0; filter: none; mix-blend-mode: normal; background: url('/assets/shikata-login-marca.png') left top / 100% auto no-repeat; }
+[data-theme=atalaya-empresa] .atl-hero-top::after { content: 'INFRASTRUCTURE  •  SECURITY  •  COMPLIANCE'; display: block; white-space: pre; margin-top: calc(13.34% + 12px); padding-top: 9px; border-top: 2px solid #c8102e; font-size: .72rem; font-weight: 600; letter-spacing: .105em; line-height: 1.2; color: #3a424e; }
+[data-theme=atalaya-empresa] .atl-hero-main { max-width: 540px; margin-top: 34px; }
+[data-theme=atalaya-empresa] .atl-hero-main h1 { color: #14181e; font-size: clamp(1.9rem, 2.7vw, 2.75rem); font-weight: 700; line-height: 1.14; letter-spacing: -.025em; }
+[data-theme=atalaya-empresa] .atl-hero-main h1 span { color: inherit; }
+[data-theme=atalaya-empresa] .atl-hero-main p { max-width: 44ch; color: #3a424e; font-size: 1.05rem; line-height: 1.55; }
+[data-theme=atalaya-empresa] .atl-feats { border: 0; gap: clamp(12px, 2vh, 20px); }
+[data-theme=atalaya-empresa] .atl-feats li { padding: 0; border: 0; gap: 18px; }
+[data-theme=atalaya-empresa] .atl-feats i { width: 48px; height: 48px; font-size: 1.45rem; border-radius: 9px; color: #fff; background: #c8102e; box-shadow: 0 8px 18px -10px rgba(200,16,46,.75); }
+[data-theme=atalaya-empresa] .atl-feats b { color: #14181e; font-size: 1rem; font-weight: 700; }
+[data-theme=atalaya-empresa] .atl-feats span { color: #3a424e; font-size: .9rem; }
+/* tarjeta del formulario: también lleva avisos, idioma y firma */
+[data-theme=atalaya-empresa] .atl-panel { display: block; justify-self: center; width: min(440px, calc(100vw - 32px)); margin: 28px 0; padding: 38px 36px 28px; background: rgba(255,255,255,.97); border: 1px solid #e3e7ec; border-radius: 16px; box-shadow: 0 30px 64px -26px rgba(20,24,30,.42), 0 4px 14px rgba(20,24,30,.07); }
+[data-theme=atalaya-empresa] .atl-form-box { width: 100%; }
+[data-theme=atalaya-empresa] .atl-form-box h2 { font-size: 1.65rem; }
+[data-theme=atalaya-empresa] .atl-login .form-control, [data-theme=atalaya-empresa] .atl-entrar { height: 48px; border-radius: 8px; }
+[data-theme=atalaya-empresa] .atl-form-box .atl-entrar { margin-top: 22px !important; }
+[data-theme=atalaya-empresa] .atl-ayuda, [data-theme=atalaya-empresa] .atl-legal { width: auto; margin: 14px 0 0; padding: 0; text-align: left; font-size: .84rem; line-height: 1.45; color: #4b5563; }
+[data-theme=atalaya-empresa] .atl-form-box + .atl-legal { margin-top: 14px; padding: 0; border: 0; }
+[data-theme=atalaya-empresa] .atl-ayuda { position: relative; padding-left: 26px; margin-top: 20px; }
+[data-theme=atalaya-empresa] .atl-ayuda > i { position: absolute; left: 0; top: 0; }
+[data-theme=atalaya-empresa] .atl-legal > i { display: inline-block; width: 26px; margin-right: -4px; color: #1b1f26; }
+@media (max-height: 760px) and (min-width: 961px) {
+  [data-theme=atalaya-empresa] .atl-feats i { width: 40px; height: 40px; font-size: 1.2rem; }
+  [data-theme=atalaya-empresa] .atl-panel { padding: 26px 32px 20px; margin: 14px 0; }
 }
-/* formulario al centro; avisos, idioma y firma al pie */
-[data-theme=atalaya-empresa] .atl-panel { display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr auto auto; justify-content: center; justify-items: center; column-gap: 18px; min-height: 100vh; padding: clamp(24px, 4vh, 44px) 24px; }
-[data-theme=atalaya-empresa] .atl-form-box { grid-column: 1 / -1; align-self: center; width: min(392px, calc(100vw - 48px)); }
-[data-theme=atalaya-empresa] .atl-form-box h2 { font-size: clamp(1.55rem, 1.9vw, 1.9rem); }
-[data-theme=atalaya-empresa] .atl-login .form-control, [data-theme=atalaya-empresa] .atl-entrar { height: 48px; }
-[data-theme=atalaya-empresa] .atl-form-box .atl-entrar { margin-top: 24px !important; }
-[data-theme=atalaya-empresa] .atl-legal { width: auto; padding: 0; text-align: center; }
-[data-theme=atalaya-empresa] .atl-form-box + .atl-legal { grid-column: 1 / -1; margin: 28px 0 8px; padding: 0; border: 0; }
-/* celular: la franja del logo ocupa todo el ancho, pegada arriba */
+/* celular: solo la tarjeta, con la marca arriba */
 @media (max-width: 960px) {
-  [data-theme=atalaya-empresa] .atl-panel { padding-top: 0; }
-  [data-theme=atalaya-empresa] .atl-form-box { align-self: start; }
-  [data-theme=atalaya-empresa] .atl-mobile-brand { margin: 0 calc(50% - 50vw) 32px; padding: 26px 0 22px; border-radius: 0; background: #0a0b0e; }
-  [data-theme=atalaya-empresa] .atl-mobile-brand .atl-logo-full { width: 168px; mix-blend-mode: lighten; }
+  [data-theme=atalaya-empresa] .atl-login-wrap { grid-template-columns: 1fr; }
+  [data-theme=atalaya-empresa] .atl-panel { padding: 30px 24px 24px; }
+  [data-theme=atalaya-empresa] .atl-mobile-brand { margin: 0 0 26px; padding: 0; background: none; }
+  [data-theme=atalaya-empresa] .atl-mobile-brand .atl-logo-full { content: url('/assets/shikata-login-marca.png'); width: min(260px, 80%); mix-blend-mode: normal; }
 }

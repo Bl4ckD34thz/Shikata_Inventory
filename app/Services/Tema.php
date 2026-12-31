@@ -295,11 +295,15 @@ class Tema
     }
 
     /** Lo que va en <head> antes del CSS: fija el tema y el ícono de la pestaña sin parpadeo */
-    public static function cabeza(): string
+    /** ¿El tema global es propio? Los de fábrica comparten el acceso corporativo; un tema propio conserva el suyo. */
+    public static function globalPropio(): bool { return isset(self::propios()[self::global()]); }
+
+    public static function cabeza(bool $acceso = false): string
     {
         $ico = '/assets/shikata-icon.png?v=' . dechex((int) @filemtime(BASE_PATH . '/public/assets/shikata-icon.png'));
-        $g = self::global(); $m = self::actual(); $t = []; $pr = self::propios();
-        foreach (self::permitidos() as $c => [$n, $b, $i, $propio]) $t[$c] = ['n' => self::producto($c), 'e' => $propio ? $pr[$c]['menu'] : 'clasico', 'b' => $b, 'i' => $i, 'p' => $propio, 'f' => ($propio ? self::url($c, 'favicon') ?? self::url($c, 'emblema') : null) ?? $ico];
+        $g = self::global(); $m = self::actual(); $t = []; $pr = self::propios(); $lista = self::permitidos();
+        if ($acceso) { $g = $m = self::globalPropio() ? $g : 'empresa'; $lista = [$m => self::todos()[$m]]; }
+        foreach ($lista as $c => [$n, $b, $i, $propio]) $t[$c] = ['n' => self::producto($c), 'e' => $propio ? $pr[$c]['menu'] : 'clasico', 'b' => $b, 'i' => $i, 'p' => $propio, 'f' => ($propio ? self::url($c, 'favicon') ?? self::url($c, 'emblema') : null) ?? $ico];
         $d = json_encode(['g' => $g, 'm' => $m, 's' => self::sesion(), 't' => $t], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES);
         return '<link rel="icon" id="shkFav" href="' . e($t[$m]['f']) . "\">\n<script>window.SHK_TEMA=$d;" . <<<'JS'
 (function(){var C=window.SHK_TEMA;C.actual=function(){return C.t[C.m]?C.m:C.g;};
