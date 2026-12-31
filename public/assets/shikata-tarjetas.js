@@ -30,21 +30,21 @@
     const hayV = L.some(l => l.v);
     box.innerHTML = `<div class="tj-lz sg-pantalla-lienzo"><div class="tj-m"><svg width="${ancho}" height="${alto}" aria-hidden="true"><defs>${marcas}</defs>${lineas}</svg>${N.map(tarjeta).join('')}</div>`
       + `<div class="tj-ley"><div>${Object.values(d.tipos).map(([n, c, ic]) => `<span style="--c:${c}"><i class="bi bi-${ic}"></i>${esc(n)}</span>`).join('')}</div><div class="tj-ll">${Object.values(d.tiposLiga).map(([n, c]) => `<span><u style="border-color:${c}"></u>${esc(n)}</span>`).join('')}${hayV ? `<span><u class="tj-dash"></u>${esc(T.vuelta)}</span>` : ''}</div></div>`
-      + `<div class="tj-det d-none"></div><div class="tj-z"><button type="button" data-z="1" title="${esc(T.mas)}" aria-label="${esc(T.mas)}"><i class="bi bi-plus-lg"></i></button><button type="button" data-z="-1" title="${esc(T.menos)}" aria-label="${esc(T.menos)}"><i class="bi bi-dash-lg"></i></button><button type="button" data-z="0" title="${esc(T.ajustar)}" aria-label="${esc(T.ajustar)}"><i class="bi bi-fullscreen"></i></button></div>`
+      + `<div class="tj-det d-none"></div><div class="tj-z"><button type="button" data-z="1" title="${esc(T.mas)}" aria-label="${esc(T.mas)}"><i class="bi bi-plus-lg"></i></button><button type="button" data-z="-1" title="${esc(T.menos)}" aria-label="${esc(T.menos)}"><i class="bi bi-dash-lg"></i></button><button type="button" data-z="0" title="${esc(T.ajustar)}" aria-label="${esc(T.ajustar)}"><i class="bi bi-aspect-ratio"></i></button><button type="button" id="tPantalla" data-z="p"></button></div>`
       + `<div class="tj-mini" title="${esc(T.mapa)}"><svg viewBox="-30 -30 ${ancho + 60} ${alto + 60}">${N.map(n => `<rect x="${n.x}" y="${n.y}" width="${AN}" height="${AL}" rx="8" style="fill:${d.tipos[n.tipo][1]}"/>`).join('')}<rect class="tj-vp"/></svg></div></div>`
       + (d.faltan > 0 || d.faltanLigas > 0 ? `<div class="tj-pie">+${num(d.faltan)} ${esc(T.faltan)} ${num(d.faltanLigas)} ${esc(T.faltanLigas)}</div>` : '');
 
     /* ---------- zoom, arrastre y minimapa ---------- */
     const lz = box.querySelector('.tj-lz'), m = box.querySelector('.tj-m'), vp = box.querySelector('.tj-vp'), mini = box.querySelector('.tj-mini svg'), det = box.querySelector('.tj-det');
-    let v = {x: 0, y: 0, k: 1}, auto = true;
+    let v = {x: 0, y: 0, k: 1}, auto = true, completa = false;
     const pinta = () => { m.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; lz.classList.toggle('tj-lejos', v.k < .42); lz.style.backgroundPosition = `${v.x}px ${v.y}px`;
       const q = {x: -v.x / v.k, y: -v.y / v.k, width: lz.clientWidth / v.k, height: lz.clientHeight / v.k}; for (const a in q) vp.setAttribute(a, q[a]); vp.style.strokeWidth = (ancho + 60) / 190 * 1.6; };
     const arriba = 84;   // espacio de la leyenda
-    const ajustar = min => { const W = lz.clientWidth, H = lz.clientHeight; if (!W) return; const k = Math.max(min || 0, Math.min(1.15, (W - 48) / ancho, (H - arriba - 24) / alto));
+    const ajustar = min => { const W = lz.clientWidth, H = lz.clientHeight; if (!W) return; const k = Math.max(min || 0, Math.min(completa ? 1.6 : 1.15, (W - 48) / ancho, (H - arriba - 24) / alto));
       const yo = N.filter(n => n.yo), c = yo.length && k * ancho > W ? yo.reduce((a, n) => a + n.x + AN / 2, 0) / yo.length : ancho / 2; v = {k, x: W / 2 - c * k, y: arriba + (H - arriba - 24) / 2 - alto / 2 * k}; pinta(); };
     const zoom = (f, cx, cy) => { const k = Math.max(.08, Math.min(2.5, v.k * f)); v.x = cx - (cx - v.x) * k / v.k; v.y = cy - (cy - v.y) * k / v.k; v.k = k; auto = false; pinta(); };
     lz.addEventListener('wheel', ev => { if (ev.target.closest('.tj-det')) return; ev.preventDefault(); const r = lz.getBoundingClientRect(); zoom(Math.exp(-ev.deltaY * .0014), ev.clientX - r.left, ev.clientY - r.top); }, {passive: false});
-    box.querySelector('.tj-z').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.z === '0') { auto = true; ajustar(); } else zoom(b.dataset.z === '1' ? 1.3 : 1 / 1.3, lz.clientWidth / 2, lz.clientHeight / 2); });
+    box.querySelector('.tj-z').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.z === 'p') return; if (b.dataset.z === '0') { auto = true; ajustar(); } else zoom(b.dataset.z === '1' ? 1.3 : 1 / 1.3, lz.clientWidth / 2, lz.clientHeight / 2); });
     let arr = null, movio = false;
     lz.addEventListener('pointerdown', ev => { if (ev.button || ev.target.closest('.tj-det,.tj-z,.tj-mini')) return; arr = {x: ev.clientX - v.x, y: ev.clientY - v.y, x0: ev.clientX, y0: ev.clientY}; movio = false; });
     addEventListener('pointermove', ev => { if (!arr) return; if (!movio && Math.hypot(ev.clientX - arr.x0, ev.clientY - arr.y0) < 4) return; movio = true; auto = false; lz.classList.add('tj-mueve'); v.x = ev.clientX - arr.x; v.y = ev.clientY - arr.y; pinta(); });
@@ -64,7 +64,10 @@
     lz.addEventListener('click', ev => { if (movio || ev.target.closest('.tj-det,.tj-z,.tj-mini,.tj-ley')) return; const e = ev.target.closest('.tj'); elegir(e ? por.get(e.dataset.id) : null); });
     lz.addEventListener('keydown', ev => { const e = ev.target.closest?.('.tj'); if (e && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); elegir(por.get(e.dataset.id)); } if (ev.key === 'Escape') elegir(null); });
     det.addEventListener('click', ev => { if (ev.target.closest('.btn-close')) return elegir(null); const a = ev.target.closest('[data-ir]'); if (!a) return; ev.preventDefault(); const n = por.get(a.dataset.ir); v.x = lz.clientWidth / 2 - (n.x + AN / 2) * v.k; v.y = lz.clientHeight / 2 - (n.y + AL / 2) * v.k; auto = false; pinta(); elegir(n); });
-    new ResizeObserver(() => { if (auto) ajustar(.5); else pinta(); }).observe(lz);
+    new ResizeObserver(() => { if (auto) ajustar(completa ? 0 : .5); else pinta(); }).observe(lz);
     ajustar(.5);
+    /* Pantalla completa: al entrar se ve todo el diagrama; al salir (Esc o el mismo botón) vuelve a su tamaño */
+    const bp = box.querySelector('#tPantalla'), rotulo = () => { bp.title = completa ? T.salir : T.pantalla; bp.setAttribute('aria-label', bp.title); };
+    ShikataPantalla(box, 'tPantalla', on => { if (on !== completa) { completa = on; auto = true; ajustar(on ? 0 : .5); } rotulo(); }); rotulo();
   };
 })();

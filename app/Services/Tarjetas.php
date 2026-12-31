@@ -94,7 +94,7 @@ class Tarjetas
         $tls = []; foreach (self::LIGAS as $k => [$nom, $c]) if (isset($tt[$k])) $tls[$k] = [$t($nom), $c];
         return ['nodos' => $r, 'ligas' => $ls, 'tipos' => $tipos, 'tiposLiga' => $tls, 'porColumna' => self::POR_COLUMNA, 'faltan' => $total - count($r), 'faltanLigas' => $tl - count($ls),
             'txt' => ['crit' => $t('Crítico'), 'warn' => $t('Advertencia'), 'ok' => $t('Sano'), '_' => $t('sin healthcheck'), 'con' => $t('conexiones'), 'consume' => $t('Depende de'), 'loconsumen' => $t('Lo consumen'), 'abrir' => $t($app ? 'Abrir el grupo' : 'Ver su impacto'),
-                'vuelta' => $t('de regreso'), 'mas' => $t('Acercar'), 'menos' => $t('Alejar'), 'ajustar' => $t('Ver todo'), 'cerrar' => $t('Cerrar'), 'mapa' => $t('Vista general'),
+                'vuelta' => $t('de regreso'), 'mas' => $t('Acercar'), 'menos' => $t('Alejar'), 'ajustar' => $t('Ver todo'), 'pantalla' => $t('Pantalla completa'), 'salir' => $t('Salir de pantalla completa (Esc)'), 'cerrar' => $t('Cerrar'), 'mapa' => $t('Vista general'),
                 'faltan' => $t('tarjetas y'), 'faltanLigas' => $t('líneas con menos tráfico no se dibujan'), 'vacio' => $t($app ? 'No se ve comunicación entre aplicativos. Captura el aplicativo de los servidores o arma grupos.' : 'Todavía no se ve comunicación. Mide las dependencias para llenarlo.')]];
     }
 

@@ -3292,7 +3292,7 @@ return [
     'Diagrama' => 'Diagram',
     'clic en un servidor para ver su detalle' => 'click a server to see its detail',
     'Con anillo y nombre: servidores de este grupo. Las IP de fuera del inventario van juntas por red.' => 'With a ring and a name: servers of this group. IPs outside the inventory are grouped by network.',
-    'Se ve de cuatro formas: «Centro de mando» (el resumen: quién lo consume, sus servidores como puntos con el color de su salud y de quién depende), «Tarjetas» (de izquierda a derecha, quién consume a quién, con zoom y minimapa; clic en una tarjeta para ver con qué se conecta), «Puntitos» (el mapa de Dependencias; los del grupo llevan anillo) y «Diagrama» (por columnas). El mapa de Dependencias también abre en «Centro de mando»; ahí, en «Tarjetas», cada tarjeta es un aplicativo.' => 'It has four views: “Command center” (the summary: who consumes it, its servers as dots colored by health and who it depends on), “Cards” (left to right, who consumes whom, with zoom and a minimap; click a card to see what it connects to), “Dots” (the Dependencies map; the group servers have a ring) and “Diagram” (in columns). The Dependencies map also opens in “Command center”; there, in “Cards”, each card is an application.',
+    'Se ve de cuatro formas: «Centro de mando» (el resumen: quién lo consume, sus servidores como puntos con el color de su salud y de quién depende), «Tarjetas» (de izquierda a derecha, quién consume a quién, con zoom, minimapa y pantalla completa; clic en una tarjeta para ver con qué se conecta), «Puntitos» (el mapa de Dependencias; los del grupo llevan anillo) y «Diagrama» (por columnas). El mapa de Dependencias también abre en «Centro de mando»; ahí, en «Tarjetas», cada tarjeta es un aplicativo.' => 'It has four views: “Command center” (the summary: who consumes it, its servers as dots colored by health and who it depends on), “Cards” (left to right, who consumes whom, with zoom, a minimap and full screen; click a card to see what it connects to), “Dots” (the Dependencies map; the group servers have a ring) and “Diagram” (in columns). The Dependencies map also opens in “Command center”; there, in “Cards”, each card is an application.',
     'Centro de mando' => 'Command center',
     'con advertencias' => 'with warnings',
     'sanos' => 'healthy',
@@ -3316,4 +3316,6 @@ return [
     'tarjetas y' => 'cards and',
     'líneas con menos tráfico no se dibujan' => 'lines with less traffic are not drawn',
     'No se ve comunicación entre aplicativos. Captura el aplicativo de los servidores o arma grupos.' => 'No communication between applications is seen. Record the application of the servers or build groups.',
+    'Pantalla completa' => 'Full screen',
+    'Salir de pantalla completa (Esc)' => 'Exit full screen (Esc)',
 ];
