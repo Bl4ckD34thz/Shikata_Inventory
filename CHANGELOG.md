@@ -12,6 +12,7 @@
 - **`Defaults requiretty`**: servers that need a terminal for sudo are retried on their own without pipelining, in every module.
 - Fixed: duplicate server records.
 - Fixed: the collapsed side menu opened again on every page; it now stays as you left it, and on phones it starts closed.
+- Fixed: folded menu sections flashed open for a moment on every page load.
 - **ESXi host reboots**: every VMware sweep reads each host's boot time; a new boot is recorded with its cause (PSOD/crash, orderly reboot with who requested it, or lost without warning), downtime and the VMs vSphere HA restarted elsewhere. Hosts that stop responding are reported too. New page *Changes → ESXi hosts and reboots*, alerts and bell notifications.
 - **Dashboard, ESXi hosts**: connected hosts, reboots and HA restarts in 30 days, days without an unplanned crash, a host rack by cluster colored by last boot, and reboots per week by cause.
 - **Relationship map**: new *Color: last reboot* mode for servers and ESX hosts.

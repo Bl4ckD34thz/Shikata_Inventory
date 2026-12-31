@@ -58,6 +58,8 @@
         pintar(g); guardar();
       });
     });
+    // Ya con sus clases puestas y medidas, sobra el estilo que las cerró antes de pintar (ver layout/main.php)
+    const pre = document.getElementById('mnPre'); if (pre) { void menu.offsetHeight; pre.remove(); }
     const plegar = document.getElementById('mnPlegar');
     if (plegar) plegar.addEventListener('click', () => {
       const otros = grupos.filter(g => !g.classList.contains('mn-act'));

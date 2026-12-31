@@ -125,7 +125,12 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 </head>
 <body class="layout-fixed sidebar-expand-lg sidebar-open bg-body-tertiary atl">
 <script>/* Menú encogido: AdminLTE lo recuerda (data-enable-persistence), pero lo aplica hasta que cargan los scripts. Aquí va antes de pintar para que no se vea abrir y cerrar. En celular empieza cerrado. */
-try{if(innerWidth<992||localStorage.getItem('lte.sidebar.state')==='sidebar-collapse')document.body.classList.replace('sidebar-open','sidebar-collapse')}catch(e){}</script>
+try{if(innerWidth<992||localStorage.getItem('lte.sidebar.state')==='sidebar-collapse')document.body.classList.replace('sidebar-open','sidebar-collapse')}catch(e){}
+/* Secciones plegadas: igual, cerradas desde el primer cuadro (la de la página actual siempre va abierta). shikata-menu.js quita este estilo cuando ya puso sus clases. */
+try{(function(a){var c=JSON.parse(localStorage.getItem('shk-menu-cerrado')||'[]').filter(function(k){return/^[0-9a-f]{8}$/.test(k)&&k!==a});if(!c.length)return;
+var s=document.createElement('style'),h='html:not([data-menu="consola"]) body:not(.sidebar-collapse) ';s.id='mnPre';
+s.textContent=c.map(function(k){return h+'.mn-it[data-g="'+k+'"]{max-height:0;opacity:0;pointer-events:none;transition:none}'+h+'.mn-grp[data-g="'+k+'"] .mn-grp-c{transform:rotate(-90deg);transition:none}'}).join('');document.head.appendChild(s)
+})(<?= json_encode(substr(md5((string) $grupoActivo), 0, 8)) ?>)}catch(e){}</script>
 <div class="app-wrapper">
   <nav class="app-header navbar navbar-expand bg-body atl-header">
     <div class="container-fluid">
