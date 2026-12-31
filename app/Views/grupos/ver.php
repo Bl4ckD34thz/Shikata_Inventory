@@ -46,19 +46,21 @@ $operador = puede('operador');
 <script>document.addEventListener('DOMContentLoaded', () => SG.montar(document.getElementById('gTen'), 'lineas', <?= json_encode(['titulo' => 'Tendencia del cumplimiento del grupo', 'series' => $tSeries, 'meta' => 90, 'alto' => 190], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>));</script>
 <?php endif ?>
 <ul class="nav nav-tabs mb-3">
-  <?php foreach (['servidores' => ['hdd-stack', 'Servidores'], 'cumplimiento' => ['shield-check', 'Cumplimiento CSD / CIS'], 'vulnerabilidades' => ['bug', 'Vulnerabilidades'], 'software' => ['radar', 'Software']] as $t => [$i, $txt]): ?>
+  <?php foreach (['panorama' => ['bezier2', 'Panorama'], 'servidores' => ['hdd-stack', 'Servidores'], 'cumplimiento' => ['shield-check', 'Cumplimiento CSD / CIS'], 'vulnerabilidades' => ['bug', 'Vulnerabilidades'], 'software' => ['radar', 'Software']] as $t => [$i, $txt]): ?>
     <li class="nav-item"><a class="nav-link <?= $tab === $t ? 'active' : '' ?>" href="<?= $url($t) ?>"><i class="bi bi-<?= $i ?> me-1"></i><?= $txt ?></a></li>
   <?php endforeach ?>
 </ul>
 
-<?php if ($tab === 'servidores'): ?>
+<?php if ($tab === 'panorama'): require __DIR__ . '/_panorama.php'; ?>
+
+<?php elseif ($tab === 'servidores'): ?>
 <?php if ($operador): ?>
 <div class="d-flex flex-wrap gap-2 mb-2">
   <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#mAgregar"><i class="bi bi-plus-lg me-1"></i>Agregar servidores</button>
   <?php if ($mi): ?>
   <div class="dropdown"><button class="btn btn-outline-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-play-circle me-1"></i>Escanear el grupo</button>
     <ul class="dropdown-menu">
-      <?php foreach (['csd' => ['shield-check', 'Medir cumplimiento (CSD / CIS)'], 'cve' => ['bug', 'Escanear vulnerabilidades (CVE)'], 'dsc' => ['radar', 'Descubrir software'],
+      <?php foreach (['csd' => ['shield-check', 'Medir cumplimiento (CSD / CIS)'], 'cve' => ['bug', 'Escanear vulnerabilidades (CVE)'], 'dsc' => ['radar', 'Descubrir software'], 'dep' => ['diagram-2', 'Medir dependencias'],
                      'sal' => ['heart-pulse', 'Healthcheck'], 'acc' => ['person-lock', 'Auditar cuentas y sudo'], 'pqc' => ['shield-lock', 'Preparación postcuántica']] as $k => [$i, $t]): ?>
         <li><a class="dropdown-item" href="#" data-escanear="<?= $k ?>"><i class="bi bi-<?= $i ?> me-2"></i><?= $t ?></a></li>
       <?php endforeach ?>
@@ -263,14 +265,14 @@ $operador = puede('operador');
   });
 
   // Escanear: cada acción va al lanzador de su módulo
-  const acciones = {csd: ['/csd/medir', 'Medir cumplimiento'], cve: ['/cve/lanzar', 'Escanear vulnerabilidades (CVE)'], dsc: ['/descubrimiento/lanzar', 'Descubrir software'],
+  const acciones = {csd: ['/csd/medir', 'Medir cumplimiento'], cve: ['/cve/lanzar', 'Escanear vulnerabilidades (CVE)'], dsc: ['/descubrimiento/lanzar', 'Descubrir software'], dep: ['/dependencias/lanzar', 'Medir dependencias'],
                     sal: ['/salud/lanzar', 'Healthcheck'], acc: ['/accesos/lanzar', 'Auditar cuentas y sudo'], pqc: ['/postcuantico/lanzar', 'Preparación postcuántica']};
   const modal = $('mEscanear') && new bootstrap.Modal($('mEscanear'));
   document.querySelectorAll('[data-escanear]').forEach(a => a.addEventListener('click', ev => {
     ev.preventDefault(); const k = a.dataset.escanear, f = $('fEscanear');
     f.action = acciones[k][0]; $('escTitulo').textContent = acciones[k][1] + ' · <?= e(addslashes($g['nombre'])) ?>';
     $('escEstandar').classList.toggle('d-none', k !== 'csd'); f.estandar_id.disabled = k !== 'csd';
-    $('escSudo').classList.toggle('d-none', k !== 'sal'); f.sudo.disabled = k !== 'sal';
+    $('escSudo').classList.toggle('d-none', k !== 'sal' && k !== 'dep'); f.sudo.disabled = k !== 'sal' && k !== 'dep';
     $('escFondo').classList.toggle('d-none', k !== 'csd'); f.permisos_fondo.disabled = k !== 'csd';
     f.credencial_id.disabled = k === 'pqc';
     f.querySelectorAll('input[name="servidores[]"]').forEach(i => i.remove());
@@ -279,6 +281,8 @@ $operador = puede('operador');
     $('escCuantos').textContent = ids.length + ' servidor(es)' + (marcados().length ? ' marcados' : ' (todo el grupo)');
     modal.show();
   }));
+  // Desde Panorama («Medir dependencias»)
+  const pide = new URLSearchParams(location.search).get('medir'); if (pide) document.querySelector('[data-escanear="' + CSS.escape(pide) + '"]')?.click();
 
   // Modal agregar: filtro y conteo
   const filas = [...document.querySelectorAll('#tDisp tbody tr')];

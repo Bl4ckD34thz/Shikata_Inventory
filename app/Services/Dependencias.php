@@ -295,14 +295,20 @@ class Dependencias
     /**
      * Flujos unidos: el mismo flujo visto desde el cliente (out) y desde el servidor (in) cuenta una vez.
      * Cada flujo: origen (servidor o IP), destino (servidor o IP), puerto, servicio, proceso del cliente, fotos, primera/última, gestión, visto_desde.
+     * $solo (ids de servidor): solo los flujos donde participa alguno, sin leer los de toda la cuenta.
      */
-    public static function flujos(int $cuenta): array
+    public static function flujos(int $cuenta, ?array $solo = null): array
     {
         $ips = self::indiceIps($cuenta); $pp = self::productosPorPuerto($cuenta); $cat = self::catalogo($cuenta);
         $srv = array_column(DB::all("SELECT id, hostname, ip_acceso FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]), null, 'id');
         $ipDe = []; foreach ($srv as $s) $ipDe[$s['id']] = $s['ip_acceso'];
-        $r = [];
-        foreach (DB::all('SELECT * FROM dep_flujos WHERE cuenta_id = ?', [$cuenta]) as $f) {
+        $r = []; $w = ''; $par = [$cuenta];
+        if ($solo !== null) {
+            $ids = array_map('intval', $solo) ?: [0]; $rem = array_map('strval', array_keys(array_intersect($ips, $ids)));   // vistos desde ellos, o desde otro hacia sus IPs
+            $w = ' AND (servidor_id IN (' . implode(',', $ids) . ')' . ($rem ? ' OR ip_remota IN (' . implode(',', array_fill(0, count($rem), '?')) . ')' : '') . ')';
+            array_push($par, ...$rem);
+        }
+        foreach (DB::all('SELECT * FROM dep_flujos WHERE cuenta_id = ?' . $w, $par) as $f) {
             $yo = (int) $f['servidor_id']; if (!isset($srv[$yo])) continue;
             $otro = $ips[$f['ip_remota']] ?? null;
             if ($f['dir'] === 'out') { $o = "s$yo"; $d = $otro ? "s$otro" : 'ip:' . $f['ip_remota']; $puerto = (int) $f['puerto_remoto']; $dst = $otro; $procCli = $f['proceso']; $procSrv = null; }

@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Estandar, GruposApp};
+use App\Services\{Estandar, GruposApp, GruposPanorama};
 
 /** Grupos de aplicación: juntar los servidores de un aplicativo y ver/reportar su seguridad y cumplimiento como uno solo */
 class GruposController extends Controller
@@ -21,8 +21,8 @@ class GruposController extends Controller
         $cuenta = Cuenta::id();
         $g = GruposApp::uno($cuenta, $this->id());
         if (!$g) { flash('Ese grupo no existe.', 'error'); $this->redirect('/grupos'); }
-        $tab = in_array($this->input('tab'), ['servidores', 'vulnerabilidades', 'cumplimiento', 'software'], true) ? $this->input('tab') : 'servidores';
         $mi = GruposApp::miembros($cuenta, (int) $g['id']);
+        $tab = in_array($this->input('tab'), ['panorama', 'servidores', 'vulnerabilidades', 'cumplimiento', 'software'], true) ? $this->input('tab') : ($mi ? 'panorama' : 'servidores');
         $ids = array_map(fn($s) => (int) $s['id'], $mi);
         $hosts = array_column($mi, 'hostname', 'id');
         $m = GruposApp::metricas($cuenta, $ids);
@@ -31,6 +31,7 @@ class GruposController extends Controller
         $estSel = (int) $this->input('estandar') ?: (array_key_first($res['csd']) ?? 0);
         $this->render('grupos/ver', ['titulo' => 'Grupo · ' . $g['nombre'], 'g' => $g, 'tab' => $tab, 'mi' => $mi, 'm' => $m, 'res' => $res, 'est' => $est, 'estSel' => $estSel,
             'tendencia' => GruposApp::tendencia($cuenta, $ids),
+            'pan' => $tab === 'panorama' ? GruposPanorama::datos($cuenta, (int) $g['id'], $mi, $m) : [],
             'vulns' => $tab === 'vulnerabilidades' ? GruposApp::vulnerabilidades($m, $hosts) : [],
             'fallidos' => $tab === 'cumplimiento' && $estSel ? GruposApp::controlesFallidos($m, $estSel, $hosts) : [],
             'software' => $tab === 'software' ? GruposApp::software($m, $hosts) : [],
@@ -65,7 +66,7 @@ class GruposController extends Controller
         $n = GruposApp::agregar($cuenta, (int) $g['id'], $ids, $this->input('rol') ?: null);
         flash("$n servidor(es) agregado(s) al grupo." . ($faltan ? ' No se encontraron en el inventario: ' . implode(', ', array_slice($faltan, 0, 20)) . (count($faltan) > 20 ? '…' : '') : ''), $faltan && !$n ? 'error' : 'ok');
         if ($n) Auth::evento('grupo_app_servidores', "+$n en {$g['nombre']}");
-        $this->redirect('/grupos/ver', ['id' => $g['id']]);
+        $this->redirect('/grupos/ver', ['id' => $g['id'], 'tab' => 'servidores']);
     }
 
     public function quitar(): void
@@ -76,7 +77,7 @@ class GruposController extends Controller
         $n = $ids ? DB::run('DELETE FROM grupo_app_servidores WHERE grupo_id = ? AND servidor_id IN (' . implode(',', $ids) . ')', [$g['id']]) : 0;
         if ($n) Auth::evento('grupo_app_servidores', "-$n en {$g['nombre']}");
         flash("$n servidor(es) quitado(s) del grupo (siguen en el inventario).");
-        $this->redirect('/grupos/ver', ['id' => $g['id']]);
+        $this->redirect('/grupos/ver', ['id' => $g['id'], 'tab' => 'servidores']);
     }
 
     public function rol(): void
