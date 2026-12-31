@@ -124,6 +124,8 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <?= App\Services\Tema::hojas() ?>
 </head>
 <body class="layout-fixed sidebar-expand-lg sidebar-open bg-body-tertiary atl">
+<script>/* Menú encogido: AdminLTE lo recuerda (data-enable-persistence), pero lo aplica hasta que cargan los scripts. Aquí va antes de pintar para que no se vea abrir y cerrar. En celular empieza cerrado. */
+try{if(innerWidth<992||localStorage.getItem('lte.sidebar.state')==='sidebar-collapse')document.body.classList.replace('sidebar-open','sidebar-collapse')}catch(e){}</script>
 <div class="app-wrapper">
   <nav class="app-header navbar navbar-expand bg-body atl-header">
     <div class="container-fluid">
@@ -215,7 +217,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
     </div>
   </nav>
 
-  <aside class="app-sidebar shadow atl-sidebar" data-bs-theme="dark">
+  <aside class="app-sidebar shadow atl-sidebar" data-bs-theme="dark" data-enable-persistence="true">
     <?php $emb = App\Services\Tema::url(App\Services\Tema::actual(), 'emblema') ?? '/assets/shikata-icon.png'; ?>
     <?php // la sección abierta sale marcada desde el servidor: si no, en páginas pesadas se ve el menú completo hasta que corre shikata-menu.js
       $conMenu = array_keys(array_filter($menu, fn($its) => (bool) array_filter($its, fn($i) => App\Core\Permisos::menu($i[0], $i[3]))));
