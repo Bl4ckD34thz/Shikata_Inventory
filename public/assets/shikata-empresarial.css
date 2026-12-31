@@ -128,7 +128,7 @@
 [data-theme="atalaya-empresa"] .sg-mo-t { letter-spacing: .03em; }
 [data-theme="atalaya-empresa"] .sg-mo-d { border-radius: 4px; }
 [data-theme="atalaya-empresa"] .sg-halo { display: none; }
-[data-theme="atalaya-empresa"] .small-box { color: var(--text) !important; overflow: hidden; position: relative; --sg-cob: #3f4654; }
+[data-theme="atalaya-empresa"] .small-box { color: var(--text) !important; overflow: hidden; position: relative; --sg-cob: var(--sg-1); }
 [data-theme="atalaya-empresa"] .small-box.text-bg-warning { --sg-cob: #d97706; }
 [data-theme="atalaya-empresa"] .small-box .inner h3 { color: #121418; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 [data-theme="atalaya-empresa"] .small-box.text-bg-warning .inner h3 { color: #b45309; }

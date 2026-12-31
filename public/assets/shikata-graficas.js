@@ -45,9 +45,9 @@
   function dona(box, d) {
     const items = (d.items || []).filter(i => i.value > 0);
     if (!items.length) return vacio(box, d.vacio);
-    const total = items.reduce((a, b) => a + b.value, 0), S = 180, R = 80, r = 56, cx = S / 2, cy = S / 2;
+    const total = items.reduce((a, b) => a + b.value, 0), S = 180, R = 82, r = 53, cx = S / 2, cy = S / 2;
     const svg = el('svg', {viewBox: `0 0 ${S} ${S}`, class: 'sg-svg sg-dona', role: 'img', 'aria-label': d.titulo || ''});
-    const mid = nid('m'), defs = el('defs'), mk = el('mask', {id: mid});
+    const mid = nid('m'), defs = el('defs'), mk = el('mask', {id: mid, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: S, height: S});
     const rm = (R + r) / 2, circ = 2 * Math.PI * rm;
     mk.appendChild(el('circle', {cx, cy, r: rm, fill: 'none', stroke: '#fff', 'stroke-width': R - r + 14, 'stroke-dasharray': `${circ} ${circ}`, 'stroke-dashoffset': quieto() ? 0 : circ,
       transform: `rotate(-90 ${cx} ${cy})`, class: 'sg-barre'}));
@@ -206,11 +206,11 @@
         // área con degradado del color de la serie hacia transparente (solo la primera serie para no ensuciar)
         if (i === 0) {
           const gid = nid('a'), lg = el('linearGradient', {id: gid, x1: 0, y1: 0, x2: 0, y2: 1});
-          lg.appendChild(el('stop', {offset: '0%', 'stop-color': col(i), 'stop-opacity': .28})); lg.appendChild(el('stop', {offset: '100%', 'stop-color': col(i), 'stop-opacity': 0}));
+          lg.appendChild(el('stop', {offset: '0%', 'stop-color': col(i), 'stop-opacity': .42})); lg.appendChild(el('stop', {offset: '100%', 'stop-color': col(i), 'stop-opacity': 0}));
           defs.appendChild(lg);
           svg.appendChild(el('path', {d: linea + `L${X(s.pts[s.pts.length - 1][0]).toFixed(1)} ${m.t + ih}L${X(s.pts[0][0]).toFixed(1)} ${m.t + ih}Z`, fill: `url(#${gid})`, class: 'sg-area'}));
         }
-        svg.appendChild(el('path', {d: linea, fill: 'none', stroke: col(i), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', pathLength: 1, class: 'sg-traza sg-brilla', style: `color:${col(i)}`}));
+        svg.appendChild(el('path', {d: linea, fill: 'none', stroke: col(i), 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', pathLength: 1, class: 'sg-traza sg-brilla', style: `color:${col(i)}`}));
       }
       if (s.pts.length <= 40) s.pts.forEach(p => svg.appendChild(el('circle', {cx: X(p[0]), cy: Y(p[1]), r: s.pts.length > 25 ? 2.5 : 3.5, fill: col(i), stroke: 'var(--sg-sup)', 'stroke-width': 2, class: 'sg-pto'})));
       // punto final con halo que late
@@ -264,17 +264,17 @@
       const lin = d.serie.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(''), gid = nid('c');
       const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'sg-chispa', 'aria-hidden': 'true'});
       const lg = el('linearGradient', {id: gid, x1: 0, y1: 0, x2: 0, y2: 1});
-      lg.appendChild(el('stop', {offset: '0%', 'stop-color': c, 'stop-opacity': .35})); lg.appendChild(el('stop', {offset: '100%', 'stop-color': c, 'stop-opacity': 0}));
+      lg.appendChild(el('stop', {offset: '0%', 'stop-color': c, 'stop-opacity': .5})); lg.appendChild(el('stop', {offset: '100%', 'stop-color': c, 'stop-opacity': 0}));
       const defs = el('defs'); defs.appendChild(lg); svg.appendChild(defs);
       svg.appendChild(el('path', {d: lin + `L${W} ${H}L0 ${H}Z`, fill: `url(#${gid})`, class: 'sg-area'}));
-      svg.appendChild(el('path', {d: lin, fill: 'none', stroke: c, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round', pathLength: 1, class: 'sg-traza'}));
+      svg.appendChild(el('path', {d: lin, fill: 'none', stroke: c, 'stroke-width': 2.5, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round', pathLength: 1, class: 'sg-traza'}));
       g.appendChild(svg);
       if (d.serieTxt) g.title = d.serieTxt;
     } else if (d.anillo != null) {
       const a = Math.max(0, Math.min(100, d.anillo)), R = 17, L = 2 * Math.PI * R;
       const svg = el('svg', {viewBox: '0 0 44 44', class: 'sg-anillo', 'aria-hidden': 'true'});
-      svg.appendChild(el('circle', {cx: 22, cy: 22, r: R, fill: 'none', stroke: 'var(--sg-pista)', 'stroke-width': 5}));
-      svg.appendChild(el('circle', {cx: 22, cy: 22, r: R, fill: 'none', stroke: c, 'stroke-width': 5, 'stroke-linecap': 'round', transform: 'rotate(-90 22 22)',
+      svg.appendChild(el('circle', {cx: 22, cy: 22, r: R, fill: 'none', stroke: 'var(--sg-pista)', 'stroke-width': 6}));
+      svg.appendChild(el('circle', {cx: 22, cy: 22, r: R, fill: 'none', stroke: c, 'stroke-width': 6, 'stroke-linecap': 'round', transform: 'rotate(-90 22 22)',
         'stroke-dasharray': `${(L * a / 100).toFixed(1)} ${L.toFixed(1)}`, class: 'sg-anillo-v', style: `--L:${L.toFixed(1)}`}));
       g.appendChild(svg); g.classList.add('sg-mo-g-anillo');
     }
