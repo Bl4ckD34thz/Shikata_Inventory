@@ -362,6 +362,7 @@
 
 <h5 id="mapa"><i class="bi bi-share me-2"></i>Mapa de relaciones</h5>
 <p>Menú <b>Inventario → Mapa de relaciones</b>. Es un <b>grafo de puntos</b>: cada cosa es un punto y cada relación es una línea. Los puntos se acomodan solos, como si las líneas fueran resortes, así que lo que está relacionado queda junto. Se arma con lo que ya juntaron los otros menús; no se conecta a ningún servidor.</p>
+<p>Arriba eliges cómo verlo: «Puntitos» o «Tarjetas». En «Tarjetas» todo va en columnas, de izquierda a derecha, con zoom, minimapa y pantalla completa. Si hay muchos servidores, cada tarjeta dice cuántos tiene; haz clic en ella y elige «Ver sus servidores», o búscalos por nombre. En Clusters, una línea roja avisa que dos nodos del mismo cluster corren en el mismo host.</p>
 <ul>
 <li><b>Infraestructura:</b> sitio → clúster vSphere → host ESX → servidor (barrido de VMware). Cada «flor» es un host ESX con sus VMs alrededor. Los servidores que no son VMware cuelgan directo de su sitio.</li>
 <li><b>Clusters:</b> cada cluster (Pacemaker, Oracle RAC…) con sus nodos y el host ESX donde corre cada nodo. Si dos nodos del mismo cluster van al mismo host ESX, una caída de ese host tira el cluster completo.</li>

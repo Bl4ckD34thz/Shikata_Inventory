@@ -64,6 +64,63 @@ class Tarjetas
         return self::armar($nodos, $ligas, true);
     }
 
+    /** Vistas del Mapa de relaciones en tarjetas: tipo => [nombre, color, ícono] y tipo de línea => [nombre, color] */
+    private const MAPA_TIPOS = ['ubi' => ['Sitio / clúster vSphere', 'var(--sg-5)', 'geo-alt'], 'sit' => ['Sitio', 'var(--sg-3)', 'geo-alt'], 'clu' => ['Cluster', 'var(--sg-3)', 'diagram-3'], 'cat' => ['Tipo de software', 'var(--sg-5)', 'tags'],
+        'sw' => ['Software', 'var(--sg-4)', 'boxes'], 'app' => ['Aplicativo', 'var(--sg-5)', 'grid-1x2'], 'esx' => ['Host ESX', 'var(--sg-2)', 'hdd-rack'], 'srv' => ['Servidor', 'var(--sg-1)', 'hdd']];
+    private const MAPA_LIGAS = ['ubi' => ['Contiene', 'var(--sg-5)'], 'esx' => ['Corre en ese host', 'var(--sg-2)'], 'nodo' => ['Nodo del cluster', 'var(--sg-3)'], 'junto' => ['Dos nodos del cluster en el mismo host', 'var(--sg-crit)'], 'sw' => ['Instalado en', 'var(--sg-4)'], 'app' => ['Servidor del aplicativo', 'var(--sg-1)'], 'sit' => ['Presente en el sitio', 'var(--sg-3)']];
+    private const MAPA_COL = ['infra' => ['ubi' => 0, 'esx' => 2, 'srv' => 3], 'clusters' => ['clu' => 0, 'srv' => 1, 'esx' => 2], 'software' => ['cat' => 0, 'sw' => 1, 'srv' => 2], 'aplicativo' => ['sit' => 0, 'app' => 1, 'srv' => 2]];
+    /** Con más servidores que esto no se dibuja uno por uno: se cuentan en la tarjeta que los contiene y se abren desde ahí */
+    private const MAPA_SUELTOS = 60, MAPA_TARJETAS = 120, MAPA_BUSCA = 40;
+
+    /** Mapa de relaciones en tarjetas. $g = Mapa::datos(); $foco = una tarjeta (con lo que tiene arriba y abajo) o $busca = texto; $url arma la liga a otra selección. */
+    public static function mapa(array $g, string $vista, string $foco, string $busca, callable $url): array
+    {
+        $n = array_column($g['nodos'], null, 'id'); $todos = $n; $lg = []; $sal = $ent = [];
+        $une = function (string $a, string $b, string $tp, int $c = 1) use (&$lg, &$sal, &$ent) { $lg["$a>$b"] ??= ['s' => $a, 't' => $b, 'n' => 0, 'tp' => $tp, 'sv' => []]; $lg["$a>$b"]['n'] += $c; $sal[$a][$b] = $ent[$b][$a] = 1; };
+        foreach ($g['ligas'] as [$a, $b]) $une($a, $b, $n[$b]['t'] === 'esx' && $vista === 'clusters' ? 'esx' : ['ubi' => 'ubi', 'esx' => 'esx', 'clu' => 'nodo', 'sw' => 'sw', 'app' => 'app'][$n[$a]['t']] ?? 'ubi');
+        // Primera columna que el mapa de puntos no trae: tipo de software, y sitio del aplicativo
+        if ($vista === 'software') foreach ($n as $id => $x) if ($x['t'] === 'sw') { $k = 'k:' . $x['d']; $n[$k] ??= ['id' => $k, 't' => 'cat', 'l' => $x['d']]; $une($k, (string) $id, 'ubi', count($sal[$id] ?? [])); }
+        if ($vista === 'aplicativo') foreach ($g['ligas'] as [$a, $b]) { $k = 't:' . $n[$b]['sitio']; $n[$k] ??= ['id' => $k, 't' => 'sit', 'l' => $n[$b]['sitio']]; $une($k, $a, 'sit'); }
+        if ($vista === 'clusters') foreach ($n as $k => $x) if ($x['t'] === 'clu') {
+            $por = []; foreach ($sal[$k] ?? [] as $s => $_) foreach ($sal[$s] ?? [] as $e => $_2) $por[$e][] = $s;
+            foreach ($por as $e => $ss) if (count($ss) > 1) foreach ($ss as $s) $lg["$s>$e"]['tp'] = 'junto';
+        }
+        $sigue = function (string $de, array $por): array { $v = []; $p = [$de]; while ($p) { $x = array_pop($p); foreach ($por[$x] ?? [] as $y => $_) if (!isset($v[$y])) { $v[$y] = 1; $p[] = (string) $y; } } return $v; };
+
+        $yo = [];
+        if ($foco !== '' && isset($n[$foco])) $yo[$foco] = 1;
+        elseif ($busca !== '') foreach ($n as $id => $x) if (mb_stripos($x['l'], $busca) !== false && count($yo) < self::MAPA_BUSCA) $yo[$id] = 1;
+        if ($yo || $busca !== '' || $foco !== '') { $ve = []; foreach ($yo as $id => $_) $ve += [$id => 1] + $sigue((string) $id, $sal) + $sigue((string) $id, $ent); $n = array_intersect_key($n, $ve); }
+        $deN = []; foreach ($n as $id => $x) if ($x['t'] !== 'srv') $deN[$id] = array_filter($sigue((string) $id, $sal) + $sigue((string) $id, $ent), fn($_, $s) => ($todos[$s]['t'] ?? '') === 'srv', ARRAY_FILTER_USE_BOTH);
+        $grande = !$yo || array_filter($yo, fn($_, $id) => in_array($n[$id]['t'], ['ubi', 'cat', 'sit'], true), ARRAY_FILTER_USE_BOTH);
+        $junta = $grande && count(array_filter($n, fn($x) => $x['t'] === 'srv')) > self::MAPA_SUELTOS;
+        if ($junta) {
+            if ($vista === 'clusters') foreach ($n as $k => $x) if ($x['t'] === 'clu') foreach ($sal[$k] ?? [] as $s => $_) foreach ($sal[$s] ?? [] as $e => $_2) { $une((string) $k, (string) $e, 'esx'); if ($lg["$k>$e"]['n'] > 1) $lg["$k>$e"]['tp'] = 'junto'; }
+            $n = array_filter($n, fn($x) => $x['t'] !== 'srv');
+        }
+
+        $peso = ['crit' => 3, 'warn' => 2, 'ok' => 1, '_' => 0]; $nodos = [];
+        foreach ($n as $id => $x) {
+            $ss = $x['t'] === 'srv' ? [$id => 1] : $deN[$id]; $e = '_'; $prod = false; $ce = [];
+            foreach ($ss as $s => $_) { $z = $x['t'] === 'srv' ? $x : ($todos[$s] ?? null); if (!$z) continue; $q = self::salud($z['sal'] ?? null); $ce[$q] = ($ce[$q] ?? 0) + 1; if ($peso[$q] > $peso[$e]) $e = $q; if (!empty($z['prod'])) $prod = true; }
+            if ($x['t'] === 'esx' && ($x['reb'] ?? '') === 'caido') $e = 'crit';
+            $nodos[$id] = ['l' => $x['l'], 'tipo' => $x['t'], 'e' => in_array($x['t'], ['sw', 'cat'], true) ? null : $e, 'prod' => $prod, 'h' => $x['h'] ?? null, 'g' => count($ss),
+                'pie' => $x['t'] === 'srv' ? (string) ($x['so'] ?? '') : count($ss) . ' ' . I18n::t('servidor(es)'), 'col' => $x['t'] === 'ubi' && str_starts_with((string) $id, 'v:') ? 1 : self::MAPA_COL[$vista][$x['t']]]
+                + (isset($yo[$id]) ? ['yo' => 1] : []) + ($x['t'] !== 'srv' && !empty($ce[$e]) ? ['ec' => $ce[$e]] : []) + ($x['t'] !== 'srv' && !isset($yo[$id]) ? ['f' => $x['t'] === 'sit' ? $url(['sitio' => $x['l']]) : $url(['foco' => $id])] : []);
+        }
+        $total = count($nodos);
+        uksort($nodos, fn($a, $b) => [!empty($nodos[$b]['yo']), $nodos[$b]['tipo'] !== 'srv', $peso[$nodos[$b]['e'] ?? '_'], $nodos[$b]['g'], $nodos[$a]['l']] <=> [!empty($nodos[$a]['yo']), $nodos[$a]['tipo'] !== 'srv', $peso[$nodos[$a]['e'] ?? '_'], $nodos[$a]['g'], $nodos[$b]['l']]);
+        $nodos = array_slice($nodos, 0, self::MAPA_TARJETAS, true);
+        $lg = array_filter($lg, fn($l) => isset($nodos[$l['s']], $nodos[$l['t']])); $tn = $tt = []; $t = fn(string $s) => I18n::t($s);
+        foreach ($lg as &$l) { $tt[$l['tp']] = 1; if ($l['n'] > 1) $l['sv'] = [$l['n'] . ' ' . $t('servidor(es)')]; } unset($l);
+        $r = []; foreach ($nodos as $id => $x) { $tn[$x['tipo']] = 1; $r[] = ['id' => (string) $id] + $x; }
+        $tipos = []; foreach (self::MAPA_TIPOS as $k => [$nom, $c, $i]) if (isset($tn[$k])) $tipos[$k] = [$t($nom), $c, $i];
+        $tls = []; foreach (self::MAPA_LIGAS as $k => [$nom, $c]) if (isset($tt[$k])) $tls[$k] = [$t($nom), $c];
+        return ['nodos' => $r, 'ligas' => array_values($lg), 'tipos' => $tipos, 'tiposLiga' => $tls, 'porColumna' => self::POR_COLUMNA, 'faltan' => $total - count($r), 'faltanLigas' => 0, 'sueltas' => 1, 'junta' => $junta, 'foco' => $foco !== '' ? ($n[$foco]['l'] ?? $foco) : $busca,
+            'txt' => ['loconsumen' => $t($vista === 'infra' ? 'Está en' : 'Viene de'), 'consume' => $t($vista === 'infra' ? 'Contiene' : 'Lleva a'), 'abrir' => $t('Abrir'), 'dentro' => $t('Ver sus servidores'),
+                'faltanTx' => $t('tarjetas no caben: filtra por sitio, busca por nombre o abre una tarjeta'), 'vacio' => $t('Nada coincide con lo que buscas o todavía no hay datos.')] + self::txt(false)];
+    }
+
     private static function salud(?string $s): string
     {
         static $ve = null; $ve ??= Permisos::puedeEn('salud', Permisos::VER);
@@ -93,9 +150,15 @@ class Tarjetas
         $tipos = []; foreach (Dependencias::TIPOS + ['app' => ['Aplicativo', 'var(--sg-1)']] as $k => [$nom, $c]) if (isset($tn[$k])) $tipos[$k] = [$t($nom), $c, self::ICONOS[$k]];
         $tls = []; foreach (self::LIGAS as $k => [$nom, $c]) if (isset($tt[$k])) $tls[$k] = [$t($nom), $c];
         return ['nodos' => $r, 'ligas' => $ls, 'tipos' => $tipos, 'tiposLiga' => $tls, 'porColumna' => self::POR_COLUMNA, 'faltan' => $total - count($r), 'faltanLigas' => $tl - count($ls),
-            'txt' => ['crit' => $t('Crítico'), 'warn' => $t('Advertencia'), 'ok' => $t('Sano'), '_' => $t('sin healthcheck'), 'con' => $t('conexiones'), 'consume' => $t('Depende de'), 'loconsumen' => $t('Lo consumen'), 'abrir' => $t($app ? 'Abrir el grupo' : 'Ver su impacto'),
+            'txt' => self::txt($app)];
+    }
+
+    private static function txt(bool $app): array
+    {
+        $t = fn(string $s) => I18n::t($s);
+        return ['crit' => $t('Crítico'), 'warn' => $t('Advertencia'), 'ok' => $t('Sano'), '_' => $t('sin healthcheck'), 'con' => $t('conexiones'), 'consume' => $t('Depende de'), 'loconsumen' => $t('Lo consumen'), 'abrir' => $t($app ? 'Abrir el grupo' : 'Ver su impacto'),
                 'vuelta' => $t('de regreso'), 'mas' => $t('Acercar'), 'menos' => $t('Alejar'), 'ajustar' => $t('Ver todo'), 'pantalla' => $t('Pantalla completa'), 'salir' => $t('Salir de pantalla completa (Esc)'), 'cerrar' => $t('Cerrar'), 'mapa' => $t('Vista general'),
-                'faltan' => $t('tarjetas y'), 'faltanLigas' => $t('líneas con menos tráfico no se dibujan'), 'vacio' => $t($app ? 'No se ve comunicación entre aplicativos. Captura el aplicativo de los servidores o arma grupos.' : 'Todavía no se ve comunicación. Mide las dependencias para llenarlo.')]];
+                'faltan' => $t('tarjetas y'), 'faltanLigas' => $t('líneas con menos tráfico no se dibujan'), 'vacio' => $t($app ? 'No se ve comunicación entre aplicativos. Captura el aplicativo de los servidores o arma grupos.' : 'Todavía no se ve comunicación. Mide las dependencias para llenarlo.')];
     }
 
     /** Nivel de cada tarjeta: el camino más largo desde quien consume. Las ligas que cierran un ciclo se marcan «v» y no cuentan. */

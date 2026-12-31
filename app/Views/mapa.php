@@ -10,7 +10,7 @@ $estados = [
             'ok' => ['Arrancó hace más de 7 días', 'var(--sg-ok)'], '_' => ['Sin dato de arranque', 'var(--sg-neutro)']],
 ];
 $cuenta = array_count_values(array_column($g['nodos'], 't'));
-$q = fn(array $c) => '/mapa?' . http_build_query(array_filter(array_merge(['vista' => $vista, 'sitio' => $f['sitio'], 'cat' => $f['cat']], $c), fn($v) => $v !== ''));
+$q = fn(array $c) => '/mapa?' . http_build_query(array_filter(array_merge(['vista' => $vista, 'forma' => $forma, 'sitio' => $f['sitio'], 'cat' => $f['cat']], $c), fn($v) => $v !== ''));
 $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn($a, $b) => $b['k'] <=> $a['k']);
 ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -19,8 +19,11 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
       <li class="nav-item"><a class="nav-link py-1 <?= $k === $vista ? 'active' : '' ?>" href="<?= e($q(['vista' => $k, 'cat' => ''])) ?>"><i class="bi bi-<?= $i ?> me-1"></i><?= e($t) ?></a></li>
     <?php endforeach ?>
   </ul>
-  <form class="d-flex flex-wrap gap-2 ms-auto" method="get" action="/mapa">
-    <input type="hidden" name="vista" value="<?= e($vista) ?>">
+  <form class="d-flex flex-wrap align-items-center gap-2 ms-auto" method="get" action="/mapa">
+    <input type="hidden" name="vista" value="<?= e($vista) ?>"><?php if ($forma): ?><input type="hidden" name="forma" value="<?= e($forma) ?>"><?php endif ?>
+    <div class="btn-group btn-group-sm" role="group"><?php foreach (['' => ['share', 'Puntitos'], 'tarjetas' => ['diagram-3', 'Tarjetas']] as $k => [$ic, $tx]): $on = $k === $forma; ?>
+      <a class="btn btn-<?= $on ? '' : 'outline-' ?>primary" <?= $on ? 'aria-current="true" ' : '' ?>href="<?= e($q(['forma' => $k])) ?>"><i class="bi bi-<?= $ic ?> me-1"></i><span><?= $tx ?></span></a><?php endforeach ?></div>
+    <?php if ($forma): ?><div class="input-group input-group-sm" style="width:220px"><span class="input-group-text"><i class="bi bi-search"></i></span><input name="q" class="form-control" value="<?= e($busca) ?>" placeholder="Buscar servidor, host…" aria-label="Buscar en el mapa"></div><?php endif ?>
     <select name="sitio" class="form-select form-select-sm w-auto" onchange="this.form.submit()" aria-label="Sitio">
       <option value="">Todos los sitios</option>
       <?php foreach ($g['sitios'] as $s): ?><option <?= $s === $f['sitio'] ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach ?>
@@ -33,6 +36,12 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
     <?php endif ?>
   </form>
 </div>
+<?php if ($tarjetas): ?>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2 small"><span class="text-body-secondary"><?= e(Mapa::VISTAS[$vista][2]) ?></span>
+  <?php if ($tarjetas['foco'] !== ''): ?><span class="badge text-bg-primary fw-normal py-2">Viendo <b><?= e($tarjetas['foco']) ?></b></span><a class="btn btn-sm btn-outline-secondary" href="<?= e($q([])) ?>"><i class="bi bi-arrow-left me-1"></i>Volver a todo</a><?php endif ?>
+  <?php if ($tarjetas['junta']): ?><span class="text-body-secondary"><i class="bi bi-info-circle me-1"></i>Los servidores van contados en cada tarjeta; haz clic en una y elige «Ver sus servidores».</span><?php endif ?></div>
+<div class="tj-mapa"><?php require __DIR__ . '/dependencias/_tarjetas.php' ?></div>
+<?php return; endif ?>
 
 <div class="row g-3 sg-pantalla" id="mZona">
   <div class="col-xl-9">

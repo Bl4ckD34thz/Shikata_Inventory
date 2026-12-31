@@ -5,7 +5,7 @@
 
   window.ShikataTarjetas = (box, d) => {
     const T = d.txt, N = d.nodos, por = new Map(N.map(n => [n.id, n])), L = d.ligas.filter(l => por.has(l.s) && por.has(l.t));
-    if (!L.length) { box.innerHTML = `<div class="sg-vacio"><i class="bi bi-diagram-3"></i><div>${esc(T.vacio)}</div></div>`; return; }
+    if (!N.length || (!L.length && !d.sueltas)) { box.innerHTML = `<div class="sg-vacio"><i class="bi bi-diagram-3"></i><div>${esc(T.vacio)}</div></div>`; return; }
     N.forEach(n => { n.ent = []; n.sal = []; }); L.forEach(l => { por.get(l.s).sal.push(l); por.get(l.t).ent.push(l); });
 
     /* ---------- acomodo: columnas por nivel; dentro, cerca de sus vecinos ---------- */
@@ -20,7 +20,7 @@
 
     const tarjeta = n => { const [tn, c, ic] = d.tipos[n.tipo];
       return `<div class="tj${n.yo ? ' tj-yo' : ''}" tabindex="0" role="button" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;--c:${c}" title="${esc(n.l)}"><div class="tj-1"><i class="bi bi-${ic}"></i><span>${esc(tn)}</span>${n.prod ? '<b>PROD</b>' : ''}</div><div class="tj-2">${esc(n.l)}</div>`
-        + `<div class="tj-3">${n.e ? `<em><i style="background:${EST[n.e]}"></i>${esc(T[n.e])}</em>` : ''}<span>${esc(n.pie || num(n.g) + ' ' + T.con)}</span></div></div>`; };
+        + `<div class="tj-3">${n.e ? `<em><i style="background:${EST[n.e]}"></i>${esc(T[n.e])}${n.ec ? ' · ' + num(n.ec) : ''}</em>` : ''}<span>${esc(n.pie || num(n.g) + ' ' + T.con)}</span></div></div>`; };
     const trazo = l => { const a = por.get(l.s), b = por.get(l.t), x0 = a.x + AN, y0 = a.y + AL / 2, y1 = b.y + AL / 2;
       if (b.x > a.x + AN) { const m = Math.max(40, (b.x - x0) / 2); return `M${x0} ${y0}C${x0 + m} ${y0} ${b.x - m} ${y1} ${b.x - 5} ${y1}`; }
       if (b.x === a.x) return `M${x0} ${y0}C${x0 + 60} ${y0} ${x0 + 60} ${y1} ${x0 + 5} ${y1}`;                       // misma columna: por fuera
@@ -32,7 +32,7 @@
       + `<div class="tj-ley"><div>${Object.values(d.tipos).map(([n, c, ic]) => `<span style="--c:${c}"><i class="bi bi-${ic}"></i>${esc(n)}</span>`).join('')}</div><div class="tj-ll">${Object.values(d.tiposLiga).map(([n, c]) => `<span><u style="border-color:${c}"></u>${esc(n)}</span>`).join('')}${hayV ? `<span><u class="tj-dash"></u>${esc(T.vuelta)}</span>` : ''}</div></div>`
       + `<div class="tj-det d-none"></div><div class="tj-z"><button type="button" data-z="1" title="${esc(T.mas)}" aria-label="${esc(T.mas)}"><i class="bi bi-plus-lg"></i></button><button type="button" data-z="-1" title="${esc(T.menos)}" aria-label="${esc(T.menos)}"><i class="bi bi-dash-lg"></i></button><button type="button" data-z="0" title="${esc(T.ajustar)}" aria-label="${esc(T.ajustar)}"><i class="bi bi-aspect-ratio"></i></button><button type="button" id="tPantalla" data-z="p"></button></div>`
       + `<div class="tj-mini" title="${esc(T.mapa)}"><svg viewBox="-30 -30 ${ancho + 60} ${alto + 60}">${N.map(n => `<rect x="${n.x}" y="${n.y}" width="${AN}" height="${AL}" rx="8" style="fill:${d.tipos[n.tipo][1]}"/>`).join('')}<rect class="tj-vp"/></svg></div></div>`
-      + (d.faltan > 0 || d.faltanLigas > 0 ? `<div class="tj-pie">+${num(d.faltan)} ${esc(T.faltan)} ${num(d.faltanLigas)} ${esc(T.faltanLigas)}</div>` : '');
+      + (d.faltan > 0 || d.faltanLigas > 0 ? `<div class="tj-pie">+${num(d.faltan)} ${T.faltanTx ? esc(T.faltanTx) : `${esc(T.faltan)} ${num(d.faltanLigas)} ${esc(T.faltanLigas)}`}</div>` : '');
 
     /* ---------- zoom, arrastre y minimapa ---------- */
     const lz = box.querySelector('.tj-lz'), m = box.querySelector('.tj-m'), vp = box.querySelector('.tj-vp'), mini = box.querySelector('.tj-mini svg'), det = box.querySelector('.tj-det');
@@ -58,7 +58,7 @@
       L.forEach((l, i) => { const s = n && (l.s === n.id || l.t === n.id); pl[i].classList.toggle('on', !!s); if (s) { on.add(l.s); on.add(l.t); } }); el.forEach((e, id) => e.classList.toggle('on', on.has(id))); };
     const lista = (t, ls, k) => !ls.length ? '' : `<div class="fw-semibold mt-2">${esc(t)} <span class="badge text-bg-light border">${ls.length}</span></div>` + [...ls].sort((a, b) => b.n - a.n).map(l => `<div class="mt-1"><a href="#" data-ir="${esc(l[k])}">${esc(por.get(l[k]).l)}</a><div class="text-body-secondary">${esc(l.sv.join(', '))}</div></div>`).join('');
     const elegir = n => { fijo = n && n !== fijo ? n : null; foco(fijo); det.classList.toggle('d-none', !fijo); if (!fijo) return;
-      det.innerHTML = `<button type="button" class="btn-close float-end" aria-label="${esc(T.cerrar)}"></button><div class="fw-bold text-break">${esc(n.l)}</div><div class="text-body-secondary">${esc(d.tipos[n.tipo][0])}${n.pie ? ' · ' + esc(n.pie) : ''}</div>` + (n.h ? `<a class="btn btn-sm btn-outline-primary mt-2" href="${esc(n.h)}">${esc(T.abrir)}</a>` : '') + lista(T.loconsumen, n.ent, 's') + lista(T.consume, n.sal, 't'); };
+      det.innerHTML = `<button type="button" class="btn-close float-end" aria-label="${esc(T.cerrar)}"></button><div class="fw-bold text-break">${esc(n.l)}</div><div class="text-body-secondary">${esc(d.tipos[n.tipo][0])}${n.pie ? ' · ' + esc(n.pie) : ''}</div>` + (n.h ? `<a class="btn btn-sm btn-outline-primary mt-2" href="${esc(n.h)}">${esc(T.abrir)}</a>` : '') + (n.f ? `<a class="btn btn-sm btn-primary mt-2 ms-1" href="${esc(n.f)}">${esc(T.dentro)}</a>` : '') + lista(T.loconsumen, n.ent, 's') + lista(T.consume, n.sal, 't'); };
     m.addEventListener('pointerover', ev => { const e = ev.target.closest('.tj'); if (e && !fijo && !arr) foco(por.get(e.dataset.id)); });
     m.addEventListener('pointerout', ev => { if (!fijo && ev.target.closest('.tj')) foco(null); });
     lz.addEventListener('click', ev => { if (movio || ev.target.closest('.tj-det,.tj-z,.tj-mini,.tj-ley')) return; const e = ev.target.closest('.tj'); elegir(e ? por.get(e.dataset.id) : null); });

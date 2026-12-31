@@ -258,3 +258,4 @@ a.sal-sede:hover { border-color:var(--bs-primary); color:var(--sg-tinta); }
 @media (max-width:700px) { .tj-mini { display:none; } .tj-lz { height:520px; } }
 .shk-tj:fullscreen, .shk-tj.sg-pantalla-fija { display:flex; flex-direction:column; padding:0; border:0; border-radius:0; overflow:hidden; background:var(--sg-sup); }
 .shk-tj:fullscreen .tj-lz, .shk-tj.sg-pantalla-fija .tj-lz { flex:1; height:auto !important; min-height:0; }
+.tj-mapa .tj-lz { height:calc(100vh - 250px); min-height:480px; }
