@@ -106,6 +106,31 @@ class Salud
         return $r;
     }
 
+    /** Sitio de cada servidor: [id => [clave, nombre]]. Es el vCenter de su VM; físicos, GCP y demás van por su sitio. */
+    public static function sedes(int $cuenta): array
+    {
+        $r = [];
+        foreach (Descubrimiento::mapa($cuenta) as $sid => $m) $r[$sid] = $m['sitio'] !== '' ? ['x-' . Csd::normal($m['sitio']), $m['sitio']] : ['x-sin', 'Sin vCenter'];
+        foreach (DB::all('SELECT s.id, vc.id vid, vc.nombre FROM servidores s JOIN vm_vmware v ON v.id = s.vm_id JOIN vcenters vc ON vc.id = v.vcenter_id WHERE s.cuenta_id = ?', [$cuenta]) as $x) $r[$x['id']] = ['vc' . $x['vid'], $x['nombre']];
+        return $r;
+    }
+
+    /** Estado de la flota en cada día con healthcheck: cada servidor cuenta con lo último que se sabía de él ese día */
+    public static function porDia(int $cuenta, array $servidores, int $dias = 14): array
+    {
+        $r = ['x' => [], 'CRIT' => [], 'WARN' => [], 'OK' => [], 'ERROR' => []];
+        $de = array_flip($servidores); $filas = [];
+        foreach (DB::all("SELECT servidor_id, substr(fecha, 1, 10) d, estado, peor FROM sal_escaneos WHERE cuenta_id = ? AND modo IN ('todo','general') ORDER BY id", [$cuenta]) as $e)
+            if (isset($de[$e['servidor_id']])) $filas[$e['d']][] = $e;
+        ksort($filas); $est = [];
+        foreach ($filas as $d => $l) {
+            foreach ($l as $e) $est[$e['servidor_id']] = $e['estado'] !== 'ok' ? 'ERROR' : (in_array($e['peor'], ['CRIT', 'WARN'], true) ? $e['peor'] : 'OK');
+            $n = array_count_values($est); $r['x'][] = substr($d, 8, 2) . '/' . substr($d, 5, 2);
+            foreach (['CRIT', 'WARN', 'OK', 'ERROR'] as $k) $r[$k][] = $n[$k] ?? 0;
+        }
+        return array_map(fn($v) => array_slice($v, -$dias), $r);
+    }
+
     /** Servidores que se pueden revisar (cualquier Linux con credencial) con su sitio y ambiente */
     public static function revisables(int $cuenta): array { return Descubrimiento::escaneables($cuenta); }
 
@@ -251,10 +276,12 @@ class Salud
         $ult = array_filter(self::ultimos($cuenta), fn($e) => !$servidor || (int) $e['servidor_id'] === $servidor);
         if ($servidor) $sis = null;   // Linux y Windows por separado (un solo servidor: el suyo)
         if ($sis) $ult = Sistema::filtrarLlaves($ult, $cuenta, $sis);
+        $nomSede = '';
+        if ($sede !== '' && !$servidor) { $sd = self::sedes($cuenta); $ult = array_filter($ult, fn($sid) => ($sd[$sid][0] ?? '') === $sede, ARRAY_FILTER_USE_KEY); foreach ($sd as $x) if ($x[0] === $sede) { $nomSede = $x[1]; break; } }
         $res = self::resultados(array_column(array_filter($ult, fn($e) => $e['estado'] === 'ok'), 'id'), false);
         $map = Descubrimiento::mapa($cuenta);
         $f = array_column($ult, 'fecha');
-        $r = ['titulo' => 'Healthcheck de servidores' . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . ($sis === 'todos' ? 'Linux y Windows' : Sistema::NOMBRES[$sis][0]) : ''),
+        $r = ['titulo' => 'Healthcheck de servidores' . ($servidor && $ult ? ' · ' . reset($ult)['host'] : '') . ($sis ? ' · ' . ($sis === 'todos' ? 'Linux y Windows' : Sistema::NOMBRES[$sis][0]) : '') . ($nomSede !== '' ? " · $nomSede" : ''),
             'subtitulo' => count($ult) . ' servidor(es) · ' . ($f ? substr(min($f), 0, 16) . (substr(max($f), 0, 10) !== substr(min($f), 0, 10) ? ' al ' . substr(max($f), 0, 16) : '') : '—') . ' · solo lectura',
             'resumen' => [['Servidores', (string) count($ult), 'primary'], ['Con críticos', (string) count(array_filter($ult, fn($e) => $e['peor'] === 'CRIT')), 'danger'],
                 ['Con advertencias', (string) count(array_filter($ult, fn($e) => $e['peor'] === 'WARN')), 'warning'], ['Sin respuesta', (string) count(array_filter($ult, fn($e) => $e['estado'] !== 'ok')), 'secondary']], 'secciones' => []];

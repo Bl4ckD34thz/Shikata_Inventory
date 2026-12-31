@@ -216,3 +216,11 @@ a.sal-sede:hover { border-color:var(--bs-primary); color:var(--sg-tinta); }
 .sg-ley i.sal-ley { width:auto; height:auto; color:color-mix(in srgb, var(--c, var(--sg-tinta)) 72%, var(--sg-tinta)); }
 .sal-nota { font-size:.8rem; white-space:normal; word-break:break-word; margin-top:.15rem; padding:.3rem .5rem; border-radius:.4rem; border-left:3px solid var(--bs-primary); background:var(--bs-tertiary-bg); }
 .sal-nota-p { font-size:.7rem; color:var(--sg-tinta2); }
+.sg-bh-p { display:flex; } .sg-bh-p span:not(:last-child) { border-radius:0; margin-right:1px; } .sg-bh-p span { flex:none; }
+/* Healthcheck: área × sitio. Un solo tono: más intenso = mayor parte de los servidores del sitio */
+.sal-k { display:flex; align-items:center; justify-content:center; gap:.45rem; height:30px; border-radius:5px; color:var(--sg-tinta); text-decoration:none; font-variant-numeric:tabular-nums; background:color-mix(in srgb, var(--sg-1) var(--p), transparent); border:1px solid transparent; }
+.sal-k:hover { border-color:var(--sg-1); color:var(--sg-tinta); } .sal-k-c { font-size:.72rem; } .sal-k-c i { color:var(--sg-crit); margin-right:.2rem; }
+.sal-k.sal-k { color:var(--sg-tinta); }
+/* Etiquetas largas (servidor + punto de montaje): la barra cede espacio y el nombre baja de renglón antes que cortarse */
+.sg-bh-largo .sg-bh-f { grid-template-columns:minmax(0,1fr) 28% auto; } .sg-bh-largo .sg-bh-l { white-space:normal; overflow-wrap:anywhere; line-height:1.2; }
+.sal-lista { max-height:220px; overflow:auto; }

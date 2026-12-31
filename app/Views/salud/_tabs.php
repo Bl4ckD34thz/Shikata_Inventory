@@ -17,8 +17,8 @@ $bEst = function (?string $e, ?string $txt = null): string {
     <?php foreach (($tab === 'clusters' ? ['clusters' => 'Healthcheck de clusters', 'general' => 'Healthcheck de servidores'] : ['general' => 'Healthcheck de servidores' . ($repQs ? ' (este servidor)' : ''), 'clusters' => 'Healthcheck de clusters']) as $t => $tt): ?>
       <li class="px-3 py-1"><div class="fw-semibold"><?= e($tt) ?></div>
         <div class="mt-1 d-flex gap-1">
-          <a class="btn btn-sm btn-outline-success py-0" href="/salud/reporte?tipo=<?= $t ?>&f=xlsx<?= e($t === 'general' ? $repQs : ($repCl ?? '')) ?>"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
-          <a class="btn btn-sm btn-outline-danger py-0" href="/salud/reporte?tipo=<?= $t ?>&f=pdf<?= e($t === 'general' ? $repQs : ($repCl ?? '')) ?>"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a></div></li>
+          <a class="btn btn-sm btn-outline-success py-0" href="/salud/reporte?tipo=<?= $t ?>&f=xlsx<?= e(($t === 'general' ? $repQs : '') . ($repCl ?? '')) ?>"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+          <a class="btn btn-sm btn-outline-danger py-0" href="/salud/reporte?tipo=<?= $t ?>&f=pdf<?= e(($t === 'general' ? $repQs : '') . ($repCl ?? '')) ?>"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a></div></li>
     <?php endforeach ?>
   </ul>
 </div>

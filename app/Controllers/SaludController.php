@@ -21,44 +21,62 @@ class SaludController extends Controller
         $sisN = Sistema::conteo(array_filter($srv, fn($s) => !$s['motivo'] || isset($ult[$s['id']])), $id);
         $srv = array_values(Sistema::filtrar($srv, $id));
         $ult = Sistema::filtrarLlaves($ult, $id);
-        $sisIds = implode(',', Sistema::ids($id)) ?: '0';
+        // Por sitio (vCenter): las fichas cuentan todos; lo demás, solo el escogido
+        $sd = Salud::sedes($id); $sedes = [];
+        foreach ($srv as $s) {
+            $e = $ult[$s['id']] ?? null; if ($s['motivo'] && !$e) continue;
+            [$k, $nom] = $sd[$s['id']] ?? ['x-sin', 'Sin vCenter'];
+            $sedes[$k] ??= ['nombre' => $nom, 'CRIT' => 0, 'WARN' => 0, 'OK' => 0, 'ERROR' => 0, 'NA' => 0];
+            $sedes[$k][!$e ? 'NA' : ($e['estado'] !== 'ok' ? 'ERROR' : (in_array($e['peor'], ['CRIT', 'WARN'], true) ? $e['peor'] : 'OK'))]++;
+        }
+        uksort($sedes, fn($a, $b) => [$a[0] === 'x', strtolower($sedes[$a]['nombre'])] <=> [$b[0] === 'x', strtolower($sedes[$b]['nombre'])]);
+        $vc = (string) $this->input('vc'); if (!isset($sedes[$vc])) $vc = '';
+        if ($vc !== '') {
+            $de = fn($sid) => ($sd[$sid][0] ?? 'x-sin') === $vc;
+            $srv = array_values(array_filter($srv, fn($s) => $de($s['id']))); $ult = array_filter($ult, $de, ARRAY_FILTER_USE_KEY);
+        }
+        $sisIds = implode(',', array_map('intval', array_keys($ult))) ?: '0';
         $ok = array_filter($ult, fn($e) => $e['estado'] === 'ok');
         $res = Salud::resultados(array_column($ok, 'id'), false);
         // revisiones con más servidores en crítico / advertencia (para la gráfica y el filtro)
-        $porRev = []; $malos = [];
+        $porRev = []; $malos = []; $mapa = []; $discos = [];
         foreach ($res as $eid => $l) foreach ($l as $x) {
+            if (str_starts_with($x['clave'], 'fs:') && preg_match('/^([\d.]+) ?%/', (string) $x['valor'], $mm))
+                $discos[] = ['sid' => (int) $x['servidor_id'], 'host' => $ult[$x['servidor_id']]['host'], 'fs' => substr($x['clave'], 3), 'pct' => (float) $mm[1], 'estado' => $x['estado'], 'detalle' => (string) $x['detalle']];
             if (!in_array($x['estado'], ['CRIT', 'WARN'], true)) continue;
             $f = Salud::familia($x['clave'], $x['revision']);
             $porRev[$f][$x['estado']][$x['servidor_id']] = 1;
             $malos[$x['servidor_id']][] = $x + ['familia' => $f];
+            $ks = $sd[$x['servidor_id']][0] ?? 'x-sin'; $mm = &$mapa[$x['grupo']][$ks][$x['servidor_id']]; $mm = Salud::peor($mm, $x['estado']); unset($mm);
         }
+        usort($discos, fn($a, $b) => [$b['pct'], $a['host']] <=> [$a['pct'], $b['host']]);
         $porRev = array_map(fn($x) => ['CRIT' => count($x['CRIT'] ?? []), 'WARN' => count($x['WARN'] ?? [])], $porRev);
         uasort($porRev, fn($a, $b) => [$b['CRIT'] + $b['WARN'], $b['CRIT']] <=> [$a['CRIT'] + $a['WARN'], $a['CRIT']]);
         // críticos que no estaban en el healthcheck anterior del mismo servidor
-        $nuevos = [];
+        $nuevos = []; $corregidos = [];
         $prev = DB::all("SELECT servidor_id, id FROM (SELECT servidor_id, id, ROW_NUMBER() OVER (PARTITION BY servidor_id ORDER BY id DESC) n FROM sal_escaneos
                          WHERE cuenta_id = ? AND estado = 'ok' AND modo IN ('todo','general') AND servidor_id IN ($sisIds)) WHERE n = 2", [$id]);
         if ($prev) {
             $antes = [];
-            foreach (DB::all("SELECT servidor_id, clave FROM sal_resultados WHERE estado = 'CRIT' AND escaneo_id IN (" . implode(',', array_map('intval', array_column($prev, 'id'))) . ')') as $x) $antes[$x['servidor_id']][$x['clave']] = 1;
+            foreach (DB::all("SELECT servidor_id, clave, revision, valor FROM sal_resultados WHERE estado = 'CRIT' AND grupo <> 'Cluster' AND escaneo_id IN (" . implode(',', array_map('intval', array_column($prev, 'id'))) . ')') as $x) $antes[$x['servidor_id']][$x['clave']] = $x;
             $conPrev = array_flip(array_column($prev, 'servidor_id'));
             foreach ($malos as $sid => $l) foreach ($l as $x) if ($x['estado'] === 'CRIT' && isset($conPrev[$sid]) && empty($antes[$sid][$x['clave']])) $nuevos[] = $x + ['host' => $ult[$sid]['host']];
+            // Corregido = estaba en crítico y ahora se volvió a revisar y salió bien (sin permiso o sin dato no cuenta)
+            foreach ($res as $l) foreach ($l as $x) if (in_array($x['estado'], ['OK', 'INFO'], true) && ($y = $antes[$x['servidor_id']][$x['clave']] ?? null)) $corregidos[] = $y + ['host' => $ult[$x['servidor_id']]['host']];
         }
-        // tendencia: por corrida, cuántos servidores quedaron en cada estado
-        $tend = DB::all("SELECT c.id, c.inicio, SUM(e.peor = 'CRIT') crit, SUM(e.peor = 'WARN') warn, SUM(e.peor IN ('OK','INFO')) ok, SUM(e.estado <> 'ok') err
-                         FROM corridas c JOIN sal_escaneos e ON e.corrida_id = c.id WHERE c.cuenta_id = ? AND c.tipo = 'sal' AND e.modo IN ('todo','general') AND e.servidor_id IN ($sisIds)
-                         GROUP BY c.id ORDER BY c.id DESC LIMIT 15", [$id]);
-        $f = (string) $this->input('f'); $rev = (string) $this->input('rev');
+        $tend = Salud::porDia($id, array_keys($ult));
+        $f = (string) $this->input('f'); $rev = (string) $this->input('rev'); $g = (string) $this->input('g'); if (!isset(Salud::GRUPOS[$g])) $g = '';
         usort($srv, fn($a, $b) => [-Salud::peso($ult[$a['id']]['peor'] ?? null) , isset($ult[$a['id']]) ? 0 : 1, strtolower($a['hostname'])] <=> [-Salud::peso($ult[$b['id']]['peor'] ?? null), isset($ult[$b['id']]) ? 0 : 1, strtolower($b['hostname'])]);
-        $srv = array_values(array_filter($srv, function ($s) use ($ult, $f, $rev, $malos) {
+        $srv = array_values(array_filter($srv, function ($s) use ($ult, $f, $rev, $g, $malos) {
             if ($s['motivo'] && !isset($ult[$s['id']])) return false;
             $e = $ult[$s['id']] ?? null;
             if ($f && (!$e || ($f === 'ERROR' ? $e['estado'] === 'ok' : $e['peor'] !== $f))) return false;
+            if ($g && !array_filter($malos[$s['id']] ?? [], fn($x) => $x['grupo'] === $g)) return false;
             if ($rev && !array_filter($malos[$s['id']] ?? [], fn($x) => $x['familia'] === $rev)) return false;
             return true;
         }));
         $this->render('salud/index', ['titulo' => 'Healthcheck', 'srv' => $srv, 'sisN' => $sisN, 'ult' => $ult, 'malos' => $malos, 'porRev' => $porRev, 'nuevos' => $nuevos,
-            'tend' => array_reverse($tend), 'creds' => $this->creds($id), 'f' => $f, 'rev' => $rev,
+            'corregidos' => $corregidos, 'sedes' => $sedes, 'vc' => $vc, 'g' => $g, 'mapa' => $mapa, 'discos' => array_slice($discos, 0, 10), 'tend' => $tend, 'creds' => $this->creds($id), 'f' => $f, 'rev' => $rev,
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'sal' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]),
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'sal' ORDER BY c.id DESC LIMIT 8", [$id])]);
     }

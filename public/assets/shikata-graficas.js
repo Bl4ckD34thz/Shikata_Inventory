@@ -132,17 +132,18 @@
     const items = d.items || [];
     if (!items.length) return vacio(box, d.vacio);
     const max = d.max || Math.max(...items.map(i => i.value)) || 1, suf = d.sufijo || '';
-    box.innerHTML = '<div class="sg-bh">' + items.map((it, i) => `
+    box.innerHTML = `<div class="sg-bh${d.largo ? ' sg-bh-largo' : ''}">` + items.map((it, i) => `
       <${it.href ? `a href="${esc(it.href)}"` : 'div'} class="sg-bh-f" data-i="${i}">
         <span class="sg-bh-l" title="${esc(it.label)}">${esc(it.label)}${it.badge ? ` <em class="sg-badge">${esc(it.badge)}</em>` : ''}</span>
-        <span class="sg-bh-p"><span style="width:${Math.max(.8, it.value / max * 100)}%;background:${it.color || 'var(--sg-1)'};animation-delay:${i * 45}ms"></span></span>
+        <span class="sg-bh-p">${(it.partes ? it.partes.filter(p => p.value > 0) : [it]).map(p => `<span style="width:${Math.max(.8, p.value / max * 100)}%;background:${p.color || 'var(--sg-1)'};animation-delay:${i * 45}ms"></span>`).join('')}</span>
         <b class="sg-bh-v" data-sg-cuenta="${it.value}" data-sg-dec="${Number.isInteger(it.value) ? 0 : 1}" data-sg-suf="${esc(suf)}">${num(it.value, 1)}${suf}</b>
       </${it.href ? 'a' : 'div'}>`).join('') + '</div>';
     box.querySelectorAll('.sg-bh-f').forEach(f => {
       const it = items[f.dataset.i];
-      f.addEventListener('mousemove', ev => verTip(ev, `<div class="sg-tip-t">${esc(it.label)}</div>` + fila(it.color || 'var(--sg-1)', d.serie || 'Valor', num(it.value, 1) + suf) + (it.nota ? `<div class="sg-tip-n">${esc(it.nota)}</div>` : '')));
+      f.addEventListener('mousemove', ev => verTip(ev, `<div class="sg-tip-t">${esc(it.label)}</div>` + (it.partes ? it.partes.map(p => p.value ? fila(p.color, p.label, num(p.value, 1) + suf) : '').join('') : fila(it.color || 'var(--sg-1)', d.serie || 'Valor', num(it.value, 1) + suf)) + (it.nota ? `<div class="sg-tip-n">${esc(it.nota)}</div>` : '')));
       f.addEventListener('mouseleave', ocultarTip);
     });
+    if (d.leyenda) box.insertAdjacentHTML('beforeend', leyenda(d.leyenda));
     contarTodo(box);
   }
 
