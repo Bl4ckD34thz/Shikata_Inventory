@@ -106,3 +106,10 @@
   .atl-sidebar .sidebar-menu .mn-it > .nav-link:hover { transform: none; }
   .atl-sidebar .sidebar-menu .mn-it > .nav-link.active::after, .mn-cnt.mn-vivo > i { animation: none; }
 }
+
+/* marca del menú: la misma imagen en todos los temas, también en los propios (por eso los !important: cada tema traía la suya) */
+html body .atl-sidebar .sidebar-brand .atl-brand.atl-brand-full { display: flex !important; align-items: center !important; justify-content: center !important; width: 100%; min-height: 68px; padding: 0 1.1rem !important; }
+html body .atl-sidebar .atl-brand.atl-brand-full::before, html body .atl-sidebar .atl-brand.atl-brand-full::after { content: none !important; display: none !important; }
+.atl-sidebar .shk-marca { display: block; width: 100%; max-width: 204px; height: auto; filter: drop-shadow(0 0 7px rgba(255,255,255,.22)); }
+[data-theme="atalaya-glass"] .atl-sidebar .shk-marca { filter: drop-shadow(0 1px 2px rgba(20,25,60,.45)); }
+@media (min-width: 992px) { html:not([data-menu="consola"]) body.sidebar-collapse:not(.sidebar-open) .atl-sidebar:not(:hover) .sidebar-brand .atl-brand.atl-brand-full { padding: 0 6px !important; } }

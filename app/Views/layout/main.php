@@ -236,7 +236,7 @@ s.textContent=c.map(function(k){return h+'.mn-it[data-g="'+k+'"]{max-height:0;op
     </nav>
     <div class="sidebar-brand">
       <a href="/" class="brand-link atl-brand atl-brand-full" title="<?= e(App\Services\Tema::producto(App\Services\Tema::actual())) ?>">
-        <img src="/assets/shikata-login-logo.png<?= $v('/assets/shikata-login-logo.png') ?>" alt="Shikata · Infrastructure · Security · Compliance" class="atl-logo-full">
+        <img src="/assets/shikata-marca.png<?= $v('/assets/shikata-marca.png') ?>" alt="Shikata" class="shk-marca" width="735" height="102">
       </a>
     </div>
     <div class="sidebar-wrapper">
