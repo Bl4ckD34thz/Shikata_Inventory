@@ -5,6 +5,7 @@
 - **Server health check**: filter by site (vCenter), fleet status per day, area × site map, most affected servers, fullest disks, and new / fixed criticals.
 - **Cluster health check**: clusters split by site (vCenter), cluster × check map, open alerts per day, how long each alert has been open, and a follow-up note per alert that closes on its own once a check confirms the fix on every affected node.
 - **Application group overview**: who the group talks to (same bow tie as Dependencies), related applications, what to look at first, where it runs and recent changes. Dependencies can now be measured from the group.
+- **Group overview as a dot map**: switch between Dots (the animated Dependencies map, group servers ringed) and Diagram.
 - Charts: stronger colors (still checked for color blindness), thicker bars, lines and rings, and a clearer area × site map.
 - **Cluster Name** column in Servers → Clusters: a free comment per cluster, kept across collections and included in the CSV.
 - **Patch status** (`/servidores/parches`): who is already patched since a date and who is missing, with Excel export. The patch date now comes from the last real batch of OS packages, not from any single package.

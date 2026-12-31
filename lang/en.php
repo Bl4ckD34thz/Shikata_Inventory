@@ -3287,4 +3287,10 @@ return [
     'Panorama' => 'Overview',
     ': lo primero que ves del grupo. Un moño como el de Dependencias (quién lo consume → por dónde entra → sus servidores → a dónde sale → de quién depende), los aplicativos con los que se comunica, qué atender primero (salud, vulnerabilidades, cuentas, cumplimiento), en qué hosts ESXi corre y qué cambió en 90 días. Necesita que midas sus dependencias:' => ': the first thing you see of the group. A bow tie like the one in Dependencies (who consumes it → where it comes in → its servers → where it goes out → who it depends on), the applications it talks to, what to look at first (health, vulnerabilities, accounts, compliance), which ESXi hosts it runs on and what changed in 90 days. It needs its dependencies measured:',
     'Escanear el grupo → Medir dependencias' => 'Scan the group → Measure dependencies',
+    'sin SSH, monitoreo ni agentes' => 'without SSH, monitoring or agents',
+    'Puntitos' => 'Dots',
+    'Diagrama' => 'Diagram',
+    'clic en un servidor para ver su detalle' => 'click a server to see its detail',
+    'Con anillo y nombre: servidores de este grupo. Las IP de fuera del inventario van juntas por red.' => 'With a ring and a name: servers of this group. IPs outside the inventory are grouped by network.',
+    'Con «Puntitos» lo ves como el mapa de Dependencias (los del grupo llevan anillo) y con «Diagrama», por columnas; los grupos con más de 400 puntos abren en Diagrama.' => 'With “Dots” you see it like the Dependencies map (the group servers have a ring) and with “Diagram”, in columns; groups with more than 400 dots open in Diagram.',
 ];

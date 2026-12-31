@@ -27,10 +27,23 @@ if ($com) {
 <div class="sg-tablero">
 <?php if ($com): ?>
 <div class="row g-3 mb-3"><?php foreach (array_keys($mos) as $k): ?><div class="col-6 col-md-4 col-xl"><div id="<?= $k ?>" class="h-100"></div></div><?php endforeach ?></div>
-<div class="atl-card mb-3"><div class="card-header d-flex align-items-center gap-2"><span><i class="bi bi-bezier2 me-2"></i><span>Con quién se comunica el grupo</span> <small class="text-body-secondary fw-normal ms-1">sin SSH, monitoreo ni agentes · clic en un servidor para ver su detalle</small></span>
-  <?php if (puede('operador') && $nf < $nMi): ?><a class="btn btn-sm btn-outline-primary ms-auto" href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=servidores&amp;medir=dep"><i class="bi bi-camera me-1"></i>Medir dependencias</a><?php endif ?>
-  <button type="button" class="sg-btn-tabla<?= puede('operador') && $nf < $nMi ? '' : ' ms-auto' ?>" data-sg-tabla="pSk" title="Ver como tabla" aria-label="Ver como tabla"><i class="bi bi-table"></i></button></div>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="com"><h6 class="mb-0"><i class="bi bi-diagram-2 me-2"></i><span>Con quién se comunica el grupo</span></h6>
+  <small class="text-body-secondary">sin SSH, monitoreo ni agentes</small>
+  <?php if (puede('operador') && $nf < $nMi): ?><a class="btn btn-sm btn-outline-primary" href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=servidores&amp;medir=dep"><i class="bi bi-camera me-1"></i>Medir dependencias</a><?php endif ?>
+  <div class="btn-group btn-group-sm ms-auto" role="group"><?php foreach (['puntitos' => ['share', 'Puntitos'], 'diagrama' => ['bezier2', 'Diagrama']] as $k => [$ic, $tx]): $on = ($k === 'puntitos') === ($puntitos !== null); ?>
+    <a class="btn btn-<?= $on ? '' : 'outline-' ?>primary" <?= $on ? 'aria-current="true" ' : '' ?>href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=panorama&amp;com=<?= $k ?>#com"><i class="bi bi-<?= $ic ?> me-1"></i><span><?= $tx ?></span></a><?php endforeach ?></div></div>
+<?php if ($puntitos !== null):
+  // El mismo mapa de Dependencias. En función aparte porque usa $g para el grafo y aquí $g es el grupo
+  $scripts = (function (array $g, string $scripts, string $vacioGrafo) {
+    $tituloGrafo = I18n::t('Comunicación'); $alto = '560px';
+    $infoGrafo = '<p class="mb-2"><i class="bi bi-record-circle me-1"></i><span>Con anillo y nombre: servidores de este grupo. Las IP de fuera del inventario van juntas por red.</span></p>';
+    require __DIR__ . '/../dependencias/_grafo.php'; return $scripts;
+  })($puntitos, $scripts ?? '', $ch['pSk'][1]['vacio']); ?><div class="mb-3"></div>
+<?php else: ?>
+<div class="atl-card mb-3"><div class="card-header d-flex align-items-center gap-2"><span><i class="bi bi-bezier2 me-2"></i><span>Diagrama</span> <small class="text-body-secondary fw-normal ms-1">clic en un servidor para ver su detalle</small></span>
+  <button type="button" class="sg-btn-tabla ms-auto" data-sg-tabla="pSk" title="Ver como tabla" aria-label="Ver como tabla"><i class="bi bi-table"></i></button></div>
   <div class="p-3"><div id="pSk"></div></div></div>
+<?php endif ?>
 <?php endif ?>
 
 <div class="row g-3 mb-3">

@@ -340,7 +340,7 @@ class Dependencias
 
     /**
      * Grafo para el mapa (mismo formato que Mapa::datos, con ligas dirigidas y su detalle).
-     * Filtros: gestion (incluir SSH, monitoreo, agentes…), srv (solo lo que toca a ese servidor, a 1 o 2 saltos), sitio, min (fotos mínimas).
+     * Filtros: gestion (incluir SSH, monitoreo, agentes…), srv (solo lo que toca a ese servidor, a 1 o 2 saltos), sitio, min (fotos mínimas), fl (flujos ya leídos).
      */
     /** ¿En el flujo participa un servidor del sistema (linux|windows)? Sin sistema: siempre */
     public static function delSistema(int $cuenta, array $x, ?string $sis): bool
@@ -357,7 +357,7 @@ class Dependencias
 
     public static function grafo(int $cuenta, array $f = []): array
     {
-        $flujos = array_filter(self::flujos($cuenta), fn($x) => (!empty($f['gestion']) || !$x['gestion']) && $x['vistas'] >= max(1, (int) ($f['min'] ?? 1))
+        $flujos = array_filter($f['fl'] ?? self::flujos($cuenta), fn($x) => (!empty($f['gestion']) || !$x['gestion']) && $x['vistas'] >= max(1, (int) ($f['min'] ?? 1))
             && self::delSistema($cuenta, $x, $f['sis'] ?? null));
         $info = []; foreach (Mapa::servidoresBase($cuenta) as $s) $info['s' . $s['id']] = $s;
         $roles = self::roles($cuenta);

@@ -31,7 +31,8 @@ class GruposController extends Controller
         $estSel = (int) $this->input('estandar') ?: (array_key_first($res['csd']) ?? 0);
         $this->render('grupos/ver', ['titulo' => 'Grupo · ' . $g['nombre'], 'g' => $g, 'tab' => $tab, 'mi' => $mi, 'm' => $m, 'res' => $res, 'est' => $est, 'estSel' => $estSel,
             'tendencia' => GruposApp::tendencia($cuenta, $ids),
-            'pan' => $tab === 'panorama' ? GruposPanorama::datos($cuenta, (int) $g['id'], $mi, $m) : [],
+            'pan' => $pan = $tab === 'panorama' ? GruposPanorama::datos($cuenta, (int) $g['id'], $mi, $m) : [],
+            'puntitos' => !empty($pan['com']) ? GruposPanorama::vista($cuenta, $mi, $pan['com'], (string) $this->input('com')) : null,
             'vulns' => $tab === 'vulnerabilidades' ? GruposApp::vulnerabilidades($m, $hosts) : [],
             'fallidos' => $tab === 'cumplimiento' && $estSel ? GruposApp::controlesFallidos($m, $estSel, $hosts) : [],
             'software' => $tab === 'software' ? GruposApp::software($m, $hosts) : [],

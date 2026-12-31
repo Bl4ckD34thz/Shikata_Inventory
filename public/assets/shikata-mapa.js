@@ -17,7 +17,7 @@
     L.forEach(l => { vec.get(l.s).add(l.t); vec.get(l.t).add(l.s); });
     N.forEach((n, i) => { const a = i * 2.39996, r = 12 * Math.sqrt(i + 1); n.x = r * Math.cos(a); n.y = r * Math.sin(a); n.vx = n.vy = 0; n.r = n.t === 'srv' ? 3 + Math.min(4, Math.sqrt(n.k)) : 4 + Math.min(12, Math.sqrt(n.k) * 1.6); });
 
-    const orden = [...N].sort((a, b) => (a.t === 'srv') - (b.t === 'srv') || b.k - a.k);
+    const orden = [...N].sort((a, b) => !!b.yo - !!a.yo || (a.t === 'srv') - (b.t === 'srv') || b.k - a.k);
     // Flujo animado: puntitos que viajan de origen a destino. Traza: «seguir el flujo» salto por salto desde un punto.
     const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let particulas = false, traza = null, futuro = !!opc.futuro;
@@ -108,6 +108,7 @@
         else { ctx.fillStyle = colores.tinta2; for (const l of L) { const v = !(foco || enc) || (foco && (l.s === foco || l.t === foco)); ctx.globalAlpha = v ? .85 : .12; puntos(l, ahora, 1); } } }
       for (const n of N) {
         ctx.globalAlpha = tenue(n) || (traza && !traza.alcanza.has(n)) ? .15 : 1;
+        if (n.yo) { ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 5 / vista.k, 0, Math.PI * 2); ctx.lineWidth = 2 / vista.k; ctx.strokeStyle = futuro ? '#ffffff' : colores.tinta; ctx.stroke(); }   // del grupo que se está viendo
         if (futuro) { nodoNeon(n, n === foco, ahora); continue; }
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fillStyle = color(n); ctx.fill();
         if (n.prod && n.t === 'srv' && n.r * vista.k >= 2.5) { ctx.lineWidth = Math.min(1.2, .25 * n.r * vista.k) / vista.k; ctx.strokeStyle = colores.tinta; ctx.stroke(); }
@@ -117,9 +118,9 @@
       const puestos = [], porTam = foco ? [foco, ...orden.filter(n => n !== foco)] : orden;
       for (const n of porTam) {
         const ver = (traza && traza.alcanza.has(n) && traza.alcanza.size < 80) || n === foco || (cerca && cerca.has(n) && (cerca.size < 60 || n.t !== 'srv')) || (enc && enc.has(n) && enc.size < 80)
-                 || (!foco && !enc && (n.t !== 'srv' ? (pocosHubs || n.k >= 8 || vista.k * n.r > 5) : vista.k > 2.2));
+                 || (!foco && !enc && (n.yo || n.t !== 'srv' ? (pocosHubs || n.k >= 8 || vista.k * n.r > 5) : vista.k > 2.2));
         if (!ver || (tenue(n) && n !== foco)) continue;
-        const [x, y] = aPantalla(n), yy = y + n.r * vista.k + 12;
+        const [x, y] = aPantalla(n), yy = y + n.r * vista.k + (n.yo ? 18 : 12);
         if (x < -50 || x > W + 50 || y < -20 || y > H + 20) continue;
         const w = ctx.measureText(n.l).width / 2 + 2, caja = [x - w, yy - 11, x + w, yy + 3];
         if (n !== foco && puestos.some(p => p[0] < caja[2] && caja[0] < p[2] && p[1] < caja[3] && caja[1] < p[3])) continue;

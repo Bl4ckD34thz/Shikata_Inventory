@@ -35,6 +35,26 @@ class GruposPanorama
             'clave' => $k ? ['id' => (int) substr($k, 1), 'l' => $yo[$k], 'n' => count($porMi[$k])] : null];
     }
 
+    /** Con más puntos que esto el mapa pesa varios MB: abre en Diagrama y los puntitos salen solo si se piden */
+    public const PUNTOS_MAX = 400;
+
+    /** Mapa de puntitos, o null si toca el diagrama. $pide: puntitos | diagrama | '' (el que convenga) */
+    public static function vista(int $cuenta, array $mi, array $com, string $pide): ?array
+    {
+        if ($pide === 'diagrama') return null;
+        $g = self::puntitos($cuenta, $mi, $com);
+        return $pide === 'puntitos' || count($g['nodos']) <= self::PUNTOS_MAX ? $g : null;
+    }
+
+    /** Los mismos flujos como mapa de puntitos (el de Dependencias; lo de fuera del inventario va junto por red). Los del grupo llevan «yo». */
+    public static function puntitos(int $cuenta, array $mi, array $com): array
+    {
+        $yo = []; foreach ($mi as $s) $yo['s' . $s['id']] = 1;
+        $g = Dependencias::grafo($cuenta, ['fl' => [...$com['ent'], ...$com['sal'], ...$com['int']]]);
+        foreach ($g['nodos'] as &$n) if (isset($yo[$n['id']])) $n['yo'] = 1; unset($n);
+        return $g;
+    }
+
     /** quién lo consume → por dónde entra → servidores del grupo → a dónde sale → de quién depende (lo que no cabe se junta en «Otros») */
     private static function sankey(int $cuenta, array $yo, array $ent, array $sal): array
     {
