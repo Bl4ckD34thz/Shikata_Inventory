@@ -30,9 +30,10 @@ if ($com) {
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="com"><h6 class="mb-0"><i class="bi bi-diagram-2 me-2"></i><span>Con quién se comunica el grupo</span></h6>
   <small class="text-body-secondary">sin SSH, monitoreo ni agentes</small>
   <?php if (puede('operador') && $nf < $nMi): ?><a class="btn btn-sm btn-outline-primary" href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=servidores&amp;medir=dep"><i class="bi bi-camera me-1"></i>Medir dependencias</a><?php endif ?>
-  <div class="btn-group btn-group-sm ms-auto" role="group"><?php foreach (['mando' => ['bullseye', 'Centro de mando'], 'puntitos' => ['share', 'Puntitos'], 'diagrama' => ['bezier2', 'Diagrama']] as $k => [$ic, $tx]): $on = $k === $vis; ?>
+  <div class="btn-group btn-group-sm ms-auto" role="group"><?php foreach (['mando' => ['bullseye', 'Centro de mando'], 'tarjetas' => ['diagram-3', 'Tarjetas'], 'puntitos' => ['share', 'Puntitos'], 'diagrama' => ['bezier2', 'Diagrama']] as $k => [$ic, $tx]): $on = $k === $vis; ?>
     <a class="btn btn-<?= $on ? '' : 'outline-' ?>primary" <?= $on ? 'aria-current="true" ' : '' ?>href="/grupos/ver?id=<?= (int) $g['id'] ?>&amp;tab=panorama&amp;com=<?= $k ?>#com"><i class="bi bi-<?= $ic ?> me-1"></i><span><?= $tx ?></span></a><?php endforeach ?></div></div>
 <?php if ($mando): require __DIR__ . '/../dependencias/_mando.php'; ?>
+<?php elseif ($tarjetas): require __DIR__ . '/../dependencias/_tarjetas.php'; ?>
 <?php elseif ($puntitos !== null):
   // El mismo mapa de Dependencias. En función aparte porque usa $g para el grafo y aquí $g es el grupo
   $scripts = (function (array $g, string $scripts, string $vacioGrafo) {

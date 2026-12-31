@@ -401,6 +401,8 @@ class Dependencias
     public const TIPOS = ['abap' => ['SAP ABAP', 'var(--sg-1)'], 'java' => ['SAP Java', 'var(--sg-2)'], 'bd' => ['Base de datos', 'var(--sg-3)'], 'web' => ['Web y aplicaciones', 'var(--sg-4)'],
         'arch' => ['Archivos (NFS / SMB)', 'var(--sg-5)'], 'otro' => ['Otro o sin descubrir', 'var(--sg-tinta2)'], 'srv' => ['Servidor', 'var(--sg-1)'], 'ext' => ['Fuera del inventario', 'var(--sg-neutro)']];
 
+    public static function esArchivos(int $puerto): bool { return in_array($puerto, self::PUERTOS_ARCHIVOS, true); }
+
     /** Función de cada punto de los flujos (sNNN o ip:…): la de Software descubierto; si atiende NFS/SMB y no se sabe, «archivos» */
     public static function funciones(int $cuenta, array $flujos): array
     {

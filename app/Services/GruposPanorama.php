@@ -48,6 +48,17 @@ class GruposPanorama
             ['t' => $t('Con dependencias medidas'), 'v' => $nf, 'suf' => '/ ' . $n, 'tono' => $nf < $n ? 'warn' : null, 'sub' => $t($nf < $n ? 'Falta medir servidores del grupo' : 'Todo el grupo')]]);
     }
 
+    /** El grupo en tarjetas: quién lo consume, él, de quién depende y de qué otros servidores dependen esos (2 saltos) */
+    public static function tarjetas(int $cuenta, array $mi, array $com): array
+    {
+        $ids = array_map(fn($s) => (int) $s['id'], $mi); $fl = [...$com['ent'], ...$com['sal'], ...$com['int']]; $ya = [];
+        foreach ($fl as $x) $ya["{$x['o']}>{$x['d']}:{$x['puerto']}"] = 1;
+        $sig = array_values(array_filter($com['dest'], fn($n) => $n[0] === 's')); $es = array_flip($sig);
+        if ($sig) foreach (Dependencias::flujos($cuenta, array_map(fn($n) => (int) substr($n, 1), $sig)) as $x)
+            if (!$x['gestion'] && isset($es[$x['o']]) && $x['d'][0] === 's' && !isset($ya["{$x['o']}>{$x['d']}:{$x['puerto']}"])) $fl[] = $x;
+        return Tarjetas::servidores($cuenta, $fl, $ids);
+    }
+
     /** Los mismos flujos como mapa de puntitos (el de Dependencias; lo de fuera del inventario va junto por red). Los del grupo llevan «yo». */
     public static function puntitos(int $cuenta, array $mi, array $com): array
     {

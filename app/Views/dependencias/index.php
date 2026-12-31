@@ -3,7 +3,7 @@
 // Mismo acomodo que el Mapa de relaciones: pestañas a la izquierda y filtros a la derecha en una línea; mapa grande; a la derecha «Qué estás viendo» y «Detalle»
 ob_start(); ?>
 <form class="d-flex flex-wrap align-items-center gap-2 ms-auto" method="get" action="/dependencias"><input type="hidden" name="ver" value="<?= e($ver) ?>">
-  <div class="btn-group btn-group-sm" role="group"><?php foreach (['mando' => ['bullseye', 'Centro de mando'], 'puntitos' => ['share', 'Puntitos']] as $k => [$ic, $tx]): $on = $k === $ver;
+  <div class="btn-group btn-group-sm" role="group"><?php foreach (['mando' => ['bullseye', 'Centro de mando'], 'tarjetas' => ['diagram-3', 'Tarjetas'], 'puntitos' => ['share', 'Puntitos']] as $k => [$ic, $tx]): $on = $k === $ver;
     $q = array_filter(['ver' => $k, 'srv' => $f['srv'], 'saltos' => $f['srv'] ? $f['saltos'] : null, 'gestion' => $f['gestion'] ? 1 : null, 'min' => $f['min'] > 1 ? $f['min'] : null, 'sitio' => $f['sitio']]); ?>
     <a class="btn btn-<?= $on ? '' : 'outline-' ?>primary" <?= $on ? 'aria-current="true" ' : '' ?>href="/dependencias?<?= e(http_build_query($q)) ?>"><i class="bi bi-<?= $ic ?> me-1"></i><span><?= $tx ?></span></a><?php endforeach ?></div>
   <?php if ($srvF): ?><input type="hidden" name="srv" value="<?= (int) $srvF['id'] ?>">
@@ -69,7 +69,7 @@ ob_start(); ?>
   <?php endforeach ?>
 </div>
 <?php $infoGrafo = ob_get_clean();
-require __DIR__ . ($mando ? '/_mando.php' : '/_grafo.php');
+require __DIR__ . ($mando ? '/_mando.php' : ($tarjetas ? '/_tarjetas.php' : '/_grafo.php'));
 ?>
 <div class="sg-tablero mt-3">
 <div class="row g-3">

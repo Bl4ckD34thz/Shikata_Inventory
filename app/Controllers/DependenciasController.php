@@ -22,9 +22,10 @@ class DependenciasController extends Controller
         $g = Dependencias::grafo($cuenta, $f);
         $ult = $f['sis'] ? Sistema::filtrarLlaves(Dependencias::ultimos($cuenta), $cuenta) : Dependencias::ultimos($cuenta);
         // Alrededor de un servidor manda el mapa; en general se abre en el centro de mando
-        $ver = in_array($this->input('ver'), ['mando', 'puntitos'], true) ? $this->input('ver') : ($f['srv'] ? 'puntitos' : 'mando');
+        $ver = in_array($this->input('ver'), ['mando', 'tarjetas', 'puntitos'], true) ? $this->input('ver') : ($f['srv'] ? 'puntitos' : 'mando');
         $pan = Dependencias::panorama($cuenta, $g['fl']); $med = count(array_filter($ult, fn($e) => $e['estado'] === 'ok')); $act = (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]);
         $this->render('dependencias/index', ['titulo' => 'Dependencias de aplicaciones', 'f' => $f, 'g' => $g, 'pan' => $pan, 'ver' => $ver, 'mando' => $ver === 'mando' ? $this->mando($cuenta, $g['fl'], $pan, $med, $act) : null,
+            'tarjetas' => $ver !== 'tarjetas' ? null : ($f['srv'] ? \App\Services\Tarjetas::servidores($cuenta, $g['fl'], [$f['srv']]) : \App\Services\Tarjetas::aplicativos($cuenta, $g['fl'])),
             'activos' => $act,
             'srvF' => $f['srv'] ? DB::one('SELECT id, hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$f['srv'], $cuenta]) : null,
             'sitios' => array_values(array_unique(array_column(Mapa::servidoresBase($cuenta), 'sitio'))),
