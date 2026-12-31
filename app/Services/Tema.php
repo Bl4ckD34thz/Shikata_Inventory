@@ -5,7 +5,7 @@ use App\Core\{Auth, Database as DB};
 
 /**
  * Temas de la interfaz y ajustes generales.
- *  - De fábrica: claro, oscuro, Shikata, Empresarial, Cristal y «como el sistema» (su CSS está en public/assets).
+ *  - De fábrica: claro, oscuro, Empresarial, Cristal y Cristal oscuro (su CSS está en public/assets).
  *  - Propios: una carpeta en storage/temas/<clave>/ con tema.json e imágenes. Su CSS sale del tema Empresarial con otros colores.
  *    Viven en storage/ (nunca en el código), así que la marca de una empresa no se publica.
  * El tema global lo fija un administrador. Lo que escoge cada quien dura su sesión: al volver a entrar regresa el global.
@@ -13,11 +13,13 @@ use App\Core\{Auth, Database as DB};
  */
 class Tema
 {
-    /** clave => [nombre, base de Bootstrap (null = la del sistema), ícono] */
+    /** clave => [nombre, base de Bootstrap, ícono] */
     public const FABRICA = [
-        'light' => ['Claro', 'light', 'sun'], 'dark' => ['Oscuro', 'dark', 'moon-stars'], 'shikata' => ['Rojo neón', 'dark', 'fire'],
-        'empresa' => ['Empresarial', 'light', 'briefcase'], 'glass' => ['Cristal', 'light', 'droplet-half'], 'auto' => ['Como el sistema', null, 'circle-half'],
+        'light' => ['Claro', 'light', 'sun'], 'dark' => ['Oscuro', 'dark', 'moon-stars'],
+        'empresa' => ['Empresarial', 'light', 'briefcase'], 'glass' => ['Cristal', 'light', 'droplet-half'], 'glassdark' => ['Cristal oscuro', 'dark', 'droplet-fill'],
     ];
+    /** Temas que ya no existen: si uno era el global, cuál lo sustituye */
+    private const RETIRADOS = ['shikata' => 'dark', 'auto' => 'empresa'];
     /** Imágenes de un tema propio: clave => [nombre, para qué sirve] */
     public const IMAGENES = [
         'favicon' => ['Ícono de la pestaña', 'ICO o PNG cuadrado; se ve en 16 y 32 px'],
@@ -87,7 +89,8 @@ class Tema
     public static function global(): string
     {
         $g = self::ajustes()['tema_global'] ?? 'empresa';
-        return isset(self::todos()[$g]) ? $g : 'empresa';
+        if (!isset(self::todos()[$g])) $g = self::RETIRADOS[$g] ?? 'empresa';
+        return $g;
     }
 
     /** Los que puede escoger un usuario. El global siempre está. */
@@ -301,8 +304,8 @@ class Tema
         return '<link rel="icon" id="shkFav" href="' . e($t[$m]['f']) . "\">\n<script>window.SHK_TEMA=$d;" . <<<'JS'
 (function(){var C=window.SHK_TEMA;C.actual=function(){return C.t[C.m]?C.m:C.g;};
 C.guardar=function(m){var a=C.actual();document.cookie='shikata_tema='+C.s+'.'+m+';path=/;samesite=lax';C.m=m;return C.t[a].n!==C.t[m].n;};
-C.pintar=function(m){var t=C.t[m]||C.t[C.g],r=document.documentElement,d=t.b||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
-r.setAttribute('data-bs-theme',d);r.setAttribute('data-theme','atalaya-'+(t.p||m==='shikata'||m==='empresa'||m==='glass'?m:d));r.setAttribute('data-menu',t.e);
+C.pintar=function(m){var t=C.t[m]||C.t[C.g],r=document.documentElement,d=t.b;
+r.setAttribute('data-bs-theme',d);r.setAttribute('data-theme','atalaya-'+(m.indexOf('glass')===0&&!t.p?'glass':t.p||m==='empresa'?m:d));r.setAttribute('data-menu',t.e);
 var f=document.getElementById('shkFav');if(f&&f.getAttribute('href')!==t.f){var n=f.cloneNode();n.setAttribute('href',t.f);f.replaceWith(n);}};
 C.pintar(C.actual());})();</script>
 JS;

@@ -5,7 +5,6 @@
    cada tema solo cambia --mn-ac (acento).
    ================================================================ */
 .atl-sidebar { --mn-ac: #14b8a6; --mn-ac-rgb: 20,184,166; display: flex; flex-direction: column; }
-[data-theme="atalaya-shikata"] .atl-sidebar { --mn-ac: #ff2d55; --mn-ac-rgb: 255,45,85; }
 [data-theme="atalaya-empresa"] .atl-sidebar { --mn-ac: #e11d48; --mn-ac-rgb: 225,29,72; }
 .atl-sidebar .sidebar-brand { flex: none; }
 .atl-sidebar .sidebar-wrapper { flex: 1 1 auto; min-height: 0; height: auto !important; }
@@ -84,10 +83,6 @@
 .mn-pie-b:focus-visible { outline: 2px solid rgba(var(--mn-ac-rgb),.7); }
 
 /* ---------- tema Shikata: neón ---------- */
-[data-theme="atalaya-shikata"] .mn-buscar input { background: rgba(255,45,85,.05); border-color: rgba(255,45,85,.2); }
-[data-theme="atalaya-shikata"] .mn-grp-b { color: rgba(255,138,155,.75); }
-[data-theme="atalaya-shikata"] .mn-pie { background: linear-gradient(135deg, rgba(255,45,85,.12), rgba(255,45,85,.02)); border-color: rgba(255,45,85,.22); }
-[data-theme="atalaya-shikata"] .atl-sidebar .sidebar-menu .mn-it > .nav-link.active > .nav-icon { box-shadow: 0 0 16px rgba(255,45,85,.75); }
 
 /* ---------- menú colapsado (solo íconos) ---------- */
 .sidebar-collapse:not(.sidebar-open) .atl-sidebar:not(:hover) .mn-buscar,

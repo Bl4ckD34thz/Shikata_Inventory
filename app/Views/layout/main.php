@@ -113,7 +113,6 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <link rel="stylesheet" href="/vendor/adminlte/css/adminlte.min.css<?= $v('/vendor/adminlte/css/adminlte.min.css') ?>">
 <link rel="stylesheet" href="/vendor/datatables/dataTables.bootstrap5.min.css<?= $v('/vendor/datatables/dataTables.bootstrap5.min.css') ?>">
 <link rel="stylesheet" href="/assets/atalaya.css<?= $v('/assets/atalaya.css') ?>">
-<link rel="stylesheet" href="/assets/shikata-tema.css<?= $v('/assets/shikata-tema.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-empresarial.css<?= $v('/assets/shikata-empresarial.css') ?>">
 <link rel="stylesheet" href="/assets/atalaya-tour.css<?= $v('/assets/atalaya-tour.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-graficas.css<?= $v('/assets/shikata-graficas.css') ?>">

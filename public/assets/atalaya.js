@@ -1,4 +1,4 @@
-// Shikata: modo de color (claro / oscuro / sistema / shikata = rojo cyberpunk / empresa = empresarial), atajo "/" para buscar
+// Shikata: modo de color (la lista sale de App\Services\Tema), atajo "/" para buscar
 (function () {
   // La lista de temas, el global y lo que escogió el usuario en esta sesión vienen de SHK_TEMA (App\Services\Tema::cabeza)
   const T = window.SHK_TEMA;
@@ -10,7 +10,6 @@
     document.dispatchEvent(new Event('tema-cambiado'));
   }
   document.querySelectorAll('.atl-modo [data-modo]').forEach(b => b.addEventListener('click', () => { const otro = T.guardar(b.dataset.modo); aplicar(b.dataset.modo); if (otro) location.reload(); /* cambia el nombre del producto */ }));
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (T.actual() === 'auto') aplicar('auto'); });
   aplicar(T.actual());
 
   document.addEventListener('keydown', e => {

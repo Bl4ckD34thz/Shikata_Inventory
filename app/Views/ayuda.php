@@ -673,7 +673,7 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
 <ul>
   <li><b>Tema global:</b> se usa en la pantalla de acceso, en la aplicación y en los reportes. Cada usuario puede escoger otro desde la barra superior, pero solo dura su sesión: al volver a entrar regresa el global. El ícono de la pestaña cambia junto con el tema.</li>
   <li><b>Se puede escoger:</b> desmarca los temas que no quieras ofrecer. El global siempre se puede escoger.</li>
-  <li><b>Cristal:</b> paneles translúcidos sobre un fondo de color. Si tu equipo tiene desactivadas las transparencias, se ve con fondos sólidos.</li>
+  <li><b>Cristal y Cristal oscuro:</b> paneles translúcidos sobre un fondo de color, en claro o en oscuro. Si tu equipo tiene desactivadas las transparencias, se ve con fondos sólidos.</li>
   <li><b>Temas propios:</b> nombre, dos colores, textos del acceso e imágenes (ícono de la pestaña, emblema, logos y fondos). Cada imagen: PNG, JPG o WebP de hasta 2 MB; el ícono también puede ser ICO. No se acepta SVG porque puede traer código.</li>
   <li><b>Nombre del producto:</b> un tema propio puede cambiar cómo se llama la aplicación. Sale en el acceso, en las pantallas de ese tema y, si es el global, en los reportes.</li>
   <li><b>Menú lateral:</b> «Clásico» es una sola lista. «Consola» pone las secciones en un riel a la izquierda y al lado las opciones de la que elijas; al plegarlo queda solo el riel y las opciones salen al pasar el mouse.</li>
