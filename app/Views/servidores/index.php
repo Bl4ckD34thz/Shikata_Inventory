@@ -137,15 +137,18 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
   </div>
   <?php if ($sinDatoCluster): ?><div class="alert alert-info small m-3 mb-0"><i class="bi bi-info-circle me-1"></i><b><?= $sinDatoCluster ?></b> servidores se recolectaron antes de que Shikata buscara clusters. Corre otra <b>recolección</b> en <a href="/corridas">Barridos y recolección</a> para revisarlos.</div><?php endif ?>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small atl-dt text-nowrap" data-pagina="50">
-    <thead class="table-light"><tr><th>Servidor</th><th>Cluster</th><th>Sitio</th><th>Tipo de cluster</th><th>Función</th><th>IP del nodo</th><th>Estado en el cluster</th><th>VIPs del cluster</th><th>Servicios</th></tr></thead><tbody>
+    <thead class="table-light"><tr><th>Servidor</th><th>Cluster</th><th>Cluster Name</th><th>Sitio</th><th>Tipo de cluster</th><th>Función</th><th>IP del nodo</th><th>Estado en el cluster</th><th>VIPs del cluster</th><th>Servicios</th></tr></thead><tbody>
     <?php foreach ($clusters as $c): [$et, $ec, $ei] = $est[$c['estado']] ?? [$c['estado'], 'secondary', 'dot']; [$tt, $ti] = Clusters::TIPOS[$c['tipo']] ?? [$c['tipo'], 'diagram-3'];
-      $al = json_decode((string) $c['alertas'], true) ?: []; $vips = json_decode((string) $c['vips'], true) ?: [];
+      $al = json_decode((string) $c['alertas'], true) ?: []; $vips = json_decode((string) $c['vips'], true) ?: []; $com = $comCl[$c['id']] ?? null;
       foreach ($nodos[$c['id']] ?? [] as $n):
         $en = $n['estado_nodo'] ?? ''; $ecol = match (true) { $en === 'online' => 'success', str_contains($en, 'standby') => 'warning', str_contains(strtolower($en), 'unclean') || $en === 'offline' => 'danger', $en === '' => 'secondary', default => 'secondary' }; ?>
       <tr<?= $n['servidor_id'] ? ' data-href="/servidores/ver?id=' . $n['servidor_id'] . '"' : '' ?>>
         <td><?php if ($n['servidor_id']): ?><b><?= e($n['hostname'] ?: $n['nodo']) ?></b><?= $n['vm'] && strcasecmp($n['vm'], (string) $n['hostname']) ? ' <small class="text-body-secondary">VM ' . e($n['vm']) . '</small>' : '' ?><?php else: ?><span class="text-body-secondary" title="Declarado en el cluster pero no está en el inventario de esta cuenta (o no se pudo entrar)"><i class="bi bi-question-circle me-1"></i><?= e($n['nodo']) ?></span><?php endif ?></td>
         <td data-search="<?= e($c['nombre'] . ' ' . $et) ?>"><b><?= e($c['nombre'] ?: '(sin nombre)') ?></b>
           <span class="badge text-bg-<?= $ec ?> ms-1" title="<?= e($al ? implode("\n", $al) : 'Sin alertas') ?>"><i class="bi bi-<?= $ei ?>"></i> <?= e($et) ?></span></td>
+        <td class="text-wrap" style="min-width:200px;max-width:340px" data-search="<?= e($com['texto'] ?? '') ?>" data-order="<?= e($com['texto'] ?? '') ?>"><div class="d-flex gap-2 align-items-start">
+          <?php if ($com): ?><span class="flex-grow-1 text-break" style="white-space:pre-line" title="<?= e(trim(($com['por'] ?? '') . ' · ' . fecha($com['en'], true), ' ·')) ?>"><?= e($com['texto']) ?></span><?php endif ?>
+          <?php if (puede('operador')): $tb = $com ? 'Editar comentario' : 'Agregar comentario'; ?><button type="button" class="btn btn-sm btn-outline-primary py-0 px-1 flex-shrink-0 btnCom" data-clave="<?= e($c['clave']) ?>" data-nombre="<?= e($c['nombre'] ?: '(sin nombre)') ?>" data-texto="<?= e($com['texto'] ?? '') ?>" title="<?= $tb ?>" aria-label="<?= $tb ?>"><i class="bi bi-<?= $com ? 'pencil' : 'chat-left-text' ?>"></i></button><?php endif ?></div></td>
         <td><?= e($n['sitio']) ?></td>
         <td><i class="bi bi-<?= $ti ?> me-1"></i><?= e($tt) ?></td>
         <td><?= e($n['funcion']) ?></td>
@@ -200,6 +203,16 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
 </div>
 
 <?php if (puede('operador')): ?>
+<div class="modal fade" id="mCom" tabindex="-1" aria-labelledby="mComT" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="/servidores/cluster">
+  <?= csrf_field() ?><input type="hidden" name="clave">
+  <div class="modal-header"><h5 class="modal-title"><i class="bi bi-chat-left-text text-primary me-2"></i><span id="mComT"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+  <div class="modal-body">
+    <label class="form-label" for="mComTexto">Cluster Name</label>
+    <textarea class="form-control" id="mComTexto" name="texto" rows="3" maxlength="500"></textarea>
+    <div class="form-text">Sale en todos los nodos de este cluster y se conserva en cada recolección. Déjalo vacío para quitarlo.</div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
+</form></div></div>
 <div class="modal fade" id="mSrvMarca" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/marcas/marcar" class="m-0" id="fSrvMarca"><?= csrf_field() ?><input type="hidden" name="clase" id="mSmClase"><input type="hidden" name="volver" value="servidores">
   <div class="modal-header"><h5 class="modal-title"><i class="bi me-2" id="mSmIco"></i>Enviar <span id="mSmN">0</span> a <span id="mSmPlur"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
@@ -254,6 +267,13 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
     el('mSmVms').innerHTML = ''; SEL.forEach((_, id) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'vms[]'; i.value = id; el('mSmVms').appendChild(i); });
   });
 })();
+// Comentario de un cluster. En el documento: DataTables saca de la página las filas de las demás hojas
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.btnCom'), m = document.getElementById('mCom'); if (!b || !m) return;
+  const f = m.querySelector('form'); f.clave.value = b.dataset.clave; f.texto.value = b.dataset.texto; document.getElementById('mComT').textContent = b.dataset.nombre;
+  bootstrap.Modal.getOrCreateInstance(m).show();
+});
+document.getElementById('mCom')?.addEventListener('shown.bs.modal', () => document.getElementById('mComTexto').focus());
 document.getElementById('mRegresar')?.addEventListener('show.bs.modal', e => {
   const b = e.relatedTarget; document.getElementById('mRegId').value = b.dataset.id; document.getElementById('mRegNom').textContent = b.dataset.nombre;
   document.getElementById('mRegTipo').textContent = b.dataset.tipo ? ' (' + b.dataset.tipo + ')' : '';

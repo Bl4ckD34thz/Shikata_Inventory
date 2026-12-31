@@ -1,7 +1,7 @@
 <?php
 namespace App\Services;
 
-use App\Core\Database as DB;
+use App\Core\{Auth, Database as DB};
 
 /**
  * Agrupa los servidores en clusters con lo que cada uno reportó en la recolección:
@@ -89,6 +89,49 @@ class Clusters
             }
         });
         return count($grupos);
+    }
+
+    /** Con qué se identifica un cluster para su comentario: sin la partición (cambia si se cae un nodo), salvo los clones aislados */
+    private static function objeto(array $c): string
+    {
+        return $c['estado'] === 'aislado' ? $c['clave'] : SaludClusters::base($c['clave']);
+    }
+
+    /** Comentarios de «Cluster Name»: [cluster_id => fila]. Si al cluster le cambiaron los nodos, conserva el suyo (mismo tipo y nombre, y al menos un nodo en común). */
+    public static function comentarios(int $cuenta): array
+    {
+        $com = array_column(DB::all('SELECT * FROM cluster_comentarios WHERE cuenta_id = ?', [$cuenta]), null, 'objeto');
+        if (!$com) return [];
+        $nodos = []; $r = [];
+        foreach (DB::all('SELECT n.cluster_id, n.nodo FROM cluster_nodos n JOIN clusters k ON k.id = n.cluster_id WHERE k.cuenta_id = ?', [$cuenta]) as $n) $nodos[$n['cluster_id']][] = self::corto($n['nodo']);
+        $cl = DB::all('SELECT id, clave, estado FROM clusters WHERE cuenta_id = ? ORDER BY id', [$cuenta]);
+        foreach ($cl as $c) if (isset($com[$o = self::objeto($c)])) { $r[$c['id']] = $com[$o]; $usados[$o] = true; }
+        $libres = array_filter(array_diff_key($com, $usados ?? []), fn($c) => SaludClusters::base($c['objeto']) === $c['objeto']);
+        $tipoNombre = fn($o) => substr($o, 0, (int) strrpos($o, ':'));
+        foreach ($cl as $c) {
+            if (isset($r[$c['id']]) || $c['estado'] === 'aislado') continue;
+            foreach ($libres as $o => $l) if ($tipoNombre($o) === $tipoNombre(self::objeto($c)) && array_intersect(json_decode((string) $l['nodos'], true) ?: [], $nodos[$c['id']] ?? [])) {
+                $r[$c['id']] = $l; unset($libres[$o]); break;
+            }
+        }
+        return $r;
+    }
+
+    /** Guarda, cambia o quita (texto vacío) el comentario de un cluster. $clave es clusters.clave. */
+    public static function comentar(int $cuenta, string $clave, string $texto): string
+    {
+        $texto = mb_substr(trim(str_replace("\r\n", "\n", $texto)), 0, 500);
+        $c = DB::one('SELECT id, clave, nombre, estado FROM clusters WHERE cuenta_id = ? AND clave = ?', [$cuenta, $clave]);
+        if (!$c) throw new \RuntimeException('Ese cluster ya no está en el inventario: no se guardó el comentario.');
+        $antes = self::comentarios($cuenta)[$c['id']] ?? null;
+        if ($texto === (string) ($antes['texto'] ?? '')) return 'El comentario no cambió.';
+        DB::transaccion(function () use ($cuenta, $c, $texto, $antes) {
+            if ($antes) DB::run('DELETE FROM cluster_comentarios WHERE cuenta_id = ? AND objeto = ?', [$cuenta, $antes['objeto']]);
+            if ($texto !== '') DB::insert('cluster_comentarios', ['cuenta_id' => $cuenta, 'objeto' => self::objeto($c), 'texto' => $texto, 'por' => Auth::usuario()['usuario'] ?? null,
+                'nodos' => json_encode(array_map(fn($n) => self::corto($n['nodo']), DB::all('SELECT nodo FROM cluster_nodos WHERE cluster_id = ?', [$c['id']])))]);
+        });
+        Auth::evento('cluster_comentario', ($c['nombre'] ?: $c['clave']) . ': ' . ($antes['texto'] ?? '(vacío)') . ' → ' . ($texto ?: '(vacío)'));
+        return $texto === '' ? 'Comentario quitado.' : 'Comentario guardado.';
     }
 
     private static function pareceClon(array $s): int

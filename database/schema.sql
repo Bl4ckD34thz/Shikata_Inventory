@@ -213,6 +213,15 @@ CREATE TABLE IF NOT EXISTS cluster_nodos (
     PRIMARY KEY (cluster_id, nodo)
 );
 
+-- «Cluster Name»: comentario libre por cluster. Aparte de clusters porque esa tabla se rehace en cada recolección
+CREATE TABLE IF NOT EXISTS cluster_comentarios (
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    objeto TEXT NOT NULL,               -- cluster sin su partición (Clusters::objeto); los clones aislados llevan la suya
+    nodos TEXT,                         -- JSON: nodos al guardarlo, para seguir al cluster si cambia de nodos
+    texto TEXT NOT NULL, por TEXT, en TEXT DEFAULT (datetime('now','localtime')),
+    PRIMARY KEY (cuenta_id, objeto)
+);
+
 -- Catálogo CSD (global, no depende de la cuenta): definición oficial de controles por plataforma y versión
 -- Estándares de cumplimiento: CSD de cada cliente (zip importado) o CIS Nivel 1 / Nivel 2 (OpenSCAP, incluidos)
 CREATE TABLE IF NOT EXISTS estandares (

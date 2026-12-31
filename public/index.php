@@ -98,6 +98,7 @@ $r->post('/grupos/rol', 'GruposController@rol');
 $r->post('/grupos/aplicativo', 'GruposController@aplicativo');
 $r->get('/servidores/editar', 'InventarioController@editar');
 $r->post('/servidores/guardar', 'InventarioController@guardar');
+$r->post('/servidores/cluster', 'InventarioController@clusterComentario');
 $r->post('/servidores/operacion', 'InventarioController@operacion');
 $r->post('/servidores/operacion/aplicar', 'InventarioController@operacionAplicar');
 $r->get('/vmware', 'InventarioController@vmware');

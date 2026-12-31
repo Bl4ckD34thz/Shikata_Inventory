@@ -229,6 +229,8 @@
   <li><b>Candado:</b> si un barrido falla o queda incompleto no se cambia ningún estado. Y si de un jalón saldrían demasiados servidores (más de 20 y más de 10 % de ese vCenter o conexión), no se cambia ninguno: un administrador lo revisa y lo aplica si es correcto.</li>
   <li>Los servidores físicos no dependen del vCenter. Y si alguien pone un estado a mano en «Editar», el barrido lo respeta.</li>
 </ul>
+<h6 id="cluster-name" class="mt-3"><i class="bi bi-diagram-3 me-1"></i>Cluster Name</h6>
+<p>En <a href="/servidores?vista=clusters">Servidores → Clusters</a>, la columna <b>Cluster Name</b> es tuya: con el botón de la fila escribes un comentario del cluster (para qué sirve, quién lo atiende). Sale en todos sus nodos, en el buscador y en el CSV, y se conserva en cada recolección. Lo puede escribir quien tenga «Ejecutar» en Inventario; déjalo vacío para quitarlo.</p>
 <h6 id="apagados" class="mt-3"><i class="bi bi-plug me-1"></i>Apagados y sin tarjeta</h6>
 <p>En <a href="/servidores?vista=apagados">Servidores → Apagados y sin tarjeta</a> salen todas las máquinas que existen pero no dan servicio, aunque nunca se hayan inventariado: las apagadas o suspendidas de VMware y GCP, y las encendidas de VMware sin tarjeta de red o con todas sus tarjetas desconectadas. Es solo consulta: no cambia su estado ni las saca de operación. El dato de la tarjeta lo llena cada barrido de VMware.</p>
 <h6 id="campanita" class="mt-3"><i class="bi bi-bell me-1"></i>Campanita de notificaciones</h6>

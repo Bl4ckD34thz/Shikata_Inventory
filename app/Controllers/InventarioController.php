@@ -46,6 +46,14 @@ class InventarioController extends Controller
         return ['prod' => Operacion::produccion($id), 'ret' => Operacion::retenidos($id), 'remedir' => Operacion::porRemedir($id)];
     }
 
+    /** Comentario de un cluster (columna «Cluster Name») */
+    public function clusterComentario(): void
+    {
+        try { flash(\App\Services\Clusters::comentar(Cuenta::id(), (string) $this->input('clave'), (string) $this->input('texto', ''))); }
+        catch (\RuntimeException $e) { flash($e->getMessage(), 'error'); }
+        $this->redirect('/servidores', ['vista' => 'clusters']);
+    }
+
     /** Confirmar la baja definitiva de un servidor o regresarlo a operación */
     public function operacion(): void
     {
@@ -184,18 +192,19 @@ class InventarioController extends Controller
         $nodos = [];
         foreach (DB::all('SELECT n.*, s.hostname, s.ip_acceso, s.so, v.power, v.datacenter sitio, v.nombre vm FROM cluster_nodos n JOIN clusters k ON k.id = n.cluster_id
                 LEFT JOIN servidores s ON s.id = n.servidor_id LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE k.cuenta_id = ? ORDER BY n.nodo', [$id]) as $n) $nodos[$n['cluster_id']][] = $n;
+        $comCl = \App\Services\Clusters::comentarios($id);
         if ($this->input('exportar') === 'clusters') {
             $tipos = \App\Services\Clusters::TIPOS; $filasCsv = [];
             foreach ($clusters as $c) {
                 $vips = implode(' ', array_map(fn($v) => $v['ip'] . ' (' . $v['nombre'] . ')', json_decode((string) $c['vips'], true) ?: []));
                 foreach ($nodos[$c['id']] ?? [] as $n)
-                    $filasCsv[] = [$n['hostname'] ?: $n['nodo'], $n['vm'], $c['nombre'], $n['sitio'], $tipos[$c['tipo']][0] ?? $c['tipo'], $n['funcion'], $n['ip'], $n['estado_nodo'], $n['vips'], $vips, $n['servicios'],
+                    $filasCsv[] = [$n['hostname'] ?: $n['nodo'], $n['vm'], $c['nombre'], $comCl[$c['id']]['texto'] ?? '', $n['sitio'], $tipos[$c['tipo']][0] ?? $c['tipo'], $n['funcion'], $n['ip'], $n['estado_nodo'], $n['vips'], $vips, $n['servicios'],
                         $c['estado'], implode('; ', json_decode((string) $c['alertas'], true) ?: [])];
             }
-            $this->csv('shikata_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
+            $this->csv('shikata_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Cluster Name', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
                 'VIPs en este nodo', 'VIPs del cluster', 'Servicios', 'Estado del cluster', 'Alertas del cluster'], $filasCsv);
         }
-        $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fAmb' => $fAmb, 'porAmb' => $porAmb, 'catAmb' => $catAmb, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'fuera' => $fuera, 'apagados' => $apagados, 'oper' => self::avisosOperacion($id), 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
+        $this->render('servidores/index', ['titulo' => 'Servidores', 'comCl' => $comCl, 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fAmb' => $fAmb, 'porAmb' => $porAmb, 'catAmb' => $catAmb, 'fEst' => $fEst, 'fSis' => $fSis, 'porSistema' => $porSistema, 'fuera' => $fuera, 'apagados' => $apagados, 'oper' => self::avisosOperacion($id), 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
             'vista' => in_array($this->input('vista'), ['clusters', 'appliances', 'templates', 'fuera', 'apagados'], true) ? $this->input('vista') : 'servidores',
             'marcadas' => array_map(fn($c) => Marcas::listar($id, $c), array_combine(array_keys(Marcas::CLASES), array_keys(Marcas::CLASES))),
             'sinDatoCluster' => (int) DB::val('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND cluster_info IS NULL AND ultima_recoleccion IS NOT NULL', [$id])]);

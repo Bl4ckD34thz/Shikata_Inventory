@@ -3239,4 +3239,13 @@ return [
     'Revisión de /etc/fstab (findmnt --verify)' => '/etc/fstab check (findmnt --verify)',
     'La página de servidores' => 'The servers page',
     ': las fichas de arriba filtran por sitio (vCenter; físicos y GCP aparte). «Estado por día» cuenta a cada servidor con lo último que se sabía de él. «Dónde están los problemas» cruza área y sitio: el tono dice qué parte de los servidores falla y el número rojo cuántos en crítico. También salen los servidores con más problemas, los discos más llenos y los críticos nuevos y corregidos.' => ': the cards at the top filter by site (vCenter; physical and GCP go separately). “Status per day” counts each server with the last thing known about it. “Where the problems are” crosses area and site: the shade shows what share of the servers fails and the red number how many are critical. It also shows the servers with the most problems, the fullest disks, and new and fixed criticals.',
+    'Agregar comentario' => 'Add comment',
+    'Editar comentario' => 'Edit comment',
+    'Comentario guardado.' => 'Comment saved.',
+    'Comentario quitado.' => 'Comment removed.',
+    'El comentario no cambió.' => 'The comment did not change.',
+    'Ese cluster ya no está en el inventario: no se guardó el comentario.' => 'That cluster is no longer in the inventory: the comment was not saved.',
+    'Sale en todos los nodos de este cluster y se conserva en cada recolección. Déjalo vacío para quitarlo.' => 'It shows on every node of this cluster and is kept across collections. Leave it empty to remove it.',
+    ', la columna' => ', the column',
+    'es tuya: con el botón de la fila escribes un comentario del cluster (para qué sirve, quién lo atiende). Sale en todos sus nodos, en el buscador y en el CSV, y se conserva en cada recolección. Lo puede escribir quien tenga «Ejecutar» en Inventario; déjalo vacío para quitarlo.' => 'is yours: use the button in the row to write a comment about the cluster (what it is for, who looks after it). It shows on all its nodes, in the search box and in the CSV, and it is kept across collections. Anyone with “Run” on Inventory can write it; leave it empty to remove it.',
 ];
