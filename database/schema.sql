@@ -564,6 +564,19 @@ CREATE TABLE IF NOT EXISTS sal_resultados (
 );
 CREATE INDEX IF NOT EXISTS ix_sal_res_esc ON sal_resultados (escaneo_id);
 CREATE INDEX IF NOT EXISTS ix_sal_res_srv ON sal_resultados (servidor_id, clave);
+-- Notas de seguimiento de las alertas de cluster. objeto = tipo:nombre:huella de los nodos (clusters.id cambia en cada recolección).
+-- Solo una abierta por alerta; se cierra sola cuando un healthcheck comprueba que la alerta ya no está.
+CREATE TABLE IF NOT EXISTS sal_notas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    objeto TEXT NOT NULL, clave TEXT NOT NULL,
+    nombre TEXT, sede TEXT, revision TEXT, estado TEXT,
+    nodos TEXT,                         -- JSON: servidores que han tenido la alerta
+    folio TEXT, nota TEXT, por TEXT,
+    creado_en TEXT DEFAULT (datetime('now','localtime')), en TEXT DEFAULT (datetime('now','localtime')),
+    cerrada_en TEXT, corrida_id INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_sal_notas_abierta ON sal_notas (cuenta_id, objeto, clave) WHERE cerrada_en IS NULL;
 
 -- Programaciones: corridas que se lanzan solas según un horario tipo cron (bin/programador.php, cada minuto desde el crontab)
 CREATE TABLE IF NOT EXISTS programaciones (

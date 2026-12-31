@@ -145,7 +145,7 @@ class Salud
             $nr = array_filter($nodos, fn($n) => $n['esc'] && $n['esc']['estado'] === 'ok');
             if ($nr && !array_filter($nr, fn($n) => array_filter($n['res'], fn($x) => $x['estado'] !== 'NA' && in_array($x['clave'], ['quorum', 'nodos', 'recursos', 'crs'], true))))
                 $avisos[] = ['NA', 'Ningún nodo dejó ver el estado del cluster: lanza el healthcheck con una credencial que tenga sudo.'];
-            $out[] = $c + ['nodos' => $nodos, 'salud' => $peor ?? ($sinRev ? null : 'OK'), 'revs' => $revs, 'avisos' => $avisos, 'fecha' => $fecha, 'sitio' => $sitio, 'prod' => $prod, 'sin_revisar' => $sinRev,
+            $out[] = $c + ['nodos' => $nodos, 'salud' => $peor ?? ($sinRev ? null : 'OK'), 'revs' => $revs, 'avisos' => $avisos, 'vistas' => $vistas, 'fecha' => $fecha, 'sitio' => $sitio, 'prod' => $prod, 'sin_revisar' => $sinRev,
                 'alertas_rec' => json_decode((string) $c['alertas'], true) ?: [], 'vips_l' => json_decode((string) $c['vips'], true) ?: []];
         }
         return $out;
@@ -214,7 +214,11 @@ class Salud
             Csd::borrarDir($dir);
         }
         self::podar($cuenta);
-        if ($modo !== 'general') { try { Clusters::reconstruir($cuenta); } catch (\Throwable) {} }
+        if ($modo !== 'general') {
+            try { Clusters::reconstruir($cuenta); } catch (\Throwable) {}
+            try { foreach (SaludClusters::cerrarCorregidas($cuenta, $corrida) as $n) $log("  ✔ {$n['nombre']} · {$n['revision']}: corregida, su nota se cerró sola"); }
+            catch (\Throwable $e) { $log('  ⚠ No se pudieron revisar las notas de los clusters: ' . $e->getMessage()); }
+        }
         $np = count(array_filter($sel, fn($s) => $s['prod']));
         if ($np) Auth::evento('sal_produccion', "$nom (solo lectura) en $np servidor(es) de producción, corrida #$corrida");
         return "$nom: $ok de " . count($sel) . " servidor(es) · $nc con críticos · $nw con advertencias" . (count($sel) - $ok ? ' · ' . (count($sel) - $ok) . ' sin respuesta' : '') . ($saltados ? ', ' . count($saltados) . ' saltados' : '');
@@ -224,17 +228,24 @@ class Salud
     private static function colorEst(string $e): ?string { return ['CRIT' => 'danger', 'ERROR' => 'dark', 'WARN' => 'warning', 'OK' => 'success', 'INFO' => 'info'][$e] ?? null; }
 
     /** Reporte para Excel y PDF (formato común Accesos::xlsx / Accesos::pdf). $tipo: general | clusters */
-    public static function reporte(string $tipo, int $cuenta, ?int $servidor = null, ?string $sis = null): array
+    public static function reporte(string $tipo, int $cuenta, ?int $servidor = null, ?string $sis = null, string $sede = ''): array
     {
         if ($tipo === 'clusters') {
-            $cl = array_filter(self::clusters($cuenta), fn($c) => $c['estado'] !== 'aislado');
-            $r = ['titulo' => 'Healthcheck de clusters', 'subtitulo' => count($cl) . ' cluster(s) · solo lectura',
+            $cl = array_filter(SaludClusters::completar(self::clusters($cuenta), $cuenta), fn($c) => $c['estado'] !== 'aislado' && ($sede === '' || $c['sede'][0] === $sede));
+            usort($cl, fn($a, $b) => [strtolower($a['sede'][1]), strtolower((string) $a['nombre'])] <=> [strtolower($b['sede'][1]), strtolower((string) $b['nombre'])]);
+            $r = ['titulo' => 'Healthcheck de clusters' . ($sede !== '' && $cl ? ' · ' . reset($cl)['sede'][1] : ''), 'subtitulo' => count($cl) . ' cluster(s) · solo lectura',
                 'resumen' => [['Clusters', (string) count($cl), 'primary'], ['Críticos', (string) count(array_filter($cl, fn($c) => in_array($c['salud'], ['CRIT', 'ERROR'], true))), 'danger'],
                     ['Advertencias', (string) count(array_filter($cl, fn($c) => $c['salud'] === 'WARN')), 'warning'], ['Bien', (string) count(array_filter($cl, fn($c) => $c['salud'] === 'OK')), 'success']], 'secciones' => []];
             $fil = [];
             foreach ($cl as $c) foreach ($c['nodos'] as $n) foreach ($n['res'] ?: [['revision' => $n['esc'] ? ($n['esc']['estado'] === 'ok' ? '—' : 'Conexión') : 'Sin revisar', 'estado' => $n['esc'] && $n['esc']['estado'] !== 'ok' ? 'ERROR' : 'NA', 'valor' => (string) ($n['esc']['error'] ?? ''), 'detalle' => '']] as $x)
-                $fil[] = [$c['nombre'] ?: $c['clave'], Clusters::TIPOS[$c['tipo']][0] ?? $c['tipo'], $n['hostname'] ?: $n['nodo'], $x['revision'], self::c(self::est($x['estado'])[0], self::colorEst($x['estado'])), (string) $x['valor'], (string) $x['detalle']];
-            $r['secciones'][] = ['titulo' => 'Revisiones por nodo', 'nota' => 'Último healthcheck de cluster de cada nodo.', 'columnas' => [['Cluster', 14], ['Tipo', 10], ['Nodo', 13], ['Revisión', 16], ['Estado', 9], ['Valor', 14], ['Detalle', 34]], 'filas' => $fil];
+                $fil[] = [$c['sede'][1], $c['nombre'] ?: $c['clave'], Clusters::TIPOS[$c['tipo']][0] ?? $c['tipo'], $n['hostname'] ?: $n['nodo'], $x['revision'], self::c(self::est($x['estado'])[0], self::colorEst($x['estado'])), (string) $x['valor'], (string) $x['detalle']];
+            $al = [];
+            foreach ($cl as $c) foreach ($c['alertas_l'] as $a) $al[] = [$c['sede'][1], $c['nombre'] ?: $c['clave'], $a['revision'], self::c(self::est($a['estado'])[0], self::colorEst($a['estado'])),
+                implode(' · ', array_map(fn($n) => trim($n['nombre'] . ': ' . $n['valor'], ': '), $a['nodos'])), substr((string) $a['desde'], 0, 16),
+                $a['nota'] ? trim($a['nota']['folio'] . ' · ' . $a['nota']['nota'], ' ·') . ' (' . trim($a['nota']['por'] . ' ' . substr($a['nota']['en'], 0, 16)) . ')' : ''];
+            $r['secciones'][] = ['titulo' => 'Alertas abiertas y su seguimiento', 'nota' => 'Una fila por cluster y revisión. La nota se cierra sola cuando el healthcheck comprueba que se corrigió.',
+                'columnas' => [['Sitio', 10], ['Cluster', 14], ['Revisión', 15], ['Estado', 9], ['Nodos', 22], ['Desde', 11], ['Nota', 26]], 'filas' => $al];
+            $r['secciones'][] = ['titulo' => 'Revisiones por nodo', 'nota' => 'Último healthcheck de cluster de cada nodo.', 'columnas' => [['Sitio', 9], ['Cluster', 14], ['Tipo', 10], ['Nodo', 13], ['Revisión', 16], ['Estado', 9], ['Valor', 14], ['Detalle', 34]], 'filas' => $fil];
             return $r;
         }
         $ult = array_filter(self::ultimos($cuenta), fn($e) => !$servidor || (int) $e['servidor_id'] === $servidor);

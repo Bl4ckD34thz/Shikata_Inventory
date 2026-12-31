@@ -2,7 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\{Auth, Controller, Cuenta, Database as DB};
-use App\Services\{Accesos, Descubrimiento, Progreso, Salud, Sistema, Trabajos};
+use App\Services\{Accesos, Descubrimiento, Progreso, Salud, SaludClusters, Sistema, Trabajos};
 
 /** Healthcheck general y de clusters (solo lectura) */
 class SaludController extends Controller
@@ -66,10 +66,27 @@ class SaludController extends Controller
     public function clusters(): void
     {
         $id = Cuenta::id();
-        $cl = Salud::clusters($id);
-        $this->render('salud/clusters', ['titulo' => 'Healthcheck de clusters', 'cl' => $cl, 'creds' => $this->creds($id),
+        $cl = SaludClusters::completar(Salud::clusters($id), $id);
+        // Sitios = los vCenter donde están los nodos; físicos, GCP y sin inventario van aparte
+        $sedes = []; foreach ($cl as $c) if ($c['estado'] !== 'aislado') $sedes[$c['sede'][0]] = $c['sede'][1];
+        uksort($sedes, fn($a, $b) => [$a[0] === 'x', strtolower($sedes[$a])] <=> [$b[0] === 'x', strtolower($sedes[$b])]);
+        $vc = (string) $this->input('vc'); if (!isset($sedes[$vc])) $vc = '';
+        $f = (string) $this->input('f'); if (!in_array($f, ['CRIT', 'WARN', 'con', 'sin'], true)) $f = '';
+        $ver = array_filter($cl, fn($c) => $c['estado'] !== 'aislado' && ($vc === '' || $c['sede'][0] === $vc));
+        $this->render('salud/clusters', ['titulo' => 'Healthcheck de clusters', 'cl' => $cl, 'sedes' => $sedes, 'vc' => $vc, 'f' => $f, 'rev' => (string) $this->input('rev'),
+            'tend' => SaludClusters::tendencia($ver, $id), 'otras' => SaludClusters::otras($cl, $id), 'creds' => $this->creds($id),
             'revisables' => array_column(Salud::revisables($id), null, 'id'),
             'enCurso' => DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'sal' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id])]);
+    }
+
+    /** Nota de seguimiento de una alerta de cluster */
+    public function notaCluster(): void
+    {
+        parse_str((string) $this->input('volver', ''), $v);
+        $volver = url('/salud/clusters', array_filter(array_intersect_key($v, array_flip(['vc', 'f', 'rev'])), fn($x) => is_string($x) && $x !== ''));
+        try { flash(SaludClusters::anotar(Cuenta::id(), (string) $this->input('objeto'), (string) $this->input('clave'), (string) $this->input('folio', ''), (string) $this->input('nota', ''))); }
+        catch (\RuntimeException $e) { flash($e->getMessage(), 'error'); }
+        $this->redirect($volver . '#alertas');
     }
 
     public function servidor(): void
@@ -137,7 +154,7 @@ class SaludController extends Controller
         $srv = (int) $this->input('id') ?: null;
         $nombreCta = (string) DB::val('SELECT nombre FROM cuentas WHERE id = ?', [$cuenta]);
         soltar_sesion();
-        $rep = Salud::reporte($tipo, $cuenta, $srv, Sistema::actual());
+        $rep = Salud::reporte($tipo, $cuenta, $srv, Sistema::actual(), (string) $this->input('vc'));
         $slug = fn($t) => trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $t))), '_');
         $nombre = 'shikata_' . $slug($nombreCta) . '_healthcheck_' . $tipo . ($srv ? '_' . $slug((string) DB::val('SELECT hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$srv, $cuenta])) : '') . '_' . date('Ymd_Hi');
         Auth::evento('sal_reporte', "$tipo $f" . ($srv ? " servidor $srv" : ''));

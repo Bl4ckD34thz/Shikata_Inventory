@@ -553,7 +553,9 @@ detenidos a propósito), reinicio pendiente (actualizaciones que esperan reinici
 <?= $paso(1, 'Revisar', 'En <b>Salud → Healthcheck</b> marca servidores y dale <b>Revisar salud</b>. En <b>Healthcheck de clusters</b> hay un botón por cluster y uno para todos (solo revisa la parte de cluster de sus nodos).') ?>
 <?= $paso(2, 'Ver', 'Las tarjetas de arriba filtran por estado y «Qué falla más» filtra por revisión. Los críticos que no estaban en el healthcheck anterior salen como <b>nuevos</b>. En cada servidor se marca qué empeoró y qué mejoró.') ?>
 <?= $paso(3, 'Clusters', 'Cada cluster muestra una tabla revisión × nodo y avisa si los nodos no ven lo mismo (partición / split-brain). Las copias de VM que corren pacemaker solas salen aparte como «aisladas».') ?>
-<?= $paso(4, 'Reportes', 'Botón <b>Reporte</b>: hallazgos de servidores o de clusters en Excel o PDF.') ?>
+<?= $paso(4, 'Sitios', 'Los clusters se separan por <b>sitio</b>: el vCenter donde están sus nodos (físicos, GCP y sin inventario van aparte). La ficha de cada sitio filtra las gráficas, el mapa, las alertas y el reporte.') ?>
+<?= $paso(5, 'Seguimiento', 'Cada alerta (cluster + revisión) dice desde cuándo está y acepta un <b>folio</b> y una <b>nota</b>. Cuando un healthcheck comprueba en todos los nodos afectados que se corrigió, la nota desaparece sola y queda en el historial de 90 días. Si un nodo no respondió o faltó permiso, pasa a «Notas por confirmar».') ?>
+<?= $paso(6, 'Reportes', 'Botón <b>Reporte</b>: hallazgos de servidores o de clusters en Excel o PDF.') ?>
 <div class="alert alert-info small"><b>Solo lectura.</b> El script viaja dentro del comando y no deja nada en el servidor. Con <b>sudo</b> (si la credencial lo tiene) se ven el estado del cluster y los mensajes del kernel;
 si sudo falla se repite sin sudo y lo que no se pudo leer sale como <b>sin permiso</b>. Los umbrales (85/95 % de disco, 10/5 % de memoria libre, 50/80 % de swap…) se cambian en la configuración (<code>salud_umbrales</code>).</div>
 

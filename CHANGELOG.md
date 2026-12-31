@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Cluster health check**: clusters split by site (vCenter), cluster × check map, open alerts per day, how long each alert has been open, and a follow-up note per alert that closes on its own once a check confirms the fix on every affected node.
 - **Patch status** (`/servidores/parches`): who is already patched since a date and who is missing, with Excel export. The patch date now comes from the last real batch of OS packages, not from any single package.
 - **Environment label in Servers**: column, filter, exports and server page. Custom roles can be allowed to label environments, but only an administrator can remove production protection.
 - **Powered off and no network card**: new tab in Servers for machines that exist but give no service.

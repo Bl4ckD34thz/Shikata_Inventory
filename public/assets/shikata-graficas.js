@@ -156,7 +156,7 @@
     const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, class: 'sg-svg', role: 'img', 'aria-label': d.titulo || ''});
     for (let v = 0; v <= top; v += paso) { svg.appendChild(el('line', {x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v ? 'sg-grid' : 'sg-base'})); svg.appendChild(el('text', {x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'sg-eje'}, num(v))); }
     const cada = Math.ceil(n / Math.floor(iw / 46));
-    x.forEach((lab, j) => { if (j % cada === 0 || j === n - 1) svg.appendChild(el('text', {x: cxj(j), y: H - 8, 'text-anchor': 'middle', class: 'sg-eje'}, lab)); });
+    x.forEach((lab, j) => { if ((j % cada === 0 && n - 1 - j >= cada) || j === n - 1) svg.appendChild(el('text', {x: cxj(j), y: H - 8, 'text-anchor': 'middle', class: 'sg-eje'}, lab)); });
     const jMax = tot.indexOf(max);
     x.forEach((lab, j) => {
       let acc = 0; const g = el('g', {class: 'sg-col'}); g.style.animationDelay = (j * 25) + 'ms';

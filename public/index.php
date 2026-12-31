@@ -203,6 +203,7 @@ $r->post('/admin/software/excepcion', 'SoftwareController@excepcion');
 $r->post('/admin/software/excepcion/borrar', 'SoftwareController@excepcionBorrar');
 $r->get('/salud', 'SaludController@index');
 $r->get('/salud/clusters', 'SaludController@clusters');
+$r->post('/salud/clusters/nota', 'SaludController@notaCluster');
 $r->get('/salud/servidor', 'SaludController@servidor');
 $r->post('/salud/lanzar', 'SaludController@lanzar');
 $r->get('/salud/corrida', 'SaludController@corrida');
